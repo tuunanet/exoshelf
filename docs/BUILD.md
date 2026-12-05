@@ -168,32 +168,36 @@ artifacts.
 ### Snap packaging
 
 The Snap Store build is `snap/snapcraft.yaml`, hand-authored and deliberately
-not electron-builder's snap target; docs/adr/0020-snap-classic-confinement.md
-records the reasoning. It declares `base: bare` + `build-base: core24`,
-`confinement: classic`, `grade: stable`, x64 only, and packages
+not electron-builder's snap target; docs/adr/0020-snap-classic-confinement.md,
+ADR 0022 and ADR 0023 record the reasoning history. It declares `base:
+core24`, `confinement: strict`, `grade: stable`, x64 only, and packages
 electron-builder's `dist-packages/linux-unpacked` tree, the same Electron
 binary, `app.asar` and `resources/sidecar/` bits the deb, pacman and AppImage
-ship. `chrome-sandbox` ships root:root 4755 so Chromium's renderer sandbox
-works under classic (snap squashfs mounts are not nosuid), which is why the
-packaged app starts without `--no-sandbox`; this is the packaged counterpart
-of the `just setup-sandbox` fix in "Electron runtime binary" above. There is
-no XDG rewriting and no command-chain wrapper.
+ship, with the shared libraries Electron links staged from noble
+(`stage-packages`). Strict bans setuid, so `chrome-sandbox` is deleted, and
+the launcher starts the app with `--no-sandbox` plus a default x11 ozone
+platform: Chromium's namespace sandbox is denied under strict (ADR 0022
+measured it), and the deliberate trade is review-free store publishing over
+renderer isolation (ADR 0023). The snap-level confinement, the document
+worker's own sandbox, and inert EPUB scripts carry the protection story.
 
 Three recipes wrap the flow:
 
 - `just snap` packs `exoshelf_<version>_amd64.snap` from the linux-unpacked
-  output.
+  output (on hosts whose release differs from core24, inside an
+  ubuntu:24.04 container).
 - `just check-snap` is the payload/metadata gate; the snap is a squashfs
   image, so it reads it with `unsquashfs` (`squashfs-tools` must be
   installed).
-- `just snap-install` sideloads the snap with `sudo snap install --dangerous
-  --classic` and runs the boot probe; run it yourself, since it needs sudo.
+- `just snap-install` sideloads the snap with `sudo snap install
+  --dangerous` and runs the boot probe; run it yourself, since it needs
+  sudo.
 
 Build with snapcraft from the store (`sudo snap install snapcraft --classic`).
-Classic confinement runs the app against the host's libraries, so the glibc
-2.35 floor documented for the sidecar above applies to the host OS here. The
-supported-host floor matches the deb's (Ubuntu 22.04 / Debian 12 or newer,
-docs/RELEASE.md "AppImage specifics").
+Strict confinement cannot see host libraries: the staged core24 set inside
+the snap covers Electron's requirements, so the snap runs on any host snapd
+supports regardless of its glibc, while the sidecar's own glibc 2.35 floor
+still applies to the artifact set built for it.
 
 ### Flatpak packaging
 

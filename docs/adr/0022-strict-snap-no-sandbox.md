@@ -90,3 +90,14 @@ ADR gains an update; until then, re-litigating the confinement is noise.
   way), and an edge upload is cheap and reversible.
 - A revived namespace-sandbox path (a snapd or interface change) retires
   D1, and this ADR gains an Update section, following ADR 0021's pattern.
+
+## Update: the strict snap is the store entry `exoshelf` (2026-12-05)
+
+ADR 0023 flipped D3: there are no parallel entries. The strict recipe IS
+`exoshelf`, the only store entry, and the classic recipe is retired from
+publishing (the review-gated path it waited on never opened). D1's launcher
+also gained `--ozone-platform=${ELECTRON_OZONE_PLATFORM_HINT:-x11}`:
+Chromium ignores the env hint inside the snap runtime (measured
+2026-12-05), and x11 via XWayland is the supported display path, with
+native wayland as an opt-in. Everything else stands; the first successful
+upload under `exoshelf` settles the store-acceptance expectation.
