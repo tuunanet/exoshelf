@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# Verify the classic-confinement snap produced by `just snap` (snapcraft).
-# This is the packaging regression gate: the packed squashfs must carry the
-# Electron payload with chrome-sandbox's setuid bit stored intact (classic
-# keeps setuid alive and mksquashfs -all-root owns it root), the bundled
-# sidecar + document worker + PDFium, the desktop entry and icon, classic
-# confinement in meta/snap.yaml, and the package.json version (the version
-# source of truth). All unprivileged: `unsquashfs -ll` shows the permissions
-# AS STORED in the image even where extracting as non-root would strip the
+# Verify the strict-confinement snap produced by `just snap` (ADR 0022,
+# ADR 0023). The packaging regression gate: the packed squashfs must carry
+# ZERO privilege-carrying entries and NO chrome-sandbox at all (strict bans
+# setuid, and the launcher launches with --no-sandbox per ADR 0022 - a
+# present-but-misconfigured helper would make Chromium refuse to start),
+# the bundled sidecar + document worker + PDFium, the launcher carrying
+# ADR 0022's flag, the desktop entry and icon, strict confinement in
+# meta/snap.yaml, and the package.json version (the version source of
+# truth). All unprivileged: `unsquashfs -ll` shows the permissions AS
+# STORED in the image even where extracting as non-root would strip the
 # setuid bit.
 set -euo pipefail
 
@@ -41,21 +43,21 @@ esac
 # --- payload (squashfs listing) ---------------------------------------------
 listing="$(unsquashfs -ll "$snap")" || fail "unsquashfs -ll could not read the snap"
 
-# awk (not grep | head) so a missing entry reports through fail() below
-# instead of tripping `set -e -o pipefail` with no message.
-chrome_line="$(awk '/ squashfs-root\/chrome-sandbox$/ {print; exit}' <<<"$listing")"
-[ -n "$chrome_line" ] || fail "chrome-sandbox missing from the snap payload"
-grep -q 'rwsr-xr-x' <<<"$chrome_line" ||
-  fail "chrome-sandbox lost the setuid bit (stored mode: $(awk '{print $1}' <<<"$chrome_line"))"
+# Strict bans setuid outright: nothing in the payload may carry the bit.
+# The payload listing is the ground truth even where a host extraction would
+# strip modes. Column math: setuid lives in column 4 (owner-execute), setgid
+# in column 7 (group-execute) - the two alternatives anchor those slots.
+setuid_lines="$(awk '/^[-bd]..[sS]|^[-bd].....[sS]/ {print}' <<<"$listing" || true)"
+[ -z "$setuid_lines" ] ||
+  fail "unexpected setuid/setgid payload entries (strict bans them): $setuid_lines"
 
-# chrome-sandbox must stay the only privilege-carrying binary: anything else
-# shipped setuid/setgid would silently widen what a classic snap may do.
-setuid_lines="$(awk '/^[-bd]..[sS]|^[-bd]......[sS]/ {print}' <<<"$listing" |
-  grep -v ' squashfs-root/chrome-sandbox$' || true)"
-[ -z "$setuid_lines" ] || fail "unexpected setuid/setgid payload entries (chrome-sandbox must be the only one): $setuid_lines"
+if grep -q ' squashfs-root/chrome-sandbox$' <<<"$listing"; then
+  fail "chrome-sandbox shipped in the snap (must be deleted: a present-but-misconfigured helper makes Chromium refuse to start)"
+fi
 
 for entry in \
   exoshelf \
+  exoshelf-launcher \
   resources/sidecar/exoshelf \
   resources/sidecar/exoshelf-worker \
   resources/sidecar/libpdfium.so \
@@ -69,18 +71,24 @@ done
 extract="$(mktemp -d)"
 trap 'rm -rf "$extract"' EXIT
 unsquashfs -no-progress -d "$extract" "$snap" \
-  meta/snap.yaml meta/gui/exoshelf.desktop resources/sidecar >/dev/null ||
+  meta/snap.yaml meta/gui/exoshelf.desktop exoshelf-launcher resources/sidecar >/dev/null ||
   fail "unsquashfs could not extract the snap metadata"
 
 snap_name="$(sed -n 's/^name: *//p' "$extract/meta/snap.yaml" | head -n1)"
 [ "$snap_name" = "exoshelf" ] || fail "meta/snap.yaml name is '$snap_name', expected exoshelf"
 confinement="$(sed -n 's/^confinement: *//p' "$extract/meta/snap.yaml" | head -n1)"
-[ "$confinement" = "classic" ] || fail "meta/snap.yaml confinement is '$confinement', expected classic"
+[ "$confinement" = "strict" ] || fail "meta/snap.yaml confinement is '$confinement', expected strict"
 grade="$(sed -n 's/^grade: *//p' "$extract/meta/snap.yaml" | head -n1)"
 [ "$grade" = "stable" ] || fail "meta/snap.yaml grade is '$grade', expected stable"
 snap_version="$(sed -n 's/^version: *//p' "$extract/meta/snap.yaml" | head -n1)"
 [ "$snap_version" = "$declared_version" ] ||
   fail "meta/snap.yaml version $snap_version does not match package.json $declared_version"
+
+# ADR 0022's flag is the decision the whole variant rests on, so the gate
+# locks it into the launcher: silent removal would put the snap back on the
+# namespace-denied abort path the probe measured.
+grep -q -- '--no-sandbox' "$extract/exoshelf-launcher" ||
+  fail "the launcher lost --no-sandbox (ADR 0022)"
 
 desktop="$extract/meta/gui/exoshelf.desktop"
 [ -f "$desktop" ] || fail "desktop entry missing (meta/gui/exoshelf.desktop)"
@@ -96,6 +104,8 @@ grep -q '^Categories=Office;Viewer;Literature;' "$desktop" ||
 
 # Portability check shared with check-deb.sh: the sidecar + worker must stay
 # within the pinned glibc floor (docs/BUILD.md "Release sidecar ABI floor").
+# Under strict the payload runs against core24's glibc, so staying above the
+# floor matters as much as it does for the deb.
 bash "$ROOT/scripts/check-glibc-floor.sh" \
   "$extract/resources/sidecar" "check-snap"
 
@@ -111,4 +121,4 @@ else
   echo "check-snap: desktop-file-validate not installed; skipped (structure still checked)"
 fi
 
-echo "check-snap: OK (version $snap_version, amd64, classic/stable, chrome-sandbox setuid, sidecar + document worker + PDFium bundled, glibc floor OK)"
+echo "check-snap: OK (version $snap_version, amd64, strict/stable, no setuid payload, no chrome-sandbox, launcher --no-sandbox locked, sidecar + document worker + PDFium bundled, glibc floor OK)"

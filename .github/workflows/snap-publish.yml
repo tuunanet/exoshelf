@@ -1,15 +1,14 @@
 name: Snap Store publish
 
 # The Snap Store publish is deliberately not a step in release.yml: the
-# store can reject an upload (the classic-confinement review, ADR 0020
-# D5), and that rejection turned v0.2.4's whole release run red (run
-# 47499654923) although every artifact of it was published. The maintainer
-# dispatches this workflow after a release is out, with the tag and the
-# target channel; the dispatch itself is the deliberate human act D4 asks
-# for. Channel defaults to edge, anything else is announced. The
-# workflow_call trigger is the reserved seam for release.yml if the
-# strict-confinement experiment (tuxbooks-6g1.7) ever makes unattended
-# publishing possible.
+# store must accept an upload, and any store-side surprise should turn a
+# dedicated workflow red, not a release run. The maintainer dispatches this
+# workflow after a release is out, with the tag and the target channel; the
+# dispatch itself is the deliberate human act ADR 0020 D4 asks for. The
+# snap is the strict recipe (ADR 0022/0023) under the store entry
+# `exoshelf`; channel defaults to edge, anything else is announced. The
+# workflow_call trigger is the seam for release.yml if publishing ever
+# moves in-run (unattended publishing, ADR 0023).
 
 on:
   workflow_dispatch:
@@ -42,7 +41,8 @@ concurrency:
   cancel-in-progress: false
 
 # Everything here reads (release assets, checksums); the upload
-# authenticates with the store credential secret, not the repo token.
+# authenticates with the snap-scoped store credential secret, not the repo
+# token.
 permissions:
   contents: read
 
@@ -112,8 +112,8 @@ jobs:
           grep -E " ${SNAP_FILE}\$" SHA256SUMS.txt | sha256sum --check -
 
       # canonical/action-publish drives `snapcraft upload <snap> --release
-      # <channels>` and passes the file through verbatim, exactly as
-      # release.yml used to.
+      # <channels>` and passes the file through verbatim. The credential is
+      # scoped --snaps exoshelf, which is the internal name of this recipe.
       - name: Publish on the channel
         uses: canonical/action-publish@214b86e5ca036ead1668c79afb81e550e6c54d40 # v1
         env:

@@ -223,8 +223,8 @@ jobs:
       # image under Xvfb (xvfb), and its update-info embed needs
       # zsyncmake (zsync); riding this step shares one apt-get update
       # across all packaging tooling.
-      - name: Install packaging tooling (pacman, snap gate)
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libarchive-tools zstd squashfs-tools desktop-file-utils appstream xvfb zsync
+      - name: Install packaging tooling (pacman, snap gate, snap linters)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libarchive-tools zstd squashfs-tools desktop-file-utils appstream xvfb zsync binutils patchelf
 
       # deb for Ubuntu/Debian, pacman for Arch/Manjaro, AppImage for other
       # Linux setups. electron-builder wires the sidecar binary and the

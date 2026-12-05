@@ -317,7 +317,7 @@ _Avoid_: reference implementation
 ## Snap Store distribution
 
 **Publish**:
-Upload a revision of the snap to the Snap Store and release it on one chosen
+Upload a revision of a snap to the Snap Store and release it on one chosen
 channel in a single store action.
 _Avoid_: upload (ambiguous about whether a channel was chosen), deploy
 
@@ -325,3 +325,16 @@ _Avoid_: upload (ambiguous about whether a channel was chosen), deploy
 Move an already-uploaded revision between channels store-side, without a new
 upload. Promotion to `stable` is always deliberate.
 _Avoid_: release (for a channel move), push
+
+**Classic snap**:
+The retired classic-confinement recipe (ADR 0020): it ran the app against
+the host's libraries with a working Chromium renderer sandbox, and its
+store publishing was dropped before the review ever opened. It survives as
+the v0.2.4 release artifact and in git history.
+_Avoid_: the snap (unambiguous again), edge snap
+
+**Strict snap**:
+The store entry `exoshelf`: strict confinement on a staged core24 runtime,
+with the Chromium renderer sandbox disabled (ADR 0022/0023). This is the
+only store-published packaging.
+_Avoid_: strict variant
