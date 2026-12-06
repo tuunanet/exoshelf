@@ -10,17 +10,17 @@ packaging-gate philosophy carry over from the earlier releases.
 
 ## Artifacts
 
-| Artifact                                   | Built by               | Purpose                                                                                                                                     |
-| ------------------------------------------ | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `exoshelf_<version>_amd64.deb`             | release workflow (tag) | Primary target: Ubuntu/Debian install via `sudo apt install ./…`                                                                            |
-| `exoshelf-<version>-1-x86_64.pkg.tar.zst`  | release workflow (tag) | Arch/Manjaro install via `sudo pacman -U ./…`                                                                                               |
-| `exoshelf-<version>-x86_64.AppImage`       | release workflow (tag) | Portable single-file build for other Linux setups, no installation, no host libfuse2; the artifact the appimage.github.io catalog lists     |
-| `exoshelf-<version>-x86_64.AppImage.zsync` | release workflow (tag) | AppImageUpdate delta metadata for the AppImage; consumed transparently, nothing to install                                                  |
-| `exoshelf_<version>_amd64.snap`            | release workflow (tag) | Input of the manual Snap Store publish workflow (`.github/workflows/snap-publish.yml`), released on a chosen channel, default `latest/edge` |
-| `exoshelf-<version>-x86_64.flatpak`        | release workflow (tag) | Flatpak single-file bundle (`flatpak install ./…`); self-distributed from the release, not a store submission (docs/ADR/0021 as amended)    |
-| `SBOM-exoshelf-<version>.cdx.json`         | release workflow (tag) | CycloneDX dependency inventory (issue #89, S-4), docs/SUPPLY_CHAIN.md                                                                       |
-| `SHA256SUMS.txt`                           | release workflow (tag) | Checksums for the installers and the SBOM                                                                                                   |
-| deb + pacman + AppImage + Flatpak          | `just package` (local) | Local packaging verification; same artifacts as the release                                                                                 |
+| Artifact                                   | Built by               | Purpose                                                                                                                                  |
+| ------------------------------------------ | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `exoshelf_<version>_amd64.deb`             | release workflow (tag) | Primary target: Ubuntu/Debian install via `sudo apt install ./…`                                                                         |
+| `exoshelf-<version>-1-x86_64.pkg.tar.zst`  | release workflow (tag) | Arch/Manjaro install via `sudo pacman -U ./…`                                                                                            |
+| `exoshelf-<version>-x86_64.AppImage`       | release workflow (tag) | Portable single-file build for other Linux setups, no installation, no host libfuse2; the artifact the appimage.github.io catalog lists  |
+| `exoshelf-<version>-x86_64.AppImage.zsync` | release workflow (tag) | AppImageUpdate delta metadata for the AppImage; consumed transparently, nothing to install                                               |
+| `exoshelf_<version>_amd64.snap`            | release workflow (tag) | The strict snap (ADR 0022/0023); input of the manual Snap Store publish workflow, released on a chosen channel, default `latest/edge`    |
+| `exoshelf-<version>-x86_64.flatpak`        | release workflow (tag) | Flatpak single-file bundle (`flatpak install ./…`); self-distributed from the release, not a store submission (docs/ADR/0021 as amended) |
+| `SBOM-exoshelf-<version>.cdx.json`         | release workflow (tag) | CycloneDX dependency inventory (issue #89, S-4), docs/SUPPLY_CHAIN.md                                                                    |
+| `SHA256SUMS.txt`                           | release workflow (tag) | Checksums for the installers and the SBOM                                                                                                |
+| deb + pacman + AppImage + Flatpak          | `just package` (local) | Local packaging verification; same artifacts as the release                                                                              |
 
 Every package ships the desktop entry
 (`usr/share/applications/exoshelf.desktop`), hicolor icons, the Electron
@@ -271,17 +271,23 @@ drops from its repositories fails there instead of at install time.
 
 ## Snap specifics
 
-The Snap Store target ships the same application payload as the native
-packages in a classic-confinement snap named `exoshelf` (ADR 0020 records
-the confinement decision and the alternatives it rejects). The artifact is
+The Snap Store entry is `exoshelf`, a strict-confinement snap (ADR 0020
+records the confinement history, ADR 0022 the `--no-sandbox` decision, and
+ADR 0023 the consolidation onto this lane). The artifact is
 `exoshelf_<version>_amd64.snap`, built x64 only by the hand-authored
 `snap/snapcraft.yaml`, deliberately not electron-builder's snap target. It
-declares `base: bare` + `build-base: core24` and `grade: stable`. Its payload is
+declares `base: core24` and `grade: stable`, and its payload is
 electron-builder's `dist-packages/linux-unpacked` tree: the same Electron
 binary, `app.asar`, and `resources/sidecar/exoshelf`, `exoshelf-worker` and
-`libpdfium.so` the other three formats carry. `chrome-sandbox` ships
-root:root 4755, so Chromium's renderer sandbox works under classic and the
-app starts without `--no-sandbox` (docs/BUILD.md "Packaging", ADR 0020 D3).
+`libpdfium.so` the other three formats carry, with the shared libraries the
+Electron ELF requirements need staged from noble. The launcher starts the
+app with `--no-sandbox` (Chromium's namespace sandbox is denied under
+strict, ADR 0022 measured it, and the deliberate trade is review-free
+publishing over renderer isolation) and pins the x11 ozone platform through
+XWayland (Chromium ignores the ozone hint inside the snap runtime).
+Protection layers that remain: the snap-level AppArmor confinement and
+interface set, the document worker's own landlock/seccomp sandbox, and
+EPUB scripts opening inert.
 
 Channels: the release workflow packs, gates and attaches the `.snap` but
 never touches the store; the store publish is **Snap Store publish**
@@ -291,23 +297,33 @@ publish to `beta`, `candidate` or `stable` is accepted deliberately (the
 workflow announces the deviation, ADR 0020 D4). The workflow verifies the
 asset against the release's `SHA256SUMS.txt` and confirms on the store
 info API that the chosen channel serves the release's version before it
-reports success. It is also `workflow_call`-able — the seam for calling it
-from `release.yml` if the strict-confinement experiment (bd
-tuxbooks-6g1.7) ever enables unattended publishing. Promotion as a separate
-act — moving an uploaded revision between channels store-side — stays a
+reports success. It is also `workflow_call`-able, the seam for calling it
+from `release.yml` if publishing ever moves in-run. Promotion as a separate
+act, moving an uploaded revision between channels store-side, stays a
 deliberate manual store step. Publishing authenticates with the
 `SNAPCRAFT_STORE_CREDENTIALS` secret, a `snapcraft export-login` export
-scoped to the package_access, package_push, package_update and
-package_release ACLs, enough to upload and release on a channel and
-nothing broader.
+scoped to `--snaps exoshelf` and the package_access, package_push,
+package_update and package_release ACLs, enough to upload and release on a
+channel and nothing broader.
 
-Classic confinement gets a manual store review: the request is a forum
-store-requests topic, and reviews start within roughly two weeks of filing.
-Until that review passes, the snap is validated by sideloading. `just
-snap-install` runs `sudo snap install --dangerous --classic` plus the boot
-probe, user-run because it needs sudo. `just check-snap` gates the packed
-snap's payload and metadata. The store listing and the
-first `stable` promotion are tracked separately (bd tuxbooks-6g1.5).
+Validation is sideloading: `just snap-install` runs `sudo snap install
+--dangerous` plus the boot probe, user-run because it needs sudo (the
+probe's scratch profile lives inside the snap's own data dir: strict snaps
+get a remapped `$HOME` and a private `/tmp`). `just check-snap` gates the
+packed payload: zero setuid/setgid entries, no `chrome-sandbox`, the
+launcher's `--no-sandbox` locked, strict/stable metadata. The store listing
+and the first `stable` promotion are tracked separately (bd
+tuxbooks-6g1.5).
+
+The store listing is dashboard state, not recipe state. Media and taxonomy
+(icon, screenshots, featured banner, video, categories) have no
+snapcraft.yaml counterpart and releases never touch them. The text fields
+(title, summary, description, contact, website, license) seed from the
+recipe on stable releases, but saving the listing form pins them
+dashboard-side - the store warns "the snap will no longer use the data
+from snapcraft.yaml"; done 2026-12-06 with values identical to the recipe.
+Recipe summary or description edits no longer reach the store page and
+need the same edit by hand.
 
 ## Flatpak specifics
 

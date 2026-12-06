@@ -149,3 +149,15 @@ maintainer runs the dispatch, not when the tag does. The `workflow_call`
 trigger is reserved for the strict-confinement experiment (bd
 tuxbooks-6g1.7): strict would remove D5's manual review, which is the only
 thing standing between this store target and unattended publishing.
+
+## Update: the store entry is the strict recipe; classic is retired from publishing (2026-12-05)
+
+ADR 0023 flipped this ADR's store role: the store entry `exoshelf` is the
+strict recipe (ADR 0022/0023), which needs no classic review, so D5's
+review never became necessary - the forum request was dropped before
+filing - and D4's edge-first flow now publishes the strict recipe through
+the Snap Store publish workflow. D1-D3 remain true of the classic recipe,
+which is retired from publishing: it survives as the renderer-sandboxed
+sideload build frozen in the v0.2.4 release and in git history. D3's
+renderer sandbox is deliberately not part of the store entry (ADR 0022
+records that trade).

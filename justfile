@@ -322,9 +322,9 @@ snap:
     fi
     pack_log="$(mktemp)"
     # Attempt 1: the host snapcraft, unprivileged. On an ubuntu:24.04 host
-    # (the CI runner) it accepts the core24 build-base but then needs root
-    # to install the base snaps into the lifecycle through snapd and dies
-    # with "Error installing snap 'bare'": the sudo retry below is the
+    # (the CI runner) it accepts the core24 base but then needs root to
+    # install the base snap into the lifecycle through snapd and dies with
+    # "Error installing snap 'core24'": the sudo retry below is the
     # supported path there (the runner ships snapd with passwordless sudo).
     # On any other host snapcraft refuses core24 outright with "cannot be
     # performed on this" and the container path takes over, without a sudo
@@ -338,15 +338,17 @@ snap:
             echo >&2 "snap: install podman (or docker), or run on an ubuntu:24.04 host"
             exit 1
         fi
-        echo "snap: host release differs from build-base core24; packing in an ubuntu:24.04 container"
+        echo "snap: host release differs from base core24; packing in an ubuntu:24.04 container"
         # The Dockerfile lines go through printf (one quoted arg per line): a
         # heredoc cannot work inside a just recipe, whose lines must stay
         # indented. Pinned to the snapcraft 9.2.2 tag the host snap ships.
+        # binutils and patchelf are linter tools: the metadata linter needs
+        # both once a recipe carries stage-packages (the strict snap does).
         printf '%s\n' \
             'FROM ubuntu:24.04' \
             'ENV DEBIAN_FRONTEND=noninteractive' \
             'RUN apt-get update \' \
-            ' && apt-get install -y --no-install-recommends python3 python3-venv python3-pip python3-apt git ca-certificates squashfs-tools snapd jq \' \
+            ' && apt-get install -y --no-install-recommends python3 python3-venv python3-pip python3-apt git ca-certificates squashfs-tools snapd jq binutils patchelf \' \
             ' && rm -rf /var/lib/apt/lists/* \' \
             ' && python3 -m venv --system-site-packages /opt/venv \' \
             ' && /opt/venv/bin/pip install --no-input "snapcraft @ git+https://github.com/canonical/snapcraft.git@9.2.2"' \
@@ -369,25 +371,29 @@ snap:
     # the invoking user), sudo covers the runner path.
     rm -rf parts prime stage 2>/dev/null || sudo rm -rf parts prime stage
 
-# Snap packaging gate: verifies the packed classic snap the way check-deb.sh
+# Snap packaging gate: verifies the packed strict snap the way check-deb.sh
 # verifies the deb — exact version match against package.json (both the
-# filename and meta/snap.yaml, so adopt-info can't drift), classic/stable
-# metadata, the payload (chrome-sandbox with its stored setuid bit, sidecar +
-# document worker + PDFium, window icon), the desktop entry, and the glibc
-# floor. All unprivileged (docs/RELEASE.md).
+# filename and meta/snap.yaml, so adopt-info can't drift), strict/stable
+# metadata, the payload (ZERO privilege-carrying entries and no
+# chrome-sandbox: strict bans setuid and the launcher runs --no-sandbox,
+# ADR 0022/0023; sidecar + document worker + PDFium, window icon), the
+# desktop entry, and the glibc floor. All unprivileged (docs/RELEASE.md).
 check-snap:
     bash scripts/check-snap.sh
 
 # Sideload the packed snap and boot-probe it (docs/RELEASE.md packaged
 # probe). The only packaging recipe that needs root — run it yourself in your
 # own terminal, never from `just snap` or any gate. Installs with
-# `--dangerous --classic`, then runs EXOSHELF_BOOT_PROBE=1 against the
-# installed snap under a scratch profile (TEST_DATABASE_PATH /
-# TEST_LIBRARY_PATH / XDG_CONFIG_HOME, like the E2E harness). The probe runs
-# as the invoking user because Chromium refuses to run as root without
-# --no-sandbox, which this packaging never passes; Xvfb keeps it headless the
-# same way the E2E recipes are (a Wayland desktop's compositor socket would
-# leak in through XDG_RUNTIME_DIR otherwise).
+# --dangerous (no --classic: this snap is strict, ADR 0023), then runs
+# EXOSHELF_BOOT_PROBE=1 against the installed snap under a scratch profile.
+# The scratch profile must live inside the snap's own writable data dir
+# (~/snap/exoshelf/common/...): snapd remaps $HOME for strict snaps and
+# gives them a private /tmp, so a /tmp scratch is invisible to the confined
+# app, and TEST_* paths outside the snap data dirs would be denied. The
+# probe runs as the invoking user; Xvfb keeps it headless the same way the
+# E2E recipes are (a Wayland desktop's compositor socket would leak in
+# through XDG_RUNTIME_DIR otherwise; the snap's launcher defaults to the x11
+# ozone platform, ADR 0022/0023).
 snap-install:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -409,19 +415,22 @@ snap-install:
         fail "xvfb-run is required for the headless boot probe (install the xvfb package; see docs/TESTING.md)"
     fi
     echo "snap-install: installing ${snaps[0]} (sudo)"
-    sudo snap install --dangerous --classic "${snaps[0]}"
-    probe_home="$(mktemp -d /tmp/exoshelf-snap-probe.XXXXXX)"
-    trap 'rm -rf "$probe_home"' EXIT
-    mkdir -p "$probe_home/config" "$probe_home/library"
-    probe_log="$probe_home/probe.log"
+    sudo snap install --dangerous "${snaps[0]}"
+    # The scratch profile lives inside the snap's own writable data dir (see
+    # above). Start fresh, and clean up on exit.
+    probe_root="$HOME/snap/exoshelf/common/probe"
+    rm -rf "$probe_root"
+    mkdir -p "$probe_root/config" "$probe_root/library"
+    trap 'rm -rf "$probe_root"' EXIT
+    probe_log="$probe_root/probe.log"
     echo "snap-install: boot-probing the installed snap (180s bound; the probe does not exit on its own)"
     set +e
-    timeout --kill-after=15 180 env -u WAYLAND_DISPLAY ELECTRON_OZONE_PLATFORM_HINT=x11 \
+    timeout --kill-after=15 180 env -u WAYLAND_DISPLAY \
         xvfb-run --auto-servernum env \
         EXOSHELF_BOOT_PROBE=1 \
-        TEST_DATABASE_PATH="$probe_home/catalog.db" \
-        TEST_LIBRARY_PATH="$probe_home/library" \
-        XDG_CONFIG_HOME="$probe_home/config" \
+        TEST_DATABASE_PATH="$probe_root/catalog.db" \
+        TEST_LIBRARY_PATH="$probe_root/library" \
+        XDG_CONFIG_HOME="$probe_root/config" \
         snap run exoshelf >"$probe_log" 2>&1
     set -e
     cat "$probe_log"
