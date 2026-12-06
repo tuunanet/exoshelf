@@ -101,10 +101,12 @@ parts:
       rm -f "$CRAFT_PART_INSTALL/chrome-sandbox"
       # The launcher (ADR 0022/0023): a wrapper so both flags are visible
       # at the recipe level and the payload binary stays untouched. The
-      # cursor theme is pinned to the staged Adwaita: the host's theme is
-      # invisible under strict (the confined /usr/share/icons only holds
-      # what this snap stages), and without it Chromium falls back to a
-      # tiny built-in cursor inside the window.
+      # cursor theme default matters because the host's theme is invisible
+      # under strict (the confined /usr/share/icons only holds what this
+      # snap stages): the session's X resource names the host theme (Yaru
+      # on Ubuntu - staged below), the env default covers sessions without
+      # that resource (Adwaita - staged), and a missing theme makes
+      # Chromium fall back to a tiny built-in cursor inside the window.
       cat > "$CRAFT_PART_INSTALL/exoshelf-launcher" <<'EOF'
       #!/bin/sh
       export XCURSOR_THEME="${XCURSOR_THEME:-Adwaita}"
@@ -160,7 +162,10 @@ parts:
       - libxfixes3
       - libxkbcommon0
       - libxrandr2
-      # Kept explicit even though gtk3 pulls it in transitively: the
-      # launcher pins XCURSOR_THEME to its cursors (the host theme is
-      # invisible under strict confinement).
+      # Cursor themes, kept explicit even though gtk3 pulls Adwaita in
+      # transitively: under strict confinement the host's icon theme is
+      # invisible, and the session's X resource asks for the host theme by
+      # name (Yaru on Ubuntu, Adwaita elsewhere) - the names must resolve
+      # inside the snap or Chromium falls back to a tiny built-in cursor.
       - adwaita-icon-theme
+      - yaru-theme-icon
