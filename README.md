@@ -71,13 +71,17 @@ sudo pacman -U ./exoshelf-<version>-1-x86_64.pkg.tar.zst
 chmod +x exoshelf-<version>-x86_64.AppImage && ./exoshelf-<version>-x86_64.AppImage
 # Flatpak bundle from the release
 flatpak install --user ./exoshelf-<version>-x86_64.flatpak
+# Snap Store (edge channel until the stable promotion)
+sudo snap install exoshelf --channel=edge
 ```
 
 Check each download against `SHA256SUMS.txt` in the same release. ExoShelf
 ships a Flatpak bundle in each release; its runtimes install from the
 flathub remote at install time, which is runtime hosting, not the Flathub
 store. ExoShelf is not published on Flathub. The packages above, including
-the Flatpak bundle, are how you install ExoShelf.
+the Flatpak bundle, are how you install ExoShelf; the Snap Store entry
+`exoshelf` serves the edge channel, and its promotion to `stable` is a
+deliberate store step.
 [docs/RELEASE.md](docs/RELEASE.md) describes the release process, the
 packages, and the snap's status.
 
