@@ -29,7 +29,7 @@ bot bumps the tag per release (ADR 0021 D5); regenerating the JSONs
 for that new tag is the maintainer step that rides the same PR:
 
 ```sh
-git checkout v0.2.3   # or the pinned tag's commit
+git checkout v0.2.5   # or the pinned tag's commit
 just flatpak-gen-sources
 ```
 
