@@ -100,9 +100,14 @@ parts:
       # be payload lies and would trip the store's security scan.
       rm -f "$CRAFT_PART_INSTALL/chrome-sandbox"
       # The launcher (ADR 0022/0023): a wrapper so both flags are visible
-      # at the recipe level and the payload binary stays untouched.
+      # at the recipe level and the payload binary stays untouched. The
+      # cursor theme is pinned to the staged Adwaita: the host's theme is
+      # invisible under strict (the confined /usr/share/icons only holds
+      # what this snap stages), and without it Chromium falls back to a
+      # tiny built-in cursor inside the window.
       cat > "$CRAFT_PART_INSTALL/exoshelf-launcher" <<'EOF'
       #!/bin/sh
+      export XCURSOR_THEME="${XCURSOR_THEME:-Adwaita}"
       exec "$SNAP/exoshelf" --no-sandbox --ozone-platform="${ELECTRON_OZONE_PLATFORM_HINT:-x11}" "$@"
       EOF
       chmod 755 "$CRAFT_PART_INSTALL/exoshelf-launcher"
@@ -155,3 +160,7 @@ parts:
       - libxfixes3
       - libxkbcommon0
       - libxrandr2
+      # Kept explicit even though gtk3 pulls it in transitively: the
+      # launcher pins XCURSOR_THEME to its cursors (the host theme is
+      # invisible under strict confinement).
+      - adwaita-icon-theme
