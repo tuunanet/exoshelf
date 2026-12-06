@@ -90,6 +90,13 @@ snap_version="$(sed -n 's/^version: *//p' "$extract/meta/snap.yaml" | head -n1)"
 grep -q -- '--no-sandbox' "$extract/exoshelf-launcher" ||
   fail "the launcher lost --no-sandbox (ADR 0022)"
 
+# Same lock for cursor resolution: without the XCURSOR_PATH export the
+# search path never reaches the staged Yaru/Adwaita - the default lands on
+# the base snap's hicolor-only /usr/share/icons (measured 2026-12-06) - and
+# Chromium silently falls back to its tiny built-in cursor.
+grep -q 'XCURSOR_PATH=' "$extract/exoshelf-launcher" ||
+  fail "the launcher lost the XCURSOR_PATH export (staged cursor themes unreachable)"
+
 desktop="$extract/meta/gui/exoshelf.desktop"
 [ -f "$desktop" ] || fail "desktop entry missing (meta/gui/exoshelf.desktop)"
 grep -q '^Exec=exoshelf' "$desktop" || fail "desktop entry has no Exec=exoshelf line"
@@ -121,4 +128,4 @@ else
   echo "check-snap: desktop-file-validate not installed; skipped (structure still checked)"
 fi
 
-echo "check-snap: OK (version $snap_version, amd64, strict/stable, no setuid payload, no chrome-sandbox, launcher --no-sandbox locked, sidecar + document worker + PDFium bundled, glibc floor OK)"
+echo "check-snap: OK (version $snap_version, amd64, strict/stable, no setuid payload, no chrome-sandbox, launcher --no-sandbox + XCURSOR_PATH locked, sidecar + document worker + PDFium bundled, glibc floor OK)"

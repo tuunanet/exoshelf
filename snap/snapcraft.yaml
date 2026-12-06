@@ -101,14 +101,21 @@ parts:
       rm -f "$CRAFT_PART_INSTALL/chrome-sandbox"
       # The launcher (ADR 0022/0023): a wrapper so both flags are visible
       # at the recipe level and the payload binary stays untouched. The
-      # cursor theme default matters because the host's theme is invisible
-      # under strict (the confined /usr/share/icons only holds what this
-      # snap stages): the session's X resource names the host theme (Yaru
-      # on Ubuntu - staged below), the env default covers sessions without
-      # that resource (Adwaita - staged), and a missing theme makes
-      # Chromium fall back to a tiny built-in cursor inside the window.
+      # cursor story, measured 2026-12-06: the theme NAME comes from the
+      # session's root-window RESOURCE_MANAGER (Xcursor.theme: Yaru on
+      # Ubuntu) and beats the XCURSOR_THEME env default; the search PATH is
+      # hardcoded ~/.icons:/usr/share/icons:/usr/share/pixmaps (the staged
+      # noble libXcursor has no XDG_DATA_DIRS support) and inside the
+      # namespace /usr/share/icons is the base's (hicolor/locolor only) -
+      # so the staged Yaru/Adwaita were unreachable and Chromium kept its
+      # tiny built-in cursor. The launcher points XCURSOR_PATH at the snap
+      # first; the env default still covers sessions whose resource names
+      # nothing staged.
       cat > "$CRAFT_PART_INSTALL/exoshelf-launcher" <<'EOF'
       #!/bin/sh
+      # libXcursor's default search path never reaches $SNAP (see the
+      # recipe comment) - override it with the staged theme trees first.
+      export XCURSOR_PATH="$HOME/.icons:$SNAP/usr/share/icons:$SNAP/usr/share/pixmaps:/usr/share/icons:/usr/share/pixmaps${XCURSOR_PATH:+:$XCURSOR_PATH}"
       export XCURSOR_THEME="${XCURSOR_THEME:-Adwaita}"
       exec "$SNAP/exoshelf" --no-sandbox --ozone-platform="${ELECTRON_OZONE_PLATFORM_HINT:-x11}" "$@"
       EOF
