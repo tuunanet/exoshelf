@@ -104,6 +104,11 @@ export function BookCard({
         onBulkRemoveFromCollection={onBulkRemoveFromCollection}
         onBulkMarkFinished={onBulkMarkFinished}
       >
+        {/* Blink sizes a <button> shrink-to-fit, floored at its content's
+            min-content width: an unbreakable title or author pushes the card
+            out of its cell, and a cover-less short title shrinks below it.
+            w-full pins the button to the cell; wrap-anywhere lets that text
+            wrap (tuxbooks-on71). */}
         <button
           type="button"
           data-testid="book-card"
@@ -120,7 +125,7 @@ export function BookCard({
           onDoubleClick={() => onOpen?.(book.id)}
           onContextMenu={(event) => onSelect?.(book.id, event)}
           className={cn(
-            "group flex flex-col rounded-xl p-1.5 text-left outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
+            "group w-full wrap-anywhere flex flex-col rounded-xl p-1.5 text-left outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
             bookSelectionClass(selected),
           )}
         >
