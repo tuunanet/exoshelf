@@ -10,6 +10,7 @@
     "test:gpu": "playwright test --project=gpu",
     "test:collections": "playwright test --project=collections",
     "test:security": "playwright test --project=security",
+    "test:grid": "playwright test --project=grid",
     "test:seeded": "playwright test --project=seeded",
     "test:regressions": "playwright test --project=regressions",
     "test:hidpi": "playwright test --project=hidpi",

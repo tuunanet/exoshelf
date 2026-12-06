@@ -48,6 +48,19 @@ const TRIAGE = [
       "bypasses the cooldown for security updates).",
     revisit: "2026-11-11",
   },
+  {
+    id: "GHSA-w3gc-668g-rf8f",
+    module: "cross-spawn",
+    reason:
+      "The fix (>=7.1.1; 7.1.2 shipped 2026-11-29) is younger than the 30-day " +
+      "release-age floor (S-5), and fresh resolution keeps 7.1.0 because every " +
+      "parent range admits it. Dev-only: cross-spawn reaches the tree through " +
+      "electron-builder's packaging toolchain (@malept/cross-spawn-promise) and " +
+      "never ships in the packaged app; the advisory's vulnerable path is " +
+      "Windows-only while releases build and publish Linux packages only. " +
+      "Upgrade lands with the regular train once 7.1.2 matures.",
+    revisit: "2026-12-29",
+  },
 ];
 
 // Returns { blocked, accepted, informational } for the bulk advisory JSON
