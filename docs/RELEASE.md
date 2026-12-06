@@ -315,6 +315,16 @@ launcher's `--no-sandbox` locked, strict/stable metadata. The store listing
 and the first `stable` promotion are tracked separately (bd
 tuxbooks-6g1.5).
 
+The store listing is dashboard state, not recipe state. Media and taxonomy
+(icon, screenshots, featured banner, video, categories) have no
+snapcraft.yaml counterpart and releases never touch them. The text fields
+(title, summary, description, contact, website, license) seed from the
+recipe on stable releases, but saving the listing form pins them
+dashboard-side - the store warns "the snap will no longer use the data
+from snapcraft.yaml"; done 2026-12-06 with values identical to the recipe.
+Recipe summary or description edits no longer reach the store page and
+need the same edit by hand.
+
 ## Flatpak specifics
 
 The Flatpak is a single-file bundle built from source on the
