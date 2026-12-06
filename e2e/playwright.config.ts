@@ -41,6 +41,7 @@ const ci = Boolean(process.env.CI);
 /** Project spec filters: which spec files each phase runs. */
 const SEEDED_EXCLUDE = [
   "library.e2e.ts",
+  "library-grid.e2e.ts",
   "settings-data.e2e.ts",
   "settings-sync.e2e.ts",
   "desktop-shell.e2e.ts",
@@ -106,6 +107,7 @@ export default defineConfig({
     { name: "gpu", ...project(["gpu-fallback.e2e.ts"]) },
     { name: "collections", ...project(["collections-journey.e2e.ts"]) },
     { name: "security", ...project(["epub-content-security.e2e.ts", "app-hardening.e2e.ts"]) },
+    { name: "grid", ...project(["library-grid.e2e.ts"]) },
     { name: "seeded", ...project(["*.e2e.ts"], SEEDED_EXCLUDE) },
     { name: "regressions", ...project(["epub-reader-regressions.e2e.ts"]) },
     { name: "hidpi", ...project(["hidpi.e2e.ts"]) },

@@ -597,6 +597,11 @@ test-e2e-collections: build-debug
 test-e2e-security: build-debug
     {{_headless}} {{_e2e_timeout}} env E2E_PHASE=security E2E_SEED_LIBRARY= pnpm --filter e2e test:security
 
+# Library grid card geometry (tuxbooks-on71 / exoshelf#499): runtime-imported
+# fixtures. The invariant and the reason for the own phase live in the spec.
+test-e2e-grid: build-debug
+    {{_headless}} {{_e2e_timeout}} env E2E_PHASE=grid E2E_SEED_LIBRARY= pnpm --filter e2e test:grid
+
 # High-DPI configuration (docs/PERFORMANCE.md reference conditions name dpr
 # 2.0): the seeded reader scenarios against an app forced to
 # devicePixelRatio 2 via E2E_DEVICE_SCALE_FACTOR → --force-device-scale-factor.
