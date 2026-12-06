@@ -48,6 +48,11 @@ permissions:
 
 env:
   SNAP_NAME: exoshelf # store name registered 2026-12-03 (ADR 0020)
+  # The run has no checkout step - it only reads release assets - so gh
+  # has no git remote to derive the repo from. Without GH_REPO every gh
+  # call dies with "not a git repository", and the download step's guard
+  # misreports that as a missing release (first dispatch, 2026-12-06).
+  GH_REPO: ${{ github.repository }}
 
 jobs:
   publish:
@@ -140,7 +145,7 @@ jobs:
             serve=""
             if serve="$(curl -fsS -H "Snap-Device-Series: 16" -H "Snap-Device-Channel: $CHANNEL" \
                 "https://api.snapcraft.io/v2/snaps/info/$SNAP_NAME" \
-                | jq -r --arg ch "$channel_key" --arg v "$VERSION" '.channels[$ch].version // empty')" \
+                | jq -r --arg ch "$channel_key" '[.["channel-map"][] | select((.channel.track + "/" + .channel.name) == $ch) | .version][0] // empty')" \
                && [ "$serve" = "$VERSION" ]; then
               echo "$channel_key serves $SNAP_NAME $VERSION: published"
               exit 0
