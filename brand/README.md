@@ -52,3 +52,11 @@ byte-identical to `build/icons/512x512.png` while the dock still showed
 the previous art. Logging out and back in picks up the new art; on
 Wayland that is the only option, since the shell cannot be restarted in
 place (on X11 a shell restart works too).
+
+Dev launches behave the same way: Electron derives the Wayland app_id
+from `package.json`'s `name` (a `just dev` window calls
+`set_app_id("exoshelf")`), so the dock matches the dev window to the
+installed snap's desktop entry and shows the snap payload's icon, never
+the checkout's `build/icons`. To see new art in the launcher before a
+release, add a user-local `~/.local/share/applications/exoshelf.desktop`
+with the same identity and point its `Icon=` at the new PNG.
