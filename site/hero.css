@@ -212,15 +212,15 @@
   max-width: 620px;
   margin: 0 auto 28px;
   padding: 12px 18px;
-  border: 1px solid rgba(232, 160, 76, 0.35);
+  border: 1px solid rgba(47, 211, 207, 0.35);
   border-radius: 10px;
-  background: rgba(232, 160, 76, 0.08);
+  background: rgba(47, 211, 207, 0.08);
   color: var(--muted);
   font-size: 0.9rem;
 }
 
 .notice strong {
-  color: var(--accent-strong);
+  color: var(--cyber-strong);
 }
 
 /* A distant city of book spines on the horizon. */
