@@ -1,16 +1,18 @@
-/* ExoShelf site — dark bookshelf theme */
+/* ExoShelf site — cyberspace library theme */
 
 :root {
-  --bg: #161009;
-  --bg-soft: #1d1610;
-  --surface: #221a12;
-  --surface-2: #2a2117;
-  --border: rgba(255, 240, 214, 0.09);
-  --text: #ece3d4;
-  --muted: #a99c88;
+  --bg: #0a0e11;
+  --bg-soft: #0e1418;
+  --surface: #131a20;
+  --border: rgba(160, 220, 230, 0.1);
+  --text: #e8eef0;
+  --muted: #9db0b4;
+  /* Amber is for actions and emphasis only; teal carries the cyberspace set. */
   --accent: #e8a04c;
   --accent-strong: #f4b968;
   --accent-ink: #241708;
+  --cyber: #2fd3cf;
+  --cyber-strong: #8ef5ec;
   --ok: #7fb069;
   --radius: 12px;
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
@@ -51,7 +53,6 @@ body {
   padding: 0 24px;
 }
 
-/* Wider container for the screenshot gallery so each shot stays large */
 .wrap--wide {
   max-width: 1360px;
 }
@@ -72,13 +73,11 @@ a:hover {
   text-decoration: underline;
 }
 
-/* Nav */
-
 .nav {
   position: sticky;
   top: 0;
   z-index: 10;
-  background: rgba(22, 16, 9, 0.85);
+  background: rgba(10, 14, 17, 0.85);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border);
 }
@@ -90,16 +89,13 @@ a:hover {
   height: 60px;
 }
 
-/* Brand mark: books on a shelf, drawn in the same line style as the feature
-   icons. The mascot art turns to mush at nav size. */
-
 .brand {
   display: block;
-  color: var(--accent);
+  color: var(--cyber);
 }
 
 .brand:hover {
-  color: var(--accent-strong);
+  color: var(--cyber-strong);
   text-decoration: none;
 }
 
@@ -138,8 +134,6 @@ a:hover {
   flex: none;
 }
 
-/* Buttons */
-
 .btn {
   display: inline-block;
   padding: 10px 20px;
@@ -175,170 +169,6 @@ a:hover {
   font-size: 0.85rem;
 }
 
-/* Hero */
-
-.hero {
-  position: relative;
-  overflow: hidden;
-  text-align: center;
-  padding: 96px 0 0;
-  background:
-    radial-gradient(600px 300px at 50% 0%, rgba(232, 160, 76, 0.09), transparent 70%), var(--bg);
-}
-
-.hero-inner {
-  position: relative;
-  z-index: 1;
-}
-
-.hero-logo {
-  display: block;
-  /* Sized in em of the h1's font-size so the robot tracks the wordmark's
-     rendered width (≈4×) across the whole clamp range. */
-  width: 4em;
-  height: auto;
-  /* The art is transparent cutout work: no tile chrome, and a drop-shadow
-     that follows the robot's silhouette instead of a rectangle. */
-  filter: drop-shadow(0 20px 32px rgba(0, 0, 0, 0.45));
-}
-
-.badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 20px;
-  padding: 6px 14px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
-.badge-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--ok);
-  box-shadow: 0 0 8px var(--ok);
-}
-
-.hero h1 {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  margin: 0 0 18px;
-  font-size: clamp(2.6rem, 5vw, 3.6rem);
-}
-
-.lede {
-  max-width: 620px;
-  margin: 0 auto 24px;
-  color: var(--muted);
-  font-size: 1.15rem;
-}
-
-.lede--lg {
-  max-width: 760px;
-  color: var(--text);
-  font-size: clamp(1.5rem, 2.8vw, 1.9rem);
-  font-weight: 600;
-  line-height: 1.3;
-}
-
-.hero-cta {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-  margin: 0 0 16px;
-}
-
-.hero-cta .btn {
-  /* The Snap Store badge is a fixed 182x56 image with square corners, so the
-     text buttons beside it match that height exactly and center their labels
-     against it. */
-  display: inline-flex;
-  align-items: center;
-  height: 56px;
-  padding: 0 20px;
-  border-radius: 0;
-}
-
-/* An inline img sits on a text baseline, and the descender space under it
-   makes the wrapping link taller than the image, lifting the image off the
-   row's center line. */
-.hero-cta img {
-  display: block;
-}
-
-.hero-note {
-  color: var(--muted);
-  font-size: 0.85rem;
-  margin: 0;
-}
-
-/* Stability callout: pre-1.0 releases carry no data-compatibility promise */
-
-.notice {
-  max-width: 620px;
-  margin: 0 auto 28px;
-  padding: 12px 18px;
-  border: 1px solid rgba(232, 160, 76, 0.35);
-  border-radius: 10px;
-  background: rgba(232, 160, 76, 0.08);
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-
-.notice strong {
-  color: var(--accent-strong);
-}
-
-/* Decorative book spines */
-
-.spines {
-  display: flex;
-  justify-content: center;
-  align-items: flex-end;
-  gap: 10px;
-  height: 110px;
-  margin-top: 56px;
-}
-
-.spines i {
-  width: 26px;
-  border-radius: 6px 6px 0 0;
-  opacity: 0.5;
-  background: linear-gradient(180deg, #3a2d1c, #2a1f12);
-  border: 1px solid rgba(255, 240, 214, 0.06);
-  border-bottom: none;
-}
-
-.spines i:nth-child(3n) {
-  height: 88px;
-  background: linear-gradient(180deg, #4a3113, #2a1f12);
-}
-.spines i:nth-child(3n + 1) {
-  height: 64px;
-}
-.spines i:nth-child(4n) {
-  height: 100px;
-  width: 20px;
-}
-.spines i:nth-child(5n) {
-  height: 74px;
-  width: 32px;
-}
-.spines i:nth-child(7n) {
-  height: 94px;
-  background: linear-gradient(180deg, #6b4a1c, #2a1f12);
-}
-
-/* Sections */
-
 .section {
   padding: 88px 0;
 }
@@ -354,8 +184,6 @@ a:hover {
   font-size: clamp(1.7rem, 3.5vw, 2.3rem);
   text-align: center;
 }
-
-/* Feature list: icon + one line, no card chrome */
 
 .features {
   list-style: none;
@@ -377,10 +205,8 @@ a:hover {
   flex: none;
   width: 24px;
   height: 24px;
-  color: var(--accent);
+  color: var(--cyber);
 }
-
-/* Screenshots */
 
 .shots {
   display: grid;
@@ -421,7 +247,7 @@ a:hover {
   min-height: 220px;
   color: var(--muted);
   background:
-    repeating-linear-gradient(45deg, transparent 0 12px, rgba(255, 240, 214, 0.02) 12px 24px),
+    repeating-linear-gradient(45deg, transparent 0 12px, rgba(160, 220, 230, 0.02) 12px 24px),
     var(--surface);
 }
 
@@ -440,8 +266,6 @@ figcaption {
   color: var(--muted);
   font-size: 0.9rem;
 }
-
-/* Footer */
 
 .footer {
   border-top: 1px solid var(--border);
@@ -475,14 +299,9 @@ figcaption {
   gap: 6px;
 }
 
-/* Small screens */
-
 @media (max-width: 640px) {
   .nav-links a:not(.btn) {
     display: none;
-  }
-  .hero {
-    padding-top: 64px;
   }
   .section {
     padding: 64px 0;

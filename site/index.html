@@ -16,9 +16,10 @@
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://exoshelf.github.io/" />
     <link rel="canonical" href="https://exoshelf.github.io/" />
-    <meta name="theme-color" content="#161009" />
+    <meta name="theme-color" content="#0a0e11" />
     <link rel="icon" type="image/png" href="img/logo.png" />
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="hero.css" />
   </head>
   <body>
     <header class="nav">
@@ -67,17 +68,28 @@
 
     <main id="top">
       <section class="hero">
+        <div class="hero-rays" aria-hidden="true">
+          <svg viewBox="0 0 1600 187" preserveAspectRatio="none" focusable="false">
+            <path
+              d="M800 0L32 187M800 0L96 187M800 0L160 187M800 0L224 187M800 0L288 187M800 0L352 187M800 0L416 187M800 0L480 187M800 0L544 187M800 0L608 187M800 0L672 187M800 0L736 187M800 0L800 187M800 0L864 187M800 0L928 187M800 0L992 187M800 0L1056 187M800 0L1120 187M800 0L1184 187M800 0L1248 187M800 0L1312 187M800 0L1376 187M800 0L1440 187M800 0L1504 187M800 0L1568 187"
+            />
+          </svg>
+        </div>
+        <div class="hero-grid" aria-hidden="true">
+          <div class="hero-grid-rows"><div class="hero-grid-rows-lines"></div></div>
+        </div>
+        <div class="horizon" aria-hidden="true"></div>
+        <div class="skyline" aria-hidden="true">
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i
+          ><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+        </div>
         <div class="wrap hero-inner">
           <p class="badge"><span class="badge-dot" aria-hidden="true"></span> v0.2.7</p>
-          <h1>
-            <img class="hero-logo" src="img/logo.png" alt="" width="480" height="480" />
-            ExoShelf
-          </h1>
+          <h1>ExoShelf</h1>
           <p class="lede lede--lg">A local-first ebook library and reader for Linux.</p>
           <p class="lede">Point it at a folder of EPUB and PDF files and start reading.</p>
           <p class="notice">
-            <strong>Pre&#8209;1.0 software.</strong> Updates can still reset your reading progress and
-            notes. Your book files are never touched.
+            <strong>Pre&#8209;1.0 software.</strong> Major changes between versions are still possible.
           </p>
           <p class="hero-cta">
             <a class="btn btn--primary" href="https://github.com/tuunanet/exoshelf/releases/latest"
@@ -96,9 +108,10 @@
             </a>
           </p>
           <p class="hero-note">Free software under GPL&#8209;3.0</p>
-          <div class="spines" aria-hidden="true">
-            <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i
-            ><i></i><i></i>
+        </div>
+        <div class="hero-stage" aria-hidden="true">
+          <div class="mascot">
+            <img src="img/logo.png" alt="" width="480" height="480" />
           </div>
         </div>
       </section>

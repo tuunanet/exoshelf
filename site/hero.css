@@ -1,0 +1,327 @@
+/* Hero: the mascot stands on a cyber grid whose horizon is a skyline of book
+   spines. Loaded after style.css. */
+
+.hero {
+  --mascot: clamp(170px, 22vw, 260px);
+  --grid: 64px;
+  /* Eye level, set behind the mascot's shoulders. */
+  --horizon: calc(var(--mascot) * 0.72);
+  position: relative;
+  overflow: hidden;
+  text-align: center;
+  padding: 96px 0 0;
+  perspective: 520px;
+  perspective-origin: 50% calc(100% - var(--horizon));
+  background:
+    radial-gradient(
+      760px 380px at 50% calc(100% - var(--horizon)),
+      rgba(47, 211, 207, 0.16),
+      transparent 70%
+    ),
+    var(--bg);
+}
+
+.hero::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 calc(var(--horizon) + 40px);
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 6% 14%, rgba(232, 238, 240, 0.55) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 14% 58%, rgba(232, 238, 240, 0.35) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 21% 30%, rgba(142, 245, 236, 0.5) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 29% 72%, rgba(232, 238, 240, 0.3) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 36% 12%, rgba(232, 238, 240, 0.45) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 43% 48%, rgba(142, 245, 236, 0.35) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 57% 22%, rgba(232, 238, 240, 0.4) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 64% 66%, rgba(232, 238, 240, 0.35) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 71% 9%, rgba(142, 245, 236, 0.5) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 78% 40%, rgba(232, 238, 240, 0.45) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 86% 76%, rgba(232, 238, 240, 0.3) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 93% 26%, rgba(142, 245, 236, 0.45) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 97% 60%, rgba(232, 238, 240, 0.4) 0 1px, transparent 1.5px);
+}
+
+.hero-inner {
+  position: relative;
+  z-index: 3;
+}
+
+/* Drawn in screen space as vectors: on the 3D plane they would foreshorten
+   into a dotted mess near the horizon. The mask is the distance fog. */
+
+.hero-rays {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--horizon);
+  -webkit-mask-image: linear-gradient(to top, #000 25%, rgba(0, 0, 0, 0.45) 80%, transparent 97%);
+  mask-image: linear-gradient(to top, #000 25%, rgba(0, 0, 0, 0.45) 80%, transparent 97%);
+}
+
+.hero-rays svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hero-rays path {
+  stroke: rgba(47, 211, 207, 0.34);
+  stroke-width: 2;
+}
+
+/* A plane rotated flat in 3D spaces the rows by perspective. They compress to
+   sub-pixel spacing before the horizon, so the mask dissolves them into the
+   fog. The mask stays on the fixed wrapper while the line layer scrolls. */
+
+.hero-grid {
+  position: absolute;
+  left: -50%;
+  right: -50%;
+  bottom: 0;
+  height: 1600px;
+  transform: rotateX(90deg);
+  transform-origin: 50% 100%;
+}
+
+.hero-grid-rows {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to top, #000 16%, rgba(0, 0, 0, 0.45) 25%, transparent 34%);
+  mask-image: linear-gradient(to top, #000 16%, rgba(0, 0, 0, 0.45) 25%, transparent 34%);
+}
+
+.hero-grid-rows-lines {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--grid) * -1);
+  bottom: 0;
+  background-image: linear-gradient(
+    rgba(47, 211, 207, 0.4) 0 2px,
+    transparent 7px,
+    transparent 57px,
+    rgba(47, 211, 207, 0.4) 62px
+  );
+  background-size: var(--grid) var(--grid);
+  animation: grid-flow 2.6s linear infinite;
+  will-change: transform;
+}
+
+@keyframes grid-flow {
+  to {
+    transform: translateY(var(--grid));
+  }
+}
+
+.horizon {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--horizon) - 1px);
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--cyber) 30%,
+    var(--cyber-strong) 50%,
+    var(--cyber) 70%,
+    transparent
+  );
+  box-shadow:
+    0 0 12px rgba(47, 211, 207, 0.6),
+    0 0 48px rgba(47, 211, 207, 0.3);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 20px;
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.badge-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 8px var(--ok);
+}
+
+.hero h1 {
+  margin: 0 0 18px;
+  font-size: clamp(2.8rem, 6vw, 4rem);
+  text-shadow: 0 0 28px rgba(47, 211, 207, 0.25);
+}
+
+.lede {
+  max-width: 620px;
+  margin: 0 auto 24px;
+  color: var(--muted);
+  font-size: 1.15rem;
+}
+
+.lede--lg {
+  max-width: 760px;
+  color: var(--text);
+  font-size: clamp(1.5rem, 2.8vw, 1.9rem);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.hero-cta {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 0 0 16px;
+}
+
+.hero-cta .btn {
+  /* The Snap Store badge is a fixed 182x56 image with square corners, so the
+     text buttons beside it match that height exactly and center their labels
+     against it. */
+  display: inline-flex;
+  align-items: center;
+  height: 56px;
+  padding: 0 20px;
+  border-radius: 0;
+}
+
+/* An inline img's descender space lifts it off the row's center line. */
+.hero-cta img {
+  display: block;
+}
+
+.hero-note {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 0;
+}
+
+.notice {
+  max-width: 620px;
+  margin: 0 auto 28px;
+  padding: 12px 18px;
+  border: 1px solid rgba(232, 160, 76, 0.35);
+  border-radius: 10px;
+  background: rgba(232, 160, 76, 0.08);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.notice strong {
+  color: var(--accent-strong);
+}
+
+/* A distant city of book spines on the horizon. */
+
+.skyline {
+  /* Sized in em of the mascot so the city scales with the robot. */
+  font-size: calc(var(--mascot) / 26);
+  position: absolute;
+  left: 50%;
+  bottom: var(--horizon);
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  gap: 1em;
+  transform: translateX(-50%);
+}
+
+.skyline i {
+  position: relative;
+  width: 2.6em;
+  height: 5.6em;
+  border: 1px solid rgba(47, 211, 207, 0.34);
+  border-bottom: none;
+  border-radius: 0.3em 0.3em 0 0;
+  background: linear-gradient(180deg, rgba(47, 211, 207, 0.22), rgba(47, 211, 207, 0.03));
+  box-shadow: 0 -0.2em 1.8em rgba(47, 211, 207, 0.14);
+}
+
+.skyline i::before {
+  content: "";
+  position: absolute;
+  left: 0.5em;
+  right: 0.5em;
+  top: 18%;
+  height: 2px;
+  border-radius: 1px;
+  background: rgba(142, 245, 236, 0.45);
+}
+
+.skyline i:nth-child(3n) {
+  height: 8.4em;
+  width: 2.2em;
+  background: linear-gradient(180deg, rgba(142, 245, 236, 0.3), rgba(47, 211, 207, 0.04));
+}
+.skyline i:nth-child(3n + 1) {
+  height: 4.4em;
+}
+.skyline i:nth-child(4n) {
+  height: 10em;
+  width: 1.8em;
+}
+.skyline i:nth-child(5n) {
+  height: 6.8em;
+  width: 3.2em;
+}
+.skyline i:nth-child(7n) {
+  height: 9.2em;
+  border-color: rgba(142, 245, 236, 0.5);
+}
+
+.hero-stage {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  height: calc(var(--mascot) + 8px);
+  margin-top: 32px;
+}
+
+.mascot {
+  position: relative;
+  width: var(--mascot);
+  height: var(--mascot);
+}
+
+.mascot::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -2%;
+  width: 120%;
+  height: 16%;
+  border-radius: 50%;
+  transform: translateX(-50%);
+  background: radial-gradient(50% 50% at 50% 50%, rgba(47, 211, 207, 0.65), transparent 70%);
+  filter: blur(6px);
+}
+
+.mascot img {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: auto;
+  filter:
+    drop-shadow(0 0 24px rgba(47, 211, 207, 0.3)),
+    drop-shadow(0 10px 16px rgba(0, 0, 0, 0.5));
+}
+
+@media (max-width: 640px) {
+  .hero {
+    padding-top: 64px;
+  }
+}
