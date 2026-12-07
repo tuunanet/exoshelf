@@ -51,10 +51,6 @@ body {
   padding: 0 24px;
 }
 
-.wrap--narrow {
-  max-width: 780px;
-}
-
 /* Wider container for the screenshot gallery so each shot stays large */
 .wrap--wide {
   max-width: 1360px;
@@ -253,6 +249,12 @@ a:hover {
   margin: 0 0 16px;
 }
 
+.hero-cta .btn {
+  /* The Snap Store badge is a fixed image with square corners, so the text
+     buttons beside it drop the pill shape to keep the row uniform. */
+  border-radius: 0;
+}
+
 .hero-note {
   color: var(--muted);
   font-size: 0.85rem;
@@ -418,33 +420,6 @@ figcaption {
   border-top: 1px solid var(--border);
   color: var(--muted);
   font-size: 0.9rem;
-}
-
-/* Roadmap */
-
-.roadmap-text {
-  margin: 36px 0 0;
-  font-size: 1.05rem;
-}
-
-/* Roadmap possibilities (future phase) */
-
-.chips {
-  list-style: none;
-  margin: 16px 0 24px;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.chips li {
-  padding: 4px 12px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 0.85rem;
 }
 
 /* Footer */
