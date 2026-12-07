@@ -7,7 +7,7 @@
   --border: rgba(160, 220, 230, 0.1);
   --text: #e8eef0;
   --muted: #9db0b4;
-  /* Amber is for actions and emphasis only; teal carries the cyberspace set. */
+  /* Amber is the primary action only; teal carries the rest of the theme. */
   --accent: #e8a04c;
   --accent-strong: #f4b968;
   --accent-ink: #241708;
@@ -66,7 +66,7 @@ h3 {
 }
 
 a {
-  color: var(--accent-strong);
+  color: var(--cyber-strong);
   text-decoration: none;
 }
 a:hover {
@@ -122,7 +122,7 @@ a:hover {
 .nav-links a.btn {
   /* GitHub's Invertocat may only appear in white, black, grey, or green, and it
      needs high contrast, so the GitHub button stays white on the dark surface
-     instead of using the accent colour. */
+     instead of taking the link colour. */
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -151,7 +151,7 @@ a:hover {
 
 .btn:hover {
   text-decoration: none;
-  border-color: var(--accent);
+  border-color: var(--cyber);
   transform: translateY(-1px);
 }
 
@@ -255,7 +255,7 @@ a:hover {
   display: flex;
 }
 .shot-ph strong {
-  color: var(--accent);
+  color: var(--cyber);
   font-family: ui-monospace, monospace;
   font-weight: 500;
 }
