@@ -100,10 +100,6 @@ a:hover {
   font-weight: 600;
 }
 
-.footer img {
-  display: block;
-}
-
 .nav-links {
   display: flex;
   align-items: center;
@@ -260,6 +256,13 @@ a:hover {
   height: 56px;
   padding: 0 20px;
   border-radius: 0;
+}
+
+/* An inline img sits on a text baseline, and the descender space under it
+   makes the wrapping link taller than the image, lifting the image off the
+   row's center line. */
+.hero-cta img {
+  display: block;
 }
 
 .hero-note {
