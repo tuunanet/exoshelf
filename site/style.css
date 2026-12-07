@@ -90,15 +90,16 @@ a:hover {
   height: 60px;
 }
 
+/* The mascot art turns to mush at nav size, so the brand is a serif wordmark
+   echoing the h1 instead of a shrunken logo. */
+
 .brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
   color: var(--text);
+  font-family: var(--serif);
+  font-size: 1.2rem;
   font-weight: 600;
 }
 
-.brand img,
 .footer img {
   display: block;
 }
@@ -244,14 +245,20 @@ a:hover {
 .hero-cta {
   display: flex;
   justify-content: center;
+  align-items: center;
   gap: 14px;
   flex-wrap: wrap;
   margin: 0 0 16px;
 }
 
 .hero-cta .btn {
-  /* The Snap Store badge is a fixed image with square corners, so the text
-     buttons beside it drop the pill shape to keep the row uniform. */
+  /* The Snap Store badge is a fixed 182x56 image with square corners, so the
+     text buttons beside it match that height exactly and center their labels
+     against it. */
+  display: inline-flex;
+  align-items: center;
+  height: 56px;
+  padding: 0 20px;
   border-radius: 0;
 }
 
