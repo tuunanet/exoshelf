@@ -15,6 +15,7 @@
 [![Platform: Linux](https://img.shields.io/badge/platform-Linux-fcc624?logo=linux&logoColor=black)](docs/BUILD.md)
 [![CodeFactor Grade](https://www.codefactor.io/repository/github/tuunanet/exoshelf/badge)](https://www.codefactor.io/repository/github/tuunanet/exoshelf)
 [![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/tuunanet/exoshelf/badges/coverage.json)](docs/COVERAGE.md)
+[![exoshelf](https://snapcraft.io/exoshelf/badge.svg)](https://snapcraft.io/exoshelf)
 
 ExoShelf is a local-first ebook library and reader for Linux. Point it at a
 folder of EPUB and PDF files. ExoShelf indexes the metadata and covers into a
