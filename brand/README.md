@@ -43,3 +43,12 @@ for size in (32, 64, 128, 256, 512):
 src.resize((512, 512), Image.LANCZOS).save("build/icons/icon.png", optimize=True)
 EOF
 ```
+
+If a packaged upgrade ships new icon art and the Ubuntu dock still shows
+the old version, the payload is not at fault: GNOME Shell renders the
+desktop app's icon once per session and keeps that copy. Verified after
+the v0.2.6 refresh: the installed snap's `meta/gui/icon.png` was already
+byte-identical to `build/icons/512x512.png` while the dock still showed
+the previous art. Logging out and back in picks up the new art; on
+Wayland that is the only option, since the shell cannot be restarted in
+place (on X11 a shell restart works too).
