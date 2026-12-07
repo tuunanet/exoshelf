@@ -90,14 +90,23 @@ a:hover {
   height: 60px;
 }
 
-/* The mascot art turns to mush at nav size, so the brand is a serif wordmark
-   echoing the h1 instead of a shrunken logo. */
+/* Brand mark: books on a shelf, drawn in the same line style as the feature
+   icons. The mascot art turns to mush at nav size. */
 
 .brand {
-  color: var(--text);
-  font-family: var(--serif);
-  font-size: 1.2rem;
-  font-weight: 600;
+  display: block;
+  color: var(--accent);
+}
+
+.brand:hover {
+  color: var(--accent-strong);
+  text-decoration: none;
+}
+
+.brand-mark {
+  display: block;
+  width: 36px;
+  height: 36px;
 }
 
 .nav-links {
