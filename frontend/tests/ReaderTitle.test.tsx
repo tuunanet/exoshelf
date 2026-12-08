@@ -99,8 +99,8 @@ describe("Reader header title (tuxbooks-8ahd)", () => {
 
     stubWidths(300, 300);
     enter();
-    // 400ms outlasts AppShell's 200ms tooltip open delay; none may have appeared.
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    // 800ms outlasts AppShell's 500ms tooltip open delay; none may have appeared.
+    await new Promise((resolve) => setTimeout(resolve, 800));
     expect(openTooltip()).toBeNull();
     fireEvent.pointerLeave(title, { pointerType: "mouse" });
 
