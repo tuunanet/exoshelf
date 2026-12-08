@@ -42,6 +42,24 @@ const bootElapsed = (label: string): void => {
   console.log(`[startup] ${label} +${Math.round(performance.now() - BOOT_START)}ms`);
 };
 
+let gpuStatusLogged = false;
+/**
+ * One `[gpu]` line per launch: whether rendering is hardware-accelerated,
+ * readable from a terminal paste without a chrome://gpu session. Quiet
+ * until GPU info exists.
+ */
+const logGpuStatus = (): void => {
+  if (gpuStatusLogged) return;
+  const status = app.getGPUFeatureStatus() as Electron.GPUFeatureStatus & { opengl?: string };
+  if (Object.keys(status).length === 0) return;
+  gpuStatusLogged = true;
+  console.log(
+    `[gpu] opengl=${status.opengl ?? "n/a"} compositing=${status.gpu_compositing}` +
+      ` webgl=${status.webgl}`,
+  );
+};
+app.on("gpu-info-update", logGpuStatus);
+
 const stdout = (message: string): void => console.log(message);
 const stderr = (message: string): void => console.error(message);
 
@@ -252,6 +270,7 @@ function createWindow(forward: (name: string, payload: unknown) => void): Browse
   }
   window.once("ready-to-show", () => {
     bootElapsed("ready-to-show");
+    logGpuStatus();
     window.show();
     bootElapsed("window shown");
   });
