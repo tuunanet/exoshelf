@@ -36,6 +36,13 @@ export const largePdfFixture = path.join(repoRoot, "tests", "fixtures", "books",
 export const mixedPdfFixture = path.join(repoRoot, "tests", "fixtures", "books", "mixed.pdf");
 export const smartPdfFixture = path.join(repoRoot, "tests", "fixtures", "books", "smart.pdf");
 export const densePdfFixture = path.join(repoRoot, "tests", "fixtures", "books", "dense.pdf");
+export const longTitlePdfFixture = path.join(
+  repoRoot,
+  "tests",
+  "fixtures",
+  "books",
+  "long-title.pdf",
+);
 
 /**
  * Mixed-size fixture for the opt-in scrollbar thumb-drag capture (issue
@@ -114,6 +121,8 @@ export const seededBookTitles = {
   mixedPdf: "Odd Sizes",
   smartPdf: "Smart Colors",
   densePdf: "A Dense Fixture",
+  longTitlePdf:
+    "A Deliberately Long Fixture Title That Stays Clear Of The Reader Controls While The Window Narrows",
 } as const;
 
 /**
