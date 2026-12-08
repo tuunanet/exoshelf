@@ -35,21 +35,34 @@ import { APP_UI_CSP } from "../shared/appCsp";
 import { parseExternalHttpUrl } from "../shared/linkPolicy";
 import { APP_ORIGIN, PRIVILEGED_SCHEMES } from "../shared/pathSchema";
 
-/**
- * Electron main process (docs/ARCHITECTURE.md): window lifecycle, native
- * dialogs/shell, the scoped `exoshelf://` resource protocol, and the Rust
- * sidecar. Plumbing only — no business logic.
- */
+/** Electron main process (docs/ARCHITECTURE.md): window lifecycle, dialogs, the scoped protocols, and the Rust sidecar. Plumbing only, no business logic. */
 
 const BOOT_START = performance.now();
 const bootElapsed = (label: string): void => {
   console.log(`[startup] ${label} +${Math.round(performance.now() - BOOT_START)}ms`);
 };
 
+let gpuStatusLogged = false;
+/**
+ * One `[gpu]` line per launch: whether rendering is hardware-accelerated,
+ * readable from a terminal paste without a chrome://gpu session. Quiet
+ * until GPU info exists.
+ */
+const logGpuStatus = (): void => {
+  if (gpuStatusLogged) return;
+  const status = app.getGPUFeatureStatus() as Electron.GPUFeatureStatus & { opengl?: string };
+  if (Object.keys(status).length === 0) return;
+  gpuStatusLogged = true;
+  console.log(
+    `[gpu] opengl=${status.opengl ?? "n/a"} compositing=${status.gpu_compositing}` +
+      ` webgl=${status.webgl}`,
+  );
+};
+app.on("gpu-info-update", logGpuStatus);
+
 const stdout = (message: string): void => console.log(message);
 const stderr = (message: string): void => console.error(message);
 
-/** Built per call so a plain GUI launch never resolves storage dirs. */
 const resetDeps = (): ResetDataDeps => ({
   fs,
   dirs: appStorageDirs(),
@@ -57,7 +70,6 @@ const resetDeps = (): ResetDataDeps => ({
   stderr,
 });
 
-// CLI commands run before the startup log, app ready, and the single-instance lock.
 const cliHandled = runCli(process.argv, {
   stdout,
   stderr,
@@ -70,8 +82,6 @@ const cliHandled = runCli(process.argv, {
 
 if (!cliHandled) bootElapsed("electron process");
 
-// A second instance would spawn a sidecar on the first's database and open a window that never loads.
-// quit() only schedules the exit; exit now via fs.writeSync, which survives it.
 if (!cliHandled && !app.requestSingleInstanceLock()) {
   try {
     fs.writeSync(
@@ -82,14 +92,7 @@ if (!cliHandled && !app.requestSingleInstanceLock()) {
   app.exit(0);
 }
 
-/**
- * GPU-crash fallback (issue #13): a session that lost
- * its GPU process repeatedly leaves a marker; the next launch then runs
- * software-rendered until a stable session clears the marker again. Must be
- * decided here, before app ready (disableHardwareAcceleration is legal only
- * in this window). Chromium recovers a crashed GPU process itself — this is
- * the next-launch degradation, never an in-session action.
- */
+/** GPU-crash fallback (issue #13): repeated GPU-process crashes leave a marker; the next launch runs software-rendered until a stable session clears it. disableHardwareAcceleration is legal only before app ready, so this runs here. */
 const GPU_FALLBACK_DIR = appDataDir();
 const activeGpuFallback = readGpuFallbackMarker(GPU_FALLBACK_DIR);
 if (activeGpuFallback) {
@@ -107,11 +110,6 @@ Menu.setApplicationMenu(null);
 // Registered before app ready; corsEnabled matters because the renderer fetches this scheme cross-origin.
 protocol.registerSchemesAsPrivileged([...PRIVILEGED_SCHEMES]);
 
-/**
- * Mirror of the sidecar's database-path resolution (TEST_* overrides first,
- * then the XDG data home). The covers directory and the GPU-fallback marker
- * sit next to the database.
- */
 function appDataDir(): string {
   const override = process.env.TEST_DATABASE_PATH;
   const dbPath =
@@ -131,28 +129,16 @@ function coversDir(): string {
   return path.join(appDataDir(), "covers");
 }
 
-/**
- * The two app-owned storage roots, resolved once per call: the data root from
- * main's resolver, the config root from Electron at runtime (the packaged
- * directory name is uncertain, so it is never hardcoded).
- */
 function appStorageDirs(): { dataDir: string; configDir: string } {
   return { dataDir: appDataDir(), configDir: app.getPath("userData") };
 }
 
-/**
- * X-5 (issue #85): the only path to shell.openExternal. The raw string
- * never reaches shell, only parseExternalHttpUrl's canonical http(s)
- * output does; everything else is dropped.
- */
+/** X-5 (issue #85): the only path to shell.openExternal; only parseExternalHttpUrl's canonical http(s) output reaches shell. */
 function openExternalIfValid(raw: string): void {
   const validated = parseExternalHttpUrl(raw);
   if (validated !== null) void shell.openExternal(validated);
 }
 
-/** Root of the built renderer bundle, served as `app://bundle/...`. */
-
-/** CJS bundle: __dirname is electron/dist; asset paths below resolve from it. */
 function rendererDistDir(): string {
   return path.join(__dirname, "../../frontend/dist");
 }
@@ -179,12 +165,6 @@ const APP_MIME_BY_EXTENSION: Record<string, string> = {
   ".txt": "text/plain",
 };
 
-/**
- * Serve the built renderer over the `app` scheme: `app://bundle/<path>`
- * maps onto the dist directory, unknown paths fall back to index.html (the
- * renderer is a single page). Registered next to `exoshelf://` in main;
- * every malformed URL fails closed to 404.
- */
 function registerAppProtocol(): void {
   const dist = rendererDistDir();
   protocol.handle("app", (request) => {
@@ -229,12 +209,6 @@ function registerProtocol(sidecar: Sidecar): void {
   });
 }
 
-/**
- * Deterministic startup geometry: every launch is a centered, unmaximized,
- * useful-size window. Nothing
- * about the window is persisted between runs, so a maximized session can
- * never leak into the next startup.
- */
 const WINDOW_DEFAULTS = {
   width: 1280,
   height: 820,
@@ -242,14 +216,7 @@ const WINDOW_DEFAULTS = {
   minHeight: 600,
 } as const;
 
-/**
- * The native window/taskbar icon. `build/icons/` is the canonical source; dev and E2E resolve it from
- * the repo layout next to the electron bundle, packaged builds get it
- * copied to resources/icons by electron-builder's extraResources (the asar
- * itself carries only electron/dist + frontend/dist). The icon is decoded
- * here rather than passed as a path: a string path can silently fail to
- * load on Linux and leave the window iconless, so decode + isEmpty-guard.
- */
+/** Window icon: decoded rather than passed as a path (a string path can silently fail on Linux); build/icons is canonical, packaged builds get it via extraResources. */
 function appIcon(): Electron.NativeImage | undefined {
   const candidates = ["512x512.png", "256x256.png", "128x128.png"].flatMap((size) => [
     path.join(__dirname, "../../build/icons", size),
@@ -303,6 +270,7 @@ function createWindow(forward: (name: string, payload: unknown) => void): Browse
   }
   window.once("ready-to-show", () => {
     bootElapsed("ready-to-show");
+    logGpuStatus();
     window.show();
     bootElapsed("window shown");
   });
@@ -491,14 +459,6 @@ app.on("window-all-closed", () => {
   app.quit();
 });
 
-/**
- * Self-heal: a hardware-accelerated session that ends
- * cleanly without a single GPU crash proves the graphics stack works — clear
- * the fallback marker so the next launch tries hardware again. A
- * software-rendered session (fallback active) cannot prove anything about
- * the hardware path and never clears the marker; a session with GPU crashes
- * keeps it. Also removes stale/expired markers.
- */
 app.on("will-quit", () => {
   if (activeGpuFallback || gpuCrashCount > 0) return;
   if (clearGpuFallbackMarker(GPU_FALLBACK_DIR)) {
@@ -506,18 +466,7 @@ app.on("will-quit", () => {
   }
 });
 
-/**
- * Process-failure diagnostics (§ GPU/renderer gone): GPU and renderer
- * process deaths are logged with Electron's own classification — type,
- * reason, exit code — plus the environment needed to correlate a crash
- * (versions, GPU feature status). Diagnostics only: a GPU-process exit is
- * recovered by Chromium itself; never reload() from these events.
- *
- * The one policy exception: repeated GPU crashes in
- * a hardware-accelerated session arm the next-launch software-rendering
- * fallback. No in-session action is possible (or needed) — Chromium already
- * restarted the process.
- */
+/** Diagnostics only: GPU/renderer deaths logged with Electron's classification plus crash context; never reload() from these events. Repeated GPU crashes arm the next-launch software fallback. */
 app.on("child-process-gone", (_event, details) => {
   if (details.type !== "GPU") return;
   if (details.reason === "crashed") gpuCrashCount += 1;
