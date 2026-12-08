@@ -36,7 +36,7 @@ async function drawerTitleVsClose(page: Page): Promise<{
       const r = el.getBoundingClientRect();
       return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
     };
-    const title = document.querySelector('[data-slot="sheet-title"]');
+    const title = document.querySelector('[data-testid="reader-nav-title"]');
     const close = document.querySelector('[data-slot="sheet-close"]');
     const content = document.querySelector('[data-slot="sheet-content"]');
     if (!title || !close)
@@ -83,5 +83,42 @@ test.describe("reader navigation drawer title", () => {
     const report = await drawerTitleVsClose(page);
     expect(report.title).not.toBeNull();
     expect(report.overlaps).toBe(false);
+
+    // Leave the drawer closed via its own close button: a spec that abandons
+    // it bricks the next spec's first click on the stale overlay.
+    await page.getByTestId("reader-nav").locator('[data-slot="sheet-close"]').click();
+    await expect(page.getByTestId("reader-nav")).toBeHidden({ timeout: 5000 });
+  });
+
+  test("caps the title height so the tabs keep the drawer", async ({ page }) => {
+    await openInReader(page, `${LONG_TITLE} (PDF)`);
+    await openReaderNavigation(page);
+    await expect(page.getByTestId("reader-nav")).toBeVisible();
+    await waitForDrawerSettled(page);
+
+    // 2-line clamp: ~48px of title + 24px of header padding must leave the
+    // rest of the 820px drawer to the navigation, whatever the title length.
+    const report = await page.evaluate(() => {
+      const box = (el: Element) => el.getBoundingClientRect();
+      const header = document.querySelector('[data-slot="sheet-header"]');
+      const tablist = document.querySelector('[role="tablist"]');
+      const content = document.querySelector('[data-slot="sheet-content"]');
+      if (!header || !tablist || !content) throw new Error("drawer chrome not mounted");
+      return {
+        headerHeight: Math.round(box(header).height),
+        tabsVisibleHeight: Math.round(box(content).bottom - box(tablist).top),
+      };
+    });
+    expect(report.headerHeight).toBeLessThanOrEqual(80);
+    expect(report.tabsVisibleHeight).toBeGreaterThanOrEqual(650);
+
+    // The clamped title reveals the full text on hover.
+    await page.getByTestId("reader-nav").getByText(LONG_TITLE).hover();
+    await expect(page.getByRole("tooltip")).toHaveText(LONG_TITLE);
+
+    // Leave the drawer closed via its own close button: a spec that abandons
+    // it bricks the next spec's first click on the stale overlay.
+    await page.getByTestId("reader-nav").locator('[data-slot="sheet-close"]').click();
+    await expect(page.getByTestId("reader-nav")).toBeHidden({ timeout: 5000 });
   });
 });
