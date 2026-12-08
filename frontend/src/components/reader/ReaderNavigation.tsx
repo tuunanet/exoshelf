@@ -222,7 +222,7 @@ export function ReaderNavigation({
         // mode.
         style={readerThemeStyle(theme)}
       >
-        <SheetHeader className="border-b px-4 py-3">
+        <SheetHeader className="border-b px-4 py-3 pr-12">
           <SheetTitle>{book.title}</SheetTitle>
           <SheetDescription className="sr-only">Reading navigation</SheetDescription>
         </SheetHeader>
