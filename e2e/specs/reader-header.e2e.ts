@@ -127,8 +127,11 @@ test.describe("reader header title", () => {
     expect(Math.abs(floor.titleCenter - floor.headerCenter)).toBeLessThanOrEqual(2);
     expect(floor.truncated).toBe(true);
 
-    // Truncation keeps the full title discoverable on hover.
+    // Truncation keeps the full title discoverable on hover — after the
+    // app-wide 500ms delay, not instantly.
     await page.getByTestId("reader-title").hover();
+    await page.waitForTimeout(200);
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
     await expect(page.getByRole("tooltip")).toHaveText(LONG_TITLE);
 
     // Leave the worker's shared window at the default size for later specs.

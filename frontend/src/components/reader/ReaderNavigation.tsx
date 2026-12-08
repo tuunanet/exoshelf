@@ -233,7 +233,6 @@ export function ReaderNavigation({
                 data-testid="reader-nav-title"
                 className="line-clamp-2"
                 onPointerEnter={(event) => {
-                  setTitleHovering(true);
                   setTitleTruncated(
                     event.currentTarget.scrollHeight > event.currentTarget.clientHeight,
                   );

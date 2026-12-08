@@ -107,7 +107,6 @@ function ReaderTitle({ title }: { title: string }) {
           data-testid="reader-title"
           className="pointer-events-auto absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 truncate text-center text-sm font-medium"
           onPointerEnter={(event) => {
-            setHovering(true);
             setTruncated(event.currentTarget.scrollWidth > event.currentTarget.clientWidth);
           }}
         >

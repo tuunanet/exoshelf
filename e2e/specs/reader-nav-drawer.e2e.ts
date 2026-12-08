@@ -112,8 +112,11 @@ test.describe("reader navigation drawer title", () => {
     expect(report.headerHeight).toBeLessThanOrEqual(80);
     expect(report.tabsVisibleHeight).toBeGreaterThanOrEqual(650);
 
-    // The clamped title reveals the full text on hover.
+    // The clamped title reveals the full text on hover — after the app-wide
+    // 500ms delay, not instantly.
     await page.getByTestId("reader-nav").getByText(LONG_TITLE).hover();
+    await page.waitForTimeout(200);
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
     await expect(page.getByRole("tooltip")).toHaveText(LONG_TITLE);
 
     // Leave the drawer closed via its own close button: a spec that abandons
