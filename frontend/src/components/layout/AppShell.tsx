@@ -59,17 +59,15 @@ function PdfEnginePrewarm() {
 
 /**
  * Reader: the full window, no library sidebar. Own providers — reader state
- * is session-scoped and the toolbar introduces the app's first tooltips.
- * The reader surface follows the global theme until a theme is picked in
- * the appearance menu (ReaderProvider pins it from then on).
+ * is session-scoped. The reader surface follows the global theme until a
+ * theme is picked in the appearance menu (ReaderProvider pins it from then
+ * on). Tooltips inherit the app-wide provider on AppShell.
  */
 function Reader() {
   const { resolvedTheme } = useThemeState();
   return (
     <ReaderProvider globalTheme={resolvedTheme}>
-      <TooltipProvider delayDuration={200}>
-        <ReaderShell />
-      </TooltipProvider>
+      <ReaderShell />
     </ReaderProvider>
   );
 }
@@ -117,22 +115,24 @@ export interface AppShellProps {
 
 export function AppShell({ initialState }: AppShellProps) {
   return (
-    <ThemeStateProvider>
-      <AppStateProvider initialState={initialState}>
-        <SyncAttentionProvider>
-          <ShortcutProvider>
-            <GlobalSearchShortcut />
-            <PdfEnginePrewarm />
-            <LibraryDataProvider>
-              <ImportProvider>
-                <Shell />
-                <SettingsWindow />
-              </ImportProvider>
-            </LibraryDataProvider>
-          </ShortcutProvider>
-          <SyncAttentionToast />
-        </SyncAttentionProvider>
-      </AppStateProvider>
-    </ThemeStateProvider>
+    <TooltipProvider delayDuration={500} skipDelayDuration={0} disableHoverableContent>
+      <ThemeStateProvider>
+        <AppStateProvider initialState={initialState}>
+          <SyncAttentionProvider>
+            <ShortcutProvider>
+              <GlobalSearchShortcut />
+              <PdfEnginePrewarm />
+              <LibraryDataProvider>
+                <ImportProvider>
+                  <Shell />
+                  <SettingsWindow />
+                </ImportProvider>
+              </LibraryDataProvider>
+            </ShortcutProvider>
+            <SyncAttentionToast />
+          </SyncAttentionProvider>
+        </AppStateProvider>
+      </ThemeStateProvider>
+    </TooltipProvider>
   );
 }

@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import {
   Sheet,
   SheetContent,
@@ -167,6 +169,8 @@ export function ReaderNavigation({
   const isEpub = book.format === "epub";
   const bookmarks = annotations.filter((annotation) => annotation.kind === "bookmark");
   const highlights = annotations.filter((annotation) => annotation.kind === "highlight");
+  const [titleHovering, setTitleHovering] = useState(false);
+  const [titleTruncated, setTitleTruncated] = useState(false);
 
   const jump = (target: ReaderJump) => {
     onJump(target);
@@ -222,8 +226,23 @@ export function ReaderNavigation({
         // mode.
         style={readerThemeStyle(theme)}
       >
-        <SheetHeader className="border-b px-4 py-3">
-          <SheetTitle>{book.title}</SheetTitle>
+        <SheetHeader className="border-b px-4 py-3 pr-12">
+          <Tooltip open={titleHovering && titleTruncated} onOpenChange={setTitleHovering}>
+            <TooltipTrigger asChild>
+              <SheetTitle
+                data-testid="reader-nav-title"
+                className="line-clamp-2"
+                onPointerEnter={(event) => {
+                  setTitleTruncated(
+                    event.currentTarget.scrollHeight > event.currentTarget.clientHeight,
+                  );
+                }}
+              >
+                {book.title}
+              </SheetTitle>
+            </TooltipTrigger>
+            <TooltipContent>{book.title}</TooltipContent>
+          </Tooltip>
           <SheetDescription className="sr-only">Reading navigation</SheetDescription>
         </SheetHeader>
 

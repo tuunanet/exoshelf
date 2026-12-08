@@ -33,6 +33,7 @@ import {
   libraryThumbPartDir,
   largePdfFixture,
   LIBRARY_CORPUS_BOOK_COUNT,
+  longTitlePdfFixture,
   mixedPdfFixture,
   pdfFixture,
   repoRoot,
@@ -210,6 +211,7 @@ function seedSeededFixtures(): void {
   copyFileSync(mixedPdfFixture, path.join(libraryDir, "mixed.pdf"));
   copyFileSync(smartPdfFixture, path.join(libraryDir, "smart.pdf"));
   copyFileSync(densePdfFixture, path.join(libraryDir, "dense.pdf"));
+  copyFileSync(longTitlePdfFixture, path.join(libraryDir, "long-title.pdf"));
   // GeoTopo seeds only when the free corpus is present.
   if (existsSync(benchPdfFixture)) {
     copyFileSync(benchPdfFixture, path.join(libraryDir, "GeoTopo.pdf"));
