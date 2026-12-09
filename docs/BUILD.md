@@ -119,7 +119,13 @@ unversioned, so the binary's floor is 2.34.
 
 `just build` (and therefore `just package`) goes through the container, so
 docker or podman is required for packaging. `EXOSHELF_SIDECAR_HOST_BUILD=1`
-forces a host build for a quick local check (not portable).
+forces a host build for a quick local check (not portable). CI pulls the
+image from GHCR instead of building it:
+`.github/workflows/sidecar-image.yml` republishes
+`ghcr.io/tuunanet/exoshelf-sidecar-build:22.04` whenever the Dockerfile
+changes, and `build-sidecar-release.sh` pulls any registry-looking
+`EXOSHELF_SIDECAR_IMAGE` before falling back to a local build. The
+Dockerfile is digest-pinned, so a pull is as reproducible as a build.
 `scripts/check-glibc-floor.sh` (called by `check-deb.sh` and
 `check-pacman.sh`) enforces the 2.35 ceiling on the packaged binaries and
 fails the build when either needs newer symbols. To raise or lower the floor,

@@ -213,7 +213,7 @@ boot_probe() {
     "${display_prefix[@]}" "$image" "$@" >"$boot_log" 2>&1
   set -e
 }
-echo "check-appimage: boot-probing the image (180s bound per attempt; the app idles once mounted)"
+echo "check-appimage: boot-probing the image (180s bound per attempt; the app quits shortly after the boot markers)"
 boot_probe
 if ! grep -q '\[boot\] renderer mounted' "$boot_log"; then
   echo "check-appimage: plain boot did not reach the app shell; retrying with --no-sandbox (userns-restricted host)"

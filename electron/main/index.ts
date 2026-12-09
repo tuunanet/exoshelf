@@ -18,6 +18,7 @@ import { locateSidecar, Sidecar } from "./sidecar";
 import { clearGpuFallbackMarker, readGpuFallbackMarker, recordGpuCrashes } from "./gpuFallback";
 import { recordRendererConsole, replayRendererConsoleTail } from "./rendererConsole";
 import { reportStartupFailure, surfaceStartupQuarantine } from "./bootRecovery";
+import { runBootProbe } from "./bootProbe";
 import { runCli } from "./cli";
 import { runDryRun, runResetData, type ResetDataDeps } from "./resetData";
 import { handleProtocolRequest } from "./protocolHandler";
@@ -297,57 +298,9 @@ function createWindow(forward: (name: string, payload: unknown) => void): Browse
     void window.loadURL(`${APP_ORIGIN}/index.html`);
   }
 
-  window.webContents.on("did-finish-load", () => {
-    if (
-      app.isPackaged &&
-      process.env.EXOSHELF_BOOT_PROBE !== "1" &&
-      process.env.VITE_DEV_SERVER_URL === undefined
-    ) {
-      return;
-    }
-    const probe =
-      process.env.EXOSHELF_BOOT_PROBE === "1"
-        ? `Promise.all([
-              fetch("exoshelf://book/1")
-                .then((r) => r.arrayBuffer().then((b) => "fetch-book:" + r.status + ":" + b.byteLength))
-                .catch((e) => "fetch-book failed: " + e.message),
-              fetch("exoshelf://cover/x")
-                .then((r) => "fetch-cover:" + r.status)
-                .catch((e) => "fetch-cover failed: " + e.message),
-              new Promise((resolve) => {
-                const img = new Image();
-                img.onload = () => resolve("img-book:loaded " + img.naturalWidth);
-                img.onerror = () => resolve("img-book:error");
-                img.src = "exoshelf://book/1";
-              }),
-            ]).then((results) => results.join(" | "))`
-        : "null";
-    void window.webContents
-      .executeJavaScript(
-        `(() => {
-          const state = {
-            mounted: Boolean(document.querySelector('[data-testid="app-shell"]')),
-            rootChildren: document.getElementById("root")?.children.length ?? 0,
-          };
-          const probePromise = ${probe};
-          return probePromise
-            ? probePromise.then((probe) => ({ ...state, probe }))
-            : state;
-        })()`,
-      )
-      .then((state: { mounted: boolean; rootChildren: number; probe?: string }) => {
-        if (!state.mounted) {
-          console.error(`[boot] app shell did not mount (root children: ${state.rootChildren})`);
-          return;
-        }
-        console.log("[boot] renderer mounted");
-        bootElapsed("renderer mounted");
-        if (state.probe !== undefined) {
-          console.log(`[boot] exoshelf://book/1 -> ${state.probe}`);
-        }
-      })
-      .catch((error: unknown) => console.error("[boot] check failed:", error));
-  });
+  // The boot probe logs the [boot] markers the packaging gates grep and quits
+  // the process once they are out (see bootProbe.ts).
+  runBootProbe(window, bootElapsed);
 
   return window;
 }

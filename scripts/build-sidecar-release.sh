@@ -66,21 +66,20 @@ retry() {
 CARGO_HOME_HOST="${CARGO_HOME:-$HOME/.cargo}"
 mkdir -p "$CARGO_HOME_HOST"
 
-# Optional BuildKit layer cache. CI sets EXOSHELF_SIDECAR_CACHE=gha after
-# `docker/setup-buildx-action`; buildx then stores and restores the pinned
-# image's layers in the GitHub Actions cache, so the apt and dependency layers
-# are reused across runs. Local builds leave it unset and use the plain
-# builder.
-image_build=( "$ENGINE" build )
-if [ "${EXOSHELF_SIDECAR_CACHE:-}" = "gha" ]; then
-  if [ "$ENGINE" = "docker" ] && "$ENGINE" buildx version >/dev/null 2>&1; then
-    image_build=( "$ENGINE" buildx build --cache-from type=gha --cache-to "type=gha,mode=max" --load )
-  else
-    echo "build-sidecar-release: EXOSHELF_SIDECAR_CACHE=gha needs docker buildx; building without cache" >&2
+# The image can come from the registry instead of being rebuilt every run: the
+# Dockerfile is digest-pinned, and .github/workflows/sidecar-image.yml
+# republishes GHCR's copy whenever it changes, so a pull is reproducible and
+# replaces a ~100s layer rebuild. A registry-looking image (contains "/") is
+# pulled; the default local tag, and any pull failure, build from the
+# Dockerfile as before.
+if [[ "$IMAGE" == */* ]] && retry 3 5 "$ENGINE" pull "$IMAGE"; then
+  echo "build-sidecar-release: using pulled image $IMAGE"
+else
+  if [[ "$IMAGE" == */* ]]; then
+    echo "build-sidecar-release: could not pull $IMAGE; building locally" >&2
   fi
+  retry 3 5 "$ENGINE" build -f "$DOCKERFILE" -t "$IMAGE" "$ROOT/scripts"
 fi
-
-retry 3 5 "${image_build[@]}" -f "$DOCKERFILE" -t "$IMAGE" "$ROOT/scripts"
 
 # --user keeps every file cargo writes in the bind-mounted workspace and
 # CARGO_HOME owned by the invoking user, so no root-owned target/ afterward.

@@ -1,0 +1,48 @@
+name: Sidecar build image
+
+# Publishes the pinned-glibc sidecar build image (scripts/sidecar-build.Dockerfile)
+# to GHCR. ci.yml's and release.yml's release sidecar builds pull it
+# (EXOSHELF_SIDECAR_IMAGE) instead of rebuilding the apt and rustup layers on
+# every run; the Dockerfile is digest-pinned, so a pull is as reproducible as
+# a local build. The workflow runs when the Dockerfile changes and on demand;
+# until its first publish, image pulls 404 and the build script falls back to
+# building locally, so PR CI works either way.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/sidecar-build.Dockerfile"
+      - ".github/workflows/sidecar-image.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: sidecar-image-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/tuunanet/exoshelf-sidecar-build:22.04
+
+jobs:
+  publish:
+    name: Publish sidecar build image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # Plain docker: the Dockerfile needs no buildx features, and the CI
+      # build script does not cache from GHCR either (digest-pinned Dockerfile,
+      # rare rebuilds).
+      - name: Log in to GHCR
+        run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Build and publish the image
+        run: |
+          docker build -f scripts/sidecar-build.Dockerfile -t "$IMAGE" scripts/
+          docker push "$IMAGE"
+          echo "sidecar-image: published $IMAGE from ${GITHUB_SHA}"

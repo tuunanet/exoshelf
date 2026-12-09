@@ -73,7 +73,8 @@ flatpak --user install -y --noninteractive "$bundle" ||
 # The tuxbooks-0f36.5-proven pattern (scripts/check-appimage.sh):
 # EXOSHELF_BOOT_PROBE=1 with scratch TEST_DATABASE_PATH / TEST_LIBRARY_PATH
 # and a bounded timeout; a healthy run prints "[boot] renderer mounted" and
-# the exoshelf:// probe results, then idles until the timeout kills it.
+# the exoshelf:// probe results, then quits (EXOSHELF_BOOT_PROBE=1 exits after
+# the markers; the timeout only bounds a payload that never boots).
 # Xvfb is forced (not only when DISPLAY is unset, like `just snap-install`):
 # a desktop session's compositor socket must not leak into the probe.
 # Scratch paths live under $HOME because the sandbox's only filesystem

@@ -116,9 +116,12 @@ build instead of a user's install. It needs docker or podman.
 `scripts/check-appimage.sh` verifies the AppImage's embedded runtime and
 payload (see "AppImage specifics" below).
 
-CI builds the deb, pacman and AppImage targets and runs the packaging gates
-on every packaging-relevant push; the release workflow builds the published
-artifacts and runs the same gates before publishing.
+CI packs the deb and pacman targets in one electron-builder run, the AppImage
+in another, and the snap from the dir target's `linux-unpacked` byproduct, all
+as parallel streams (scripts/run-parallel.sh), and runs the packaging gates on
+every packaging-relevant push; the Flatpak manifest is recipe-validated (the
+heavy flatpak-builder source build is release-only). The release workflow
+builds the published artifacts and runs the same gates before publishing.
 
 ## Cutting a release
 
@@ -212,8 +215,11 @@ plus AppStream metainfo), self-mounts the image when the host has a mount
 helper, and boot-probes it on a scratch profile (`EXOSHELF_BOOT_PROBE=1`,
 under Xvfb when the host has no display; on userns-restricted hosts it
 retries once with `--no-sandbox`, because a mounted squashfs cannot host
-the SUID sandbox helper). CI and the release workflow run it after
-`just package`.
+the SUID sandbox helper). The probe's app quits shortly after printing the
+boot markers, so the bounded probe returns in well under a minute; the
+timeout only bounds a payload that never boots. CI and the release workflow
+run it after `just pack` in the PR pipeline's AppImage stream, and after
+`just package` in the release workflow.
 
 ### The appimage.github.io catalog
 
