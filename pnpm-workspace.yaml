@@ -47,9 +47,16 @@ minimumReleaseAgeExclude:
   # dev-only tooling (electron-builder / node-gyp / @ts-morph / shadcn
   # CLI); nothing ships in the packaged app. Remove each pin once its
   # version ages out.
-  # cross-spawn GHSA-ghv9-86vm-4v8m (critical, alert #64): 7.1.0 (shipped
-  # 2026-11-28) is the first patched release. Remove 2026-12-28.
-  - "cross-spawn@7.1.0"
+  # cross-spawn: GHSA-ghv9-86vm-4v8m (critical, alert #64) is patched in
+  # 7.1.0, whose pin this retires — 7.1.2 carries that fix too.
+  # GHSA-w3gc-668g-rf8f (high, alert #83) is patched in 7.1.1/7.1.2; the
+  # 2026-12-06 triage planned the move for 2026-12-29 when the fix matured,
+  # and the urgent path takes it now. 7.1.2 shipped 2026-11-29; every parent
+  # asks ^7 so no override. Dev-only tooling (electron-builder's packaging
+  # chain via @malept/cross-spawn-promise, execa); never packaged, and
+  # the injection path is Windows-only while this repo builds and
+  # publishes Linux packages only. Remove 2026-12-29.
+  - "cross-spawn@7.1.2"
   # tar alerts #60-#78: GHSA-7c32-79xj-j3jp (high) is patched only in
   # 8.0.2 (shipped 2026-11-28), which also carries the other fixes.
   # Remove 2026-12-28.
