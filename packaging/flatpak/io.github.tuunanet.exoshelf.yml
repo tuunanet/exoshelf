@@ -94,7 +94,7 @@ modules:
       # release (packaging/flatpak/README.md, `just flatpak-gen-sources`).
       - type: git
         url: https://github.com/tuunanet/exoshelf.git
-        tag: v0.2.8
+        tag: v0.2.9
         # vendor/papers (the PDF oracle corpus, private) and
         # vendor/pagecurl-gl (unreferenced prototype) are test-time
         # submodules; nothing under them reaches the app build, and the
