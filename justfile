@@ -205,7 +205,10 @@ build: fetch-pdfium
 # Package the distributable Linux bundles: build the payload, then `pack`.
 package TARGETS="deb pacman AppImage":
     just build
-    just pack {{TARGETS}}
+    # Quoted: TARGETS is one space-separated string, and pack's second
+    # parameter (OUT) would otherwise swallow the second word while a third
+    # word parses as a recipe name (the v0.2.9 release-run failure).
+    just pack "{{TARGETS}}"
 
 # Pack the distributable Linux bundles from already-built artifacts (no
 # `just build`): what `package` runs after its build, and what the CI
