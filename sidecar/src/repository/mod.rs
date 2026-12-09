@@ -1,6 +1,7 @@
 pub mod annotations;
 pub mod books;
 pub mod collections;
+pub mod cover_refs;
 pub mod editions;
 pub mod identity_backfill;
 pub mod library_locations;

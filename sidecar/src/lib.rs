@@ -75,8 +75,7 @@ impl ImportRun {
     }
 
     /// Called once the scan has stopped. A watch channel is used instead of
-    /// a bare notification so an unwatch that arrives after this point
-    /// still observes the finished state.
+    /// a bare notification so a later unwatch still observes the finished state.
     pub fn finish(&self) {
         let _ = self.finished.send(true);
     }
@@ -225,12 +224,11 @@ pub(crate) fn backup_path(path: &Path) -> PathBuf {
     path.with_file_name(name)
 }
 
-/// Copy `path` to `<path>.bak` the first time a file is about to be rewritten,
-/// so the backup always holds the pre-embed original. No-op (and no error)
-/// when a backup already exists; a failed copy is an error, so the caller
-/// aborts without modifying the source. An existing path that is not a regular
-/// file is an error rather than a silent skip. The copy itself is atomic (temp
-/// + rename), so a crash can never leave a truncated backup.
+/// Copy `path` to `<path>.bak` before the first rewrite, so the backup
+/// holds the pre-embed original. No-op when a backup already exists; a
+/// failed copy aborts without modifying the source; a non-regular file
+/// is an error, not a silent skip. The copy is atomic (temp + rename),
+/// so a crash can never leave a truncated backup.
 pub(crate) fn backup_file_once(path: &Path) -> std::io::Result<Option<PathBuf>> {
     let backup = backup_path(path);
     match std::fs::metadata(&backup) {
@@ -255,12 +253,11 @@ pub(crate) fn backup_file_once(path: &Path) -> std::io::Result<Option<PathBuf>> 
     Ok(Some(backup))
 }
 
-/// Replace `path` with `bytes` without ever leaving a partially written file
-/// at the destination: the bytes land in a hidden same-directory temp file,
-/// are flushed to disk, and then renamed over the target. Used when rewriting
-/// a source book file after a metadata embed (EPUB/PDF). On Windows a rename
-/// over an existing file fails, so the destination is removed and the rename
-/// retried — the only non-atomic window, and still never a truncated file.
+/// Replace `path` with `bytes` without ever leaving a partially written
+/// file at the destination: the bytes land in a hidden same-directory
+/// temp file, are flushed, then renamed over the target. Used when
+/// rewriting a source file after a metadata embed. Windows rename cannot
+/// replace, so the destination is removed first — never a truncated file.
 pub(crate) fn atomic_replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
 
@@ -296,10 +293,9 @@ pub(crate) fn atomic_replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 }
 
 /// Candidate directories that may contain the PDFium dynamic library, in
-/// probe order: explicit override (`PDFIUM_LIB_DIR`), next to the executable,
-/// and the development checkout where `scripts/fetch-pdfium.sh` installs it.
-/// Absent candidates are skipped at probe time; see `pdf/render.rs` and
-/// docs/BUILD.md.
+/// probe order: explicit override (`PDFIUM_LIB_DIR`), next to the
+/// executable, and the dev checkout where `scripts/fetch-pdfium.sh`
+/// installs it. Absent candidates are skipped; see `pdf/render.rs`, docs/BUILD.md.
 pub fn pdfium_library_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     if let Ok(dir) = std::env::var("PDFIUM_LIB_DIR") {
@@ -401,8 +397,7 @@ pub async fn init_state(events: EventEmitter) -> Result<AppState, anyhow::Error>
         }
     }
 
-    // Sweep after the catch-up walk: a new book's cover file exists before
-    // its row commits, so sweeping first could race an in-flight import.
+    // After catch-up so covers exist before rows commit; relocate_then_sweep_covers heals moves first.
     let reconciler = reconciler.clone();
     let reconciler_pool = pool.clone();
     let covers = covers_dir(&db_path);
@@ -420,9 +415,15 @@ pub async fn init_state(events: EventEmitter) -> Result<AppState, anyhow::Error>
                 Err(err) => eprintln!("reconciler: catch-up failed: {err}"),
             }
         }
-        match services::artwork_cache::sweep_unreferenced_covers(&reconciler_pool, &covers).await {
-            Ok(0) => {}
-            Ok(removed) => eprintln!("swept {removed} unreferenced cover file(s)"),
+        match services::artwork_cache::relocate_then_sweep_covers(&reconciler_pool, &covers).await {
+            Ok((relocated, removed)) => {
+                if relocated != 0 {
+                    eprintln!("relocated {relocated} stale cover reference(s)");
+                }
+                if removed != 0 {
+                    eprintln!("swept {removed} unreferenced cover file(s)");
+                }
+            }
             Err(err) => eprintln!("cover sweep failed: {err}"),
         }
         eprintln!(
