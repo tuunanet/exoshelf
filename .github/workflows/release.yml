@@ -140,6 +140,9 @@ jobs:
     environment: release
     permissions:
       contents: write
+      # The pinned-glibc sidecar build image is pulled from GHCR (private
+      # package) by the release sidecar build.
+      packages: read
     steps:
       # Full history: package-flatpak reads the lockfiles at the commit the
       # manifest pins, and that commit is an ancestor of this tag rather
@@ -193,10 +196,10 @@ jobs:
           bash scripts/install-just.sh
           echo "$GITHUB_WORKSPACE/.build/bin" >> "$GITHUB_PATH"
 
-      # The pinned-glibc sidecar container builds under BuildKit; this gives
-      # its layer cache a home in the Actions cache.
-      - name: Set up Buildx (sidecar container cache)
-        uses: docker/setup-buildx-action@594f3bf4285d9ea8dc53c9a0c9c4092420091003 # v4.4.0
+      # The pinned-glibc sidecar build image is pulled from GHCR
+      # (sidecar-image.yml; see build-sidecar-release.sh).
+      - name: Log in to GHCR (sidecar build image)
+        run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
       - name: Check tag matches bundled version
         run: |
@@ -232,7 +235,7 @@ jobs:
       # packaging gates re-verify the payload before anything publishes.
       - name: Build deb, pacman and AppImage bundles
         env:
-          EXOSHELF_SIDECAR_CACHE: gha
+          EXOSHELF_SIDECAR_IMAGE: ghcr.io/tuunanet/exoshelf-sidecar-build:22.04
         run: |
           # Quoted: `package` takes one TARGETS argument; unquoted, just
           # would read the second token as another recipe to run.
@@ -244,7 +247,10 @@ jobs:
       # Store snapcraft is classic-confined and the runners ship snapd with
       # passwordless sudo.
       - name: Install snapcraft
-        run: sudo snap install snapcraft --classic
+        run: |
+          # 9.x track: see ci.yml's packaging tooling step.
+          sudo snap install snapcraft --classic --channel=9.x/stable
+          snapcraft --version
 
       # Pack the snap from the linux-unpacked byproduct instead of running
       # electron-builder's snap target (tuxbooks-6g1.1): no second Electron

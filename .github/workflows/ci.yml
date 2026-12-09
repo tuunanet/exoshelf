@@ -77,13 +77,14 @@ jobs:
           fi
           # Packaging-relevant paths: anything that lands in, or configures,
           # the payload the packaging gates inspect (Electron shell, sidecar,
-          # builder config, the Flatpak manifest set). A frontend-only
+          # builder config, the Flatpak manifest set, the snap recipe) or the
+          # release sidecar's pinned build image. A frontend-only
           # change cannot alter what check-deb.sh, check-pacman.sh,
-          # check-appimage.sh or check-flatpak-manifest.sh verifies, so the
-          # build job skips the packaged builds and compiles the sidecar on
-          # the host instead of in the pinned container.
+          # check-appimage.sh, check-snap.sh or check-flatpak-manifest.sh
+          # verifies, so the build job skips the packaged builds and compiles
+          # the sidecar on the host instead of in the pinned container.
           if printf '%s\n' "$changed" \
-            | grep -qE '^(electron/|sidecar/|build/|packaging/flatpak/|scripts/(check-deb\.sh|check-pacman\.sh|check-pacman-arch\.sh|check-appimage\.sh|check-flatpak\.sh|check-flatpak-manifest\.sh|package-flatpak\.sh|gen-flatpak-sources\.sh|build-sidecar-release\.sh|sidecar-build\.Dockerfile|build-electron\.mjs|fetch-pdfium\.sh)|electron-builder\.yml|package\.json|pnpm-lock\.yaml|justfile|\.github/workflows/release\.yml)'; then
+            | grep -qE '^(electron/|sidecar/|build/|packaging/flatpak/|snap/|scripts/(check-deb\.sh|check-pacman\.sh|check-pacman-arch\.sh|check-appimage\.sh|check-snap\.sh|check-flatpak\.sh|check-flatpak-manifest\.sh|package-flatpak\.sh|gen-flatpak-sources\.sh|build-sidecar-release\.sh|sidecar-build\.Dockerfile|build-electron\.mjs|fetch-pdfium\.sh)|electron-builder\.yml|package\.json|pnpm-lock\.yaml|justfile|\.github/workflows/(release|sidecar-image)\.yml)'; then
             echo "packaging=true" >> "$GITHUB_OUTPUT"
           else
             echo "packaging=false" >> "$GITHUB_OUTPUT"
@@ -312,6 +313,9 @@ jobs:
     if: needs.changes.outputs.code == 'true' && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'Merge pull request'))
     permissions:
       contents: read
+      # The pinned-glibc sidecar build image is pulled from GHCR (private
+      # package) when the change reaches the packaged payload.
+      packages: read
     steps:
       # Full history: check-flatpak-manifest runs `git worktree add
       # --detach <pinned commit>` on the manifest's pin, which names an
@@ -368,55 +372,59 @@ jobs:
       # The pinned-glibc container sidecar exists so the packaging gate can
       # check the ABI floor on the deb. A change that cannot reach the deb
       # payload compiles the sidecar on the host instead: same compile,
-      # seconds instead of minutes.
-      - name: Set up Buildx (sidecar container cache)
+      # seconds instead of minutes. When it can, the build image is pulled
+      # from GHCR (sidecar-image.yml; see build-sidecar-release.sh).
+      - name: Log in to GHCR (sidecar build image)
         if: needs.changes.outputs.packaging == 'true'
-        uses: docker/setup-buildx-action@594f3bf4285d9ea8dc53c9a0c9c4092420091003 # v4.4.0
+        run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
       - name: Build app bundles and release sidecar
         env:
-          EXOSHELF_SIDECAR_CACHE: ${{ needs.changes.outputs.packaging == 'true' && 'gha' || '' }}
+          EXOSHELF_SIDECAR_IMAGE: ${{ needs.changes.outputs.packaging == 'true' && 'ghcr.io/tuunanet/exoshelf-sidecar-build:22.04' || '' }}
           EXOSHELF_SIDECAR_HOST_BUILD: ${{ needs.changes.outputs.packaging == 'true' && '0' || '1' }}
         run: just build
 
-      # fpm builds Arch packages with bsdtar (for .MTREE) and zstd (the
-      # tarball). Debian/Ubuntu ship bsdtar in libarchive-tools, not under
-      # the upstream `bsdtar` package name. appstream validates the
-      # AppImage's metainfo and xvfb boots it for the AppImage gate's probe
-      # (docs/RELEASE.md "AppImage specifics").
+      # One apt pass for every packaging stream (parallel streams must not
+      # contend on the dpkg lock): fpm's bsdtar + zstd (libarchive-tools), the
+      # AppImage gate's appstream + xvfb probe + zsyncmake and objcopy
+      # (binutils), the snap gate's unsquashfs + desktop-file-validate
+      # (squashfs-tools, desktop-file-utils; binutils and patchelf also feed
+      # snapcraft's metadata linter), and the Flatpak manifest gate
+      # (flatpak, flatpak-builder, the pinned source generators). snapcraft
+      # rides the runner's snapd with its passwordless sudo.
       - name: Install packaging tooling
         if: needs.changes.outputs.packaging == 'true'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libarchive-tools zstd appstream xvfb zsync
-
-      # Packaging gates (docs/RELEASE.md): a packaging regression fails the
-      # build like any other test. CI builds and verifies the deb, pacman and
-      # AppImage targets; all three are self-contained. The pacman dependency
-      # resolution runs in an Arch container, so it catches a package Arch
-      # has dropped as well as a payload regression. Skipped when the change
-      # cannot reach the packaged payload.
-      - name: Package deb, pacman and AppImage, verify payloads
-        if: needs.changes.outputs.packaging == 'true'
         run: |
-          just package "deb pacman AppImage"
-          just check-deb
-          just check-pacman
-          just check-pacman-arch
-          just check-appimage
-
-      # Flatpak PR-gate slice (tuxbooks-0f36.8): the heavy flatpak-builder
-      # source build is release-only (release.yml) — it would roughly double
-      # this job's runtime for every packaging-relevant change — so pull
-      # requests validate the recipe instead: the manifest parses with the
-      # real builder, pins package.json's version, and the source
-      # generators are deterministic at the pinned commit. The full install
-      # + boot gate (just check-flatpak) runs on release builds.
-      - name: Validate the Flatpak manifest and source generation
-        if: needs.changes.outputs.packaging == 'true'
-        run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends flatpak flatpak-builder
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends \
+            libarchive-tools zstd appstream xvfb zsync squashfs-tools desktop-file-utils \
+            binutils patchelf flatpak flatpak-builder
           pip install uv
           uv tool install 'git+https://github.com/flatpak/flatpak-builder-tools@9d86d336a39b9af38b86f114b6ce5820fe260f91#subdirectory=node'
-          just check-flatpak-manifest
+          # Pinned to the 9.x track the snap recipe's container path pins
+          # (9.2.2); latest/ floats across majors and could change how the
+          # core24 destructive pack behaves.
+          sudo snap install snapcraft --classic --channel=9.x/stable
+          snapcraft --version
+
+      # Packaging gates (docs/RELEASE.md), as parallel streams
+      # (scripts/run-parallel.sh): a packaging regression fails the build like
+      # any other test. deb+pacman pack in one electron-builder run, AppImage
+      # in another, the snap packs the dir target's linux-unpacked byproduct,
+      # and the Flatpak gate validates the manifest only — the heavy
+      # flatpak-builder source build is release-only (release.yml,
+      # tuxbooks-0f36.8). Each electron-builder stream packs into a private
+      # output dir (`just pack` moves the artifacts into dist-packages/, where
+      # the gates glob), so concurrent runs never race on linux-unpacked; the
+      # snap stream's dir run owns dist-packages/linux-unpacked exclusively.
+      # Skipped when the change cannot reach the packaged payload.
+      - name: Package and gate deb/pacman, AppImage, snap, flatpak manifest
+        if: needs.changes.outputs.packaging == 'true'
+        run: |
+          bash scripts/run-parallel.sh \
+            'deb-pacman: just pack "deb pacman" .build/eb-deb-pacman && just check-deb && just check-pacman && just check-pacman-arch' \
+            'appimage: just pack AppImage .build/eb-appimage && just check-appimage' \
+            'snap: just pack dir && just snap && just check-snap' \
+            'flatpak-manifest: just check-flatpak-manifest'
 
   # The single required branch-protection check. It runs on every PR and main
   # push (`if: always()`), and it fails if any job above failed or was

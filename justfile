@@ -202,21 +202,34 @@ build: fetch-pdfium
     node scripts/build-electron.mjs
     just sidecar-release
 
-# Package the distributable Linux bundles. electron-builder
-# (electron-builder.yml) packs the `just build` artifacts into deb, pacman
-# and AppImage (docs/RELEASE.md); a target list argument narrows the run
-# (e.g. `just package deb`). The Flatpak target rebuilds the app from
-# source inside the flatpak sandbox instead (scripts/package-flatpak.sh,
-# ADR 0021), so it consumes no `just build` artifacts and skips the
-# electron-builder run entirely. The pacman target needs bsdtar and zstd
-# (libarchive-tools and zstd on Debian/Ubuntu); the AppImage target needs
-# objcopy (binutils) and zsyncmake (zsync); the Flatpak target needs
-# flatpak + flatpak-builder + the source generators (docs/BUILD.md "Flatpak
-# packaging").
+# Package the distributable Linux bundles: build the payload, then `pack`.
+package TARGETS="deb pacman AppImage":
+    just build
+    just pack {{TARGETS}}
+
+# Pack the distributable Linux bundles from already-built artifacts (no
+# `just build`): what `package` runs after its build, and what the CI
+# packaging streams call so each stream packs without rebuilding the payload.
+# electron-builder (electron-builder.yml) packs the `just build` artifacts
+# into deb, pacman, AppImage and dir (docs/RELEASE.md); a target list
+# argument narrows the run (e.g. `just pack deb`). The dir target produces
+# only dist-packages/linux-unpacked — the tree the snap recipe stages.
+# The Flatpak target rebuilds the app from source inside the flatpak sandbox
+# instead (scripts/package-flatpak.sh, ADR 0021), so it consumes no `just
+# build` artifacts and skips the electron-builder run entirely. The pacman
+# target needs bsdtar and zstd (libarchive-tools and zstd on Debian/Ubuntu);
+# the AppImage target needs objcopy (binutils) and zsyncmake (zsync); the
+# Flatpak target needs flatpak + flatpak-builder + the source generators
+# (docs/BUILD.md "Flatpak packaging").
+# OUT overrides electron-builder's output directory. The CI streams pass a
+# private one so concurrent electron-builder runs never race on the shared
+# linux-unpacked byproduct, and the recipe then moves the packed artifacts
+# into dist-packages/, where the gates glob. Empty OUT (the default) packs
+# straight into dist-packages/.
 # `--publish never`: this recipe only builds artifacts — electron-builder 26
 # otherwise publishes implicitly on CI push builds (which needs GH_TOKEN);
 # release.yml cuts the release itself via `gh release create`.
-package TARGETS="deb pacman AppImage":
+pack TARGETS="deb pacman AppImage" OUT="":
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{root}}"
@@ -224,18 +237,30 @@ package TARGETS="deb pacman AppImage":
     want_flatpak=false
     for target in {{TARGETS}}; do
         case "$target" in
-            deb|pacman|AppImage) eb_targets="$eb_targets $target" ;;
+            deb|pacman|AppImage|dir) eb_targets="$eb_targets $target" ;;
             Flatpak) want_flatpak=true ;;
             *)
-                echo "package: unknown target '$target' (deb, pacman, AppImage, Flatpak)" >&2
+                echo "pack: unknown target '$target' (deb, pacman, AppImage, dir, Flatpak)" >&2
                 exit 1
                 ;;
         esac
     done
+    out="{{OUT}}"
     if [ -n "$eb_targets" ]; then
-        just build
+        out_args=()
+        if [ -n "$out" ]; then
+            out_args=(-c.directories.output="$out")
+        fi
         # shellcheck disable=SC2086
-        pnpm exec electron-builder --linux $eb_targets --publish never
+        pnpm exec electron-builder --linux $eb_targets --publish never "${out_args[@]}"
+        if [ -n "$out" ]; then
+            # The gates glob dist-packages/; linux-unpacked stays private to
+            # the output dir (the snap recipe stages the dir-target run's).
+            mkdir -p dist-packages
+            find "$out" -maxdepth 1 -type f \
+                \( -name '*.deb' -o -name '*.pkg.tar.zst' -o -name '*.AppImage' \) \
+                -exec mv {} dist-packages/ \;
+        fi
         # Embedded AppImageUpdate info + .zsync (docs/RELEASE.md "AppImage
         # specifics"): electron-builder 26 dropped the updateInformation
         # option, so the embedding post-processes the finished AppImage.
@@ -301,8 +326,8 @@ check-flatpak-manifest:
 # only, no managed instance). Builds the tree first when absent — AppImage is
 # the lightest `just package` target that yields dist-packages/linux-unpacked.
 # Packs whatever linux-unpacked currently holds; delete it to force a rebuild.
-# Needs snapcraft + podman (`just build`'s glibc-floor container step; CI sets
-# EXOSHELF_SIDECAR_CACHE=gha there).
+# Needs snapcraft + podman (`just build`'s glibc-floor container step; CI
+# pulls that build image via EXOSHELF_SIDECAR_IMAGE).
 #
 # craft-application refuses a destructive build when the host release differs
 # from build-base core24 (any Ubuntu host newer or older than 24.04), so the
@@ -423,7 +448,7 @@ snap-install:
     mkdir -p "$probe_root/config" "$probe_root/library"
     trap 'rm -rf "$probe_root"' EXIT
     probe_log="$probe_root/probe.log"
-    echo "snap-install: boot-probing the installed snap (180s bound; the probe does not exit on its own)"
+    echo "snap-install: boot-probing the installed snap (180s bound; the app quits shortly after the boot markers)"
     set +e
     timeout --kill-after=15 180 env -u WAYLAND_DISPLAY \
         xvfb-run --auto-servernum env \
