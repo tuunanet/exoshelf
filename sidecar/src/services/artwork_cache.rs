@@ -9,12 +9,13 @@
 //! covers are actually referenced.
 
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use sqlx::SqlitePool;
 
 use crate::error::AppError;
 use crate::repository::{books, cover_refs};
+use crate::services::cover_recovery;
 
 /// Delete every file in `covers_dir` that no `books.cover_path` row
 /// references. This is the invalidation step for a content-addressed cache:
@@ -51,17 +52,28 @@ pub async fn sweep_unreferenced_covers(
     Ok(removed)
 }
 
-/// The startup artwork-cache pass: heal stale references, then sweep. The
-/// ordering is the invariant — after a data-dir move (the snap refresh case)
-/// the rows still point at the old location, so sweeping first would delete
-/// the relocated cache. Returns (relocated, removed).
-pub async fn relocate_then_sweep_covers(
+/// The startup artwork-cache pass: heal stale references, regenerate covers
+/// a previous sweep deleted, then sweep. Ordering is the invariant:
+/// relocation first so surviving files are referenced again, regeneration
+/// second so swept files return before the cache is read for deletion, the
+/// sweep last so exactly the unreferenced files are removed. Regeneration
+/// re-runs relocation internally to rebind rows to the regenerated names.
+/// Returns (relocated, regenerated, removed).
+pub async fn recover_then_sweep_covers(
     pool: &SqlitePool,
     covers_dir: &Path,
-) -> Result<(u32, u32), AppError> {
+    library_dirs: &[PathBuf],
+) -> Result<(u32, u32, u32), AppError> {
     let relocated = cover_refs::relocate_stale_cover_refs(pool, covers_dir).await?;
+    let regenerated = cover_recovery::regenerate_missing_covers(
+        pool,
+        covers_dir,
+        library_dirs,
+        cover_recovery::MAX_REGENERATIONS_PER_LAUNCH,
+    )
+    .await?;
     let removed = sweep_unreferenced_covers(pool, covers_dir).await?;
-    Ok((relocated, removed))
+    Ok((relocated, regenerated, removed))
 }
 
 #[cfg(test)]
@@ -201,17 +213,59 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn relocation_before_sweep_keeps_relocated_covers() {
-        // The startup seam (relocate_then_sweep_covers), same seed.
+    async fn startup_pass_keeps_relocated_covers() {
+        // The startup seam (recover_then_sweep_covers), same seed: the fake
+        // source book is gone, so regeneration skips it and relocation alone
+        // heals the row.
         let tmp = tempfile::tempdir().unwrap();
         let covers = make_covers_dir(tmp.path());
         let pool = setup(tmp.path()).await;
         seed_book_with_stale_cover(&pool, &covers).await;
 
-        let (relocated, removed) = relocate_then_sweep_covers(&pool, &covers).await.unwrap();
+        let (relocated, regenerated, removed) =
+            recover_then_sweep_covers(&pool, &covers, &crate::pdfium_library_dirs())
+                .await
+                .unwrap();
 
         assert!(relocated >= 1);
+        assert_eq!(regenerated, 0);
         assert_eq!(removed, 0);
         assert_eq!(cover_files(&covers), vec!["kept.png"]);
+    }
+
+    #[tokio::test]
+    async fn startup_pass_regenerates_swept_covers_from_the_source_book() {
+        let tmp = tempfile::tempdir().unwrap();
+        let covers = make_covers_dir(tmp.path());
+        let pool = setup(tmp.path()).await;
+        let book_file = tmp.path().join("book.epub");
+        std::fs::copy(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/books/minimal.epub"),
+            &book_file,
+        )
+        .unwrap();
+        books::insert_book(
+            &pool,
+            &sample(
+                book_file.to_str().unwrap(),
+                Some("/old-library/covers/deadbeefdeadbeef.png".into()),
+            ),
+        )
+        .await
+        .unwrap();
+
+        let (_relocated, regenerated, removed) =
+            recover_then_sweep_covers(&pool, &covers, &crate::pdfium_library_dirs())
+                .await
+                .unwrap();
+
+        assert_eq!((regenerated, removed), (1, 0));
+        let healed: Option<String> =
+            sqlx::query_scalar("SELECT cover_path FROM books WHERE cover_path IS NOT NULL")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(Path::new(healed.as_deref().unwrap()).is_file());
+        assert_eq!(cover_files(&covers).len(), 1);
     }
 }

@@ -29,8 +29,7 @@ use crate::services::library_watcher::LibraryWatcher;
 use crate::sync::engine::SyncService;
 
 /// One folder import in flight. Unwatch cancels it and waits for
-/// `finished` before purging, so the scan cannot write rows after the
-/// folder and its books are gone.
+/// `finished` before purging, so a scan cannot write rows after removal.
 #[derive(Clone)]
 pub struct ImportRun {
     cancel: Arc<AtomicBool>,
@@ -103,9 +102,8 @@ impl std::fmt::Debug for ImportRun {
     }
 }
 
-/// The shared import/unwatch handshake. Both sides take the same lock, so an
-/// unwatch that starts before a scan is registered still blocks that scan
-/// from registering, and a scan that starts first is visible to the unwatch.
+/// The shared import/unwatch handshake: one lock, so an unwatch that starts
+/// before a scan registers blocks that scan, and a started scan is visible.
 #[derive(Debug, Clone, Default)]
 pub struct ImportRegistry {
     inner: Arc<Mutex<ImportRegistryState>>,
@@ -114,14 +112,13 @@ pub struct ImportRegistry {
 #[derive(Debug, Default)]
 struct ImportRegistryState {
     running: HashMap<String, ImportRun>,
-    /// Roots an unwatch is cancelling and purging. A new scan that overlaps
-    /// one of these waits until the purge clears it.
+    /// Roots an unwatch is cancelling and purging; overlapping scans wait.
     blocking: HashSet<String>,
 }
 
 impl ImportRegistry {
-    /// Register a scan, or refuse when the folder overlaps a running scan or
-    /// an unwatch that is still purging.
+    /// Register a scan; refuse when the folder overlaps a running scan or a
+    /// purging unwatch.
     pub fn start(&self, root: &str) -> Result<ImportRun, String> {
         let mut inner = self.inner.lock().expect("importing mutex poisoned");
         if inner.blocking.iter().any(|blocked| overlaps(blocked, root))
@@ -134,8 +131,8 @@ impl ImportRegistry {
         Ok(run)
     }
 
-    /// Unregister a finished scan. Only `start` inserts running entries and
-    /// it refuses overlaps, so the entry belongs to this run.
+    /// Unregister a finished scan; only `start` inserts entries and it
+    /// refuses overlaps, so the entry belongs to this run.
     pub fn finish(&self, root: &str) {
         self.inner
             .lock()
@@ -145,8 +142,7 @@ impl ImportRegistry {
     }
 
     /// Block the roots for the duration of an unwatch and return the scans
-    /// that overlap them. The caller must call [`clear_blocking`] when the
-    /// purge is done, on every exit path.
+    /// that overlap them. Callers call [`clear_blocking`] on every exit path.
     pub fn block(&self, roots: &[String]) -> (Vec<ImportRun>, Vec<String>) {
         let mut inner = self.inner.lock().expect("importing mutex poisoned");
         let runs = inner
@@ -171,8 +167,8 @@ impl ImportRegistry {
         }
     }
 
-    /// The scan state of every folder with an import in flight, keyed by
-    /// the same path the watch list stores.
+    /// Scan state of every folder with an import in flight, keyed like the
+    /// watch list.
     pub fn statuses(&self) -> HashMap<String, LibraryLocationStatus> {
         let inner = self.inner.lock().expect("importing mutex poisoned");
         inner
@@ -192,14 +188,13 @@ pub struct AppState {
     pub db: SqlitePool,
     pub db_path: PathBuf,
     pub watcher: Arc<LibraryWatcher>,
-    /// Set once at startup when a broken database was quarantined; read by
-    /// `get_startup_recovery` so main can name the file in the dialog.
+    /// Set at startup when a broken database was quarantined;
+    /// `get_startup_recovery` names the file in the dialog.
     pub startup_recovery: Option<StartupRecovery>,
-    /// Background cloud-folder sync. `None` in unit tests that construct the
-    /// state by hand; production wires it in `init_state`.
+    /// Background cloud-folder sync; `None` in hand-built test states.
     pub sync: Option<Arc<SyncService>>,
-    /// Folder imports in flight, keyed by root. Unwatch cancels and waits
-    /// for these before purging so a scan cannot race the purge.
+    /// Folder imports in flight, keyed by root; unwatch waits on them
+    /// before purging.
     pub importing: ImportRegistry,
 }
 
@@ -224,11 +219,10 @@ pub(crate) fn backup_path(path: &Path) -> PathBuf {
     path.with_file_name(name)
 }
 
-/// Copy `path` to `<path>.bak` before the first rewrite, so the backup
-/// holds the pre-embed original. No-op when a backup already exists; a
-/// failed copy aborts without modifying the source; a non-regular file
-/// is an error, not a silent skip. The copy is atomic (temp + rename),
-/// so a crash can never leave a truncated backup.
+/// Copy `path` to `<path>.bak` before the first rewrite, so the backup holds
+/// the pre-embed original. No-op when a backup exists; a failed copy aborts
+/// without modifying the source; a non-regular file errors. Atomic (temp +
+/// rename), so a crash never truncates the backup.
 pub(crate) fn backup_file_once(path: &Path) -> std::io::Result<Option<PathBuf>> {
     let backup = backup_path(path);
     match std::fs::metadata(&backup) {
@@ -292,10 +286,9 @@ pub(crate) fn atomic_replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     }
 }
 
-/// Candidate directories that may contain the PDFium dynamic library, in
-/// probe order: explicit override (`PDFIUM_LIB_DIR`), next to the
-/// executable, and the dev checkout where `scripts/fetch-pdfium.sh`
-/// installs it. Absent candidates are skipped; see `pdf/render.rs`, docs/BUILD.md.
+/// Candidate dirs that may hold the PDFium dynamic library, probed in order:
+/// explicit override (`PDFIUM_LIB_DIR`), next to the executable, and the dev
+/// checkout (`scripts/fetch-pdfium.sh`); see `pdf/render.rs`, docs/BUILD.md.
 pub fn pdfium_library_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     if let Ok(dir) = std::env::var("PDFIUM_LIB_DIR") {
@@ -322,9 +315,8 @@ fn resolve_db_path() -> PathBuf {
     app_data_dir().join("exoshelf.db")
 }
 
-/// The per-user app-data directory. On Linux this is the XDG data home
-/// (`$XDG_DATA_HOME` or `~/.local/share`) plus the app identifier — the
-/// location established by the app's first releases and kept stable.
+/// The per-user app-data directory: the XDG data home plus the app
+/// identifier, established by the app's first releases and kept stable.
 fn app_data_dir() -> PathBuf {
     let base = std::env::var("XDG_DATA_HOME")
         .ok()
@@ -341,9 +333,8 @@ fn app_data_dir() -> PathBuf {
 }
 
 /// Initialize the service state: database pool, test-library seeding,
-/// reconciliation watcher, and the startup artwork sweep. The `events`
-/// callback receives every service-layer change (`library-changed`) — the
-/// JSON-RPC server forwards it to the Electron main process.
+/// reconciliation watcher, and the startup artwork recovery pass. `events`
+/// receives every service-layer change for forwarding to Electron main.
 pub async fn init_state(events: EventEmitter) -> Result<AppState, anyhow::Error> {
     let sync_events = events.clone();
     let db_path = resolve_db_path();
@@ -366,10 +357,11 @@ pub async fn init_state(events: EventEmitter) -> Result<AppState, anyhow::Error>
         }
     }
 
+    let pdfium_dirs = pdfium_library_dirs();
     let reconciler = Arc::new(Reconciler::new(
         pool.clone(),
         covers_dir(&db_path),
-        pdfium_library_dirs(),
+        pdfium_dirs.clone(),
         tokio::runtime::Handle::current(),
         Box::new(move |change| {
             events.emit("library-changed", change);
@@ -381,8 +373,7 @@ pub async fn init_state(events: EventEmitter) -> Result<AppState, anyhow::Error>
         debounce: Duration::from_millis(600),
     })?;
 
-    // Watch registration stays synchronous; a file added before the watcher
-    // starts would go unseen. The diff walk itself runs in the background.
+    // Watch registration is synchronous (a pre-watcher file would go unseen); the walk runs in background.
     let locations = crate::repository::library_locations::list_locations(&pool).await?;
     for location in &locations {
         watcher.watch(Path::new(location));
@@ -415,10 +406,19 @@ pub async fn init_state(events: EventEmitter) -> Result<AppState, anyhow::Error>
                 Err(err) => eprintln!("reconciler: catch-up failed: {err}"),
             }
         }
-        match services::artwork_cache::relocate_then_sweep_covers(&reconciler_pool, &covers).await {
-            Ok((relocated, removed)) => {
+        match services::artwork_cache::recover_then_sweep_covers(
+            &reconciler_pool,
+            &covers,
+            &pdfium_dirs,
+        )
+        .await
+        {
+            Ok((relocated, regenerated, removed)) => {
                 if relocated != 0 {
                     eprintln!("relocated {relocated} stale cover reference(s)");
+                }
+                if regenerated != 0 {
+                    eprintln!("regenerated {regenerated} missing cover file(s)");
                 }
                 if removed != 0 {
                     eprintln!("swept {removed} unreferenced cover file(s)");

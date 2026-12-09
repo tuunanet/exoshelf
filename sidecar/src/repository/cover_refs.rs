@@ -9,12 +9,14 @@
 //! rewrites each stale row to the current directory when the referenced file
 //! name exists there, strictly before the sweep runs.
 //!
-//! Only rows whose parent directory is a `covers` dir are rewritten: covers
-//! always live in the cache (`set_book_cover` copies custom images in), so a
-//! reference pointing elsewhere is not this cache's row to heal, and
-//! rewriting it could steal an unrelated file that happens to share a name.
+//! Only rows whose parent directory is a `covers` dir are rewritten, and
+//! every rewrite in this module — relocation, rebinding to regenerated
+//! names, override clearing — is scoped that way: covers always live in the
+//! cache (`set_book_cover` copies custom images in), so a reference pointing
+//! elsewhere is not this cache's row to heal, and rewriting it could steal
+//! an unrelated file that happens to share a name.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use sqlx::SqlitePool;
@@ -30,6 +32,17 @@ const COVER_PATH_TABLES: [&str; 4] = [
     "book_source_metadata",
     "book_metadata_overrides",
 ];
+
+/// True when `stored` points into a `covers` directory — this module's rows.
+fn is_cache_reference(stored: &str, covers_dir: &Path) -> bool {
+    match (
+        Path::new(stored).parent().and_then(|p| p.file_name()),
+        covers_dir.file_name(),
+    ) {
+        (Some(parent), Some(cache)) => parent == cache,
+        _ => false,
+    }
+}
 
 /// Current absolute path string for each file in `covers_dir`, built exactly
 /// as the sweep builds its side of the comparison (`entry.path()`), so a
@@ -56,7 +69,7 @@ fn relocation_target(
     current: &HashMap<String, String>,
 ) -> Option<String> {
     let stored_path = Path::new(stored);
-    if stored_path.parent()?.file_name()? != covers_dir.file_name()? {
+    if !is_cache_reference(stored, covers_dir) {
         return None;
     }
     let target = current.get(stored_path.file_name()?.to_str()?)?;
@@ -98,6 +111,127 @@ pub async fn relocate_stale_cover_refs(
         }
     }
     Ok(updated)
+}
+
+/// A cover reference whose file name is missing from the cache, paired with
+/// a book file that can regenerate it.
+pub struct MissingCoverSource {
+    /// File name the rows reference but the cache lacks.
+    pub name: String,
+    /// A source book whose rows reference the name (first seen wins).
+    pub book_file: String,
+}
+
+/// References into `covers_dir` whose file name is absent, deduplicated by
+/// file name with one representative source book each: regeneration runs
+/// per name, and one rebuilt file serves every row that references it.
+pub async fn list_missing_cover_sources(
+    pool: &SqlitePool,
+    covers_dir: &Path,
+) -> Result<Vec<MissingCoverSource>, AppError> {
+    let rows: Vec<(String, String)> =
+        sqlx::query_as("SELECT cover_path, path FROM books WHERE cover_path IS NOT NULL")
+            .fetch_all(pool)
+            .await?;
+    let on_disk: HashSet<String> = std::fs::read_dir(covers_dir)
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    let mut by_name: HashMap<String, String> = HashMap::new();
+    for (cover, book_file) in rows {
+        if !is_cache_reference(&cover, covers_dir) {
+            continue;
+        }
+        let Some(name) = Path::new(&cover).file_name() else {
+            continue;
+        };
+        by_name
+            .entry(name.to_string_lossy().into_owned())
+            .or_insert(book_file);
+    }
+    Ok(by_name
+        .into_iter()
+        .filter(|(name, _)| !on_disk.contains(name))
+        .map(|(name, book_file)| MissingCoverSource { name, book_file })
+        .collect())
+}
+
+/// Rebind every row referencing the file name `from` — a cache name that
+/// no longer exists — to the regenerated path `to`. Regeneration derives a
+/// content-addressed name that can differ from the swept one, so the rows
+/// must move across names, not just prefixes.
+pub async fn rebind_cover_name(
+    pool: &SqlitePool,
+    covers_dir: &Path,
+    from: &str,
+    to: &str,
+) -> Result<u32, AppError> {
+    let mut updated = 0u32;
+    for table in COVER_PATH_TABLES {
+        let stored: Vec<String> = sqlx::query_scalar(&format!(
+            "SELECT cover_path FROM {table} WHERE cover_path IS NOT NULL"
+        ))
+        .fetch_all(pool)
+        .await?;
+        for old in stored {
+            if !is_cache_reference(&old, covers_dir) {
+                continue;
+            }
+            let Some(name) = Path::new(&old).file_name() else {
+                continue;
+            };
+            if name.to_string_lossy() != from {
+                continue;
+            }
+            let rows = sqlx::query(&format!(
+                "UPDATE {table} SET cover_path = ?1 WHERE cover_path = ?2"
+            ))
+            .bind(to)
+            .bind(&old)
+            .execute(pool)
+            .await?
+            .rows_affected();
+            updated += u32::try_from(rows).unwrap_or(0);
+        }
+    }
+    Ok(updated)
+}
+
+/// Clear `cover_path` overrides whose file no longer exists in the cache
+/// (NULL = inherit the source cover), so a dangling custom-cover override
+/// cannot pin a book to a permanent miss.
+pub async fn clear_missing_cover_overrides(
+    pool: &SqlitePool,
+    covers_dir: &Path,
+) -> Result<u32, AppError> {
+    let stored: Vec<String> = sqlx::query_scalar(
+        "SELECT cover_path FROM book_metadata_overrides WHERE cover_path IS NOT NULL",
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut cleared = 0u32;
+    for cover in stored {
+        if !is_cache_reference(&cover, covers_dir) {
+            continue;
+        }
+        let Some(name) = Path::new(&cover).file_name() else {
+            continue;
+        };
+        if covers_dir.join(name.to_string_lossy().as_ref()).is_file() {
+            continue;
+        }
+        let rows = sqlx::query(
+            "UPDATE book_metadata_overrides SET cover_path = NULL WHERE cover_path = ?1",
+        )
+        .bind(&cover)
+        .execute(pool)
+        .await?
+        .rows_affected();
+        cleared += u32::try_from(rows).unwrap_or(0);
+    }
+    Ok(cleared)
 }
 
 #[cfg(test)]
