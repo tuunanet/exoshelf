@@ -117,6 +117,22 @@ parts:
       # recipe comment) - override it with the staged theme trees first.
       export XCURSOR_PATH="$HOME/.icons:$SNAP/usr/share/icons:$SNAP/usr/share/pixmaps:/usr/share/icons:/usr/share/pixmaps${XCURSOR_PATH:+:$XCURSOR_PATH}"
       export XCURSOR_THEME="${XCURSOR_THEME:-Adwaita}"
+      # The library (SQLite DB + artwork cache) must survive snap refreshes
+      # (ADR 0024): snapd defaults XDG_DATA_HOME to the per-revision
+      # $SNAP_USER_DATA, so a refresh relocates the data dir while the DB's
+      # stored cover paths stay frozen at the old revision prefix - the
+      # sidecar's startup sweep then deletes every relocated cover.
+      # Pin XDG_DATA_HOME to the revision-independent common dir, and move a
+      # pre-existing revision-local data dir into it before the app can
+      # sweep it. Common wins if both exist (a rollback revision keeps its
+      # own stale copy until that revision runs and refreshes again).
+      exoshelf_data="$SNAP_USER_DATA/.local/share/com.exoshelf.app"
+      exoshelf_common="$SNAP_USER_COMMON/data"
+      if [ -d "$exoshelf_data" ] && [ ! -d "$exoshelf_common/com.exoshelf.app" ]; then
+        mkdir -p "$exoshelf_common"
+        mv "$exoshelf_data" "$exoshelf_common/com.exoshelf.app"
+      fi
+      export XDG_DATA_HOME="$exoshelf_common"
       exec "$SNAP/exoshelf" --no-sandbox --ozone-platform="${ELECTRON_OZONE_PLATFORM_HINT:-x11}" "$@"
       EOF
       chmod 755 "$CRAFT_PART_INSTALL/exoshelf-launcher"

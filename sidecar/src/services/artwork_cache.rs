@@ -14,7 +14,7 @@ use std::path::Path;
 use sqlx::SqlitePool;
 
 use crate::error::AppError;
-use crate::repository::books;
+use crate::repository::{books, cover_refs};
 
 /// Delete every file in `covers_dir` that no `books.cover_path` row
 /// references. This is the invalidation step for a content-addressed cache:
@@ -49,6 +49,19 @@ pub async fn sweep_unreferenced_covers(
         }
     }
     Ok(removed)
+}
+
+/// The startup artwork-cache pass: heal stale references, then sweep. The
+/// ordering is the invariant — after a data-dir move (the snap refresh case)
+/// the rows still point at the old location, so sweeping first would delete
+/// the relocated cache. Returns (relocated, removed).
+pub async fn relocate_then_sweep_covers(
+    pool: &SqlitePool,
+    covers_dir: &Path,
+) -> Result<(u32, u32), AppError> {
+    let relocated = cover_refs::relocate_stale_cover_refs(pool, covers_dir).await?;
+    let removed = sweep_unreferenced_covers(pool, covers_dir).await?;
+    Ok((relocated, removed))
 }
 
 #[cfg(test)]
@@ -158,5 +171,47 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(removed, 0);
+    }
+
+    async fn seed_book_with_stale_cover(pool: &SqlitePool, covers: &Path) {
+        let kept = covers.join("kept.png");
+        std::fs::write(&kept, b"a").unwrap();
+        books::insert_book(
+            pool,
+            &sample("/a.epub", Some("/old-library/covers/kept.png".into())),
+        )
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn sweep_alone_deletes_covers_relocated_under_a_stale_prefix() {
+        // Tombstone for tuxbooks-osvs: after a snap refresh the rows keep
+        // the old data-dir prefix, so the sweep reads every relocated file
+        // as an orphan. Relocation must heal the rows before any sweep.
+        let tmp = tempfile::tempdir().unwrap();
+        let covers = make_covers_dir(tmp.path());
+        let pool = setup(tmp.path()).await;
+        seed_book_with_stale_cover(&pool, &covers).await;
+
+        let removed = sweep_unreferenced_covers(&pool, &covers).await.unwrap();
+
+        assert_eq!(removed, 1);
+        assert!(cover_files(&covers).is_empty());
+    }
+
+    #[tokio::test]
+    async fn relocation_before_sweep_keeps_relocated_covers() {
+        // The startup seam (relocate_then_sweep_covers), same seed.
+        let tmp = tempfile::tempdir().unwrap();
+        let covers = make_covers_dir(tmp.path());
+        let pool = setup(tmp.path()).await;
+        seed_book_with_stale_cover(&pool, &covers).await;
+
+        let (relocated, removed) = relocate_then_sweep_covers(&pool, &covers).await.unwrap();
+
+        assert!(relocated >= 1);
+        assert_eq!(removed, 0);
+        assert_eq!(cover_files(&covers), vec!["kept.png"]);
     }
 }
