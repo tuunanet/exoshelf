@@ -266,7 +266,8 @@ The record that one durable book is also tracked on a third-party reading
 service, keyed by book identity and holding the remote id and last known
 provider status. It survives the book leaving the library; see
 [PROVIDERS.md](docs/PROVIDERS.md).
-_Avoid_: account link (a link belongs to a book), sync binding
+_Avoid_: account link (a link belongs to a book), sync binding, match
+(matching is the activity that creates a link)
 
 **Tombstone**:
 A shared delete marker for an annotation or collection. It wins over a
@@ -284,6 +285,41 @@ _Avoid_: sync error, warning dialog
 The Settings entry dot and the transition toast that show sync needs review
 outside Settings. They appear only while sync is on and a condition is open.
 _Avoid_: sync badge, warning banner
+
+## Hardcover
+
+**Matching**:
+Finding which Hardcover book a book is. An accepted match is a provider link. A
+candidate nobody has accepted is a cached search result, not a link.
+_Avoid_: link (for the activity), pairing
+
+**Hardcover book**:
+The record for one title on Hardcover. Every edition of that title belongs to
+it, and a provider link's remote id names one.
+_Avoid_: book (unqualified)
+
+**Hardcover edition**:
+One release of a Hardcover book, with its own ISBN, format, publisher and page
+count. A match remembers the one that produced it.
+_Avoid_: edition (unqualified), book file
+
+**Hardcover switch**:
+The per-device Settings control with three states: off, on and not signed in,
+and signed in. Off hides every Hardcover feature and stops all traffic to
+Hardcover. It keeps the sign-in and the provider links.
+_Avoid_: disconnect (that is Sign out), feature flag
+
+**Sign out**:
+Forgetting a device's Hardcover sign-in and the account-specific cached data
+while keeping the provider links. It is not the same as turning the Hardcover
+switch off.
+_Avoid_: disconnect, log out, unlink (that removes one provider link)
+
+**Update from Hardcover**:
+A one-time copy of picked fields from a matched Hardcover edition into a book's
+metadata overrides. It does not write the book file, and nothing flows back to
+Hardcover.
+_Avoid_: sync metadata, import metadata
 
 ## Search
 
