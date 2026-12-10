@@ -32,6 +32,15 @@ import type {
 } from "@/types/domain";
 import { MAX_BULK_BOOK_IDS, type StorageRootId } from "../../../electron/shared/pathSchema";
 import type { StorageReport } from "../../../electron/shared/storageReport";
+import type {
+  HardcoverAcceptRequest,
+  HardcoverMatchOutcome,
+  HardcoverMatchRequest,
+  HardcoverMatchState,
+  HardcoverPasteRequest,
+  HardcoverSearchRequest,
+  HardcoverUserBookRequest,
+} from "./bridgeTypes";
 
 import type {
   SyncConnectOptions,
@@ -47,7 +56,6 @@ import type {
 } from "./bridgeTypes";
 export type * from "./bridgeTypes";
 
-/** The preload API; missing only when a test or non-Electron host forgot the mock. */
 export function exoshelf(): ExoShelfApi {
   if (!window.exoshelf) {
     throw new Error("exoshelf preload bridge is unavailable outside the Electron app");
@@ -72,10 +80,8 @@ export function listBooks(): Promise<Book[]> {
 }
 
 export function listReadingHistory(query?: string): Promise<ReadingHistoryBook[]> {
-  return invoke(
-    "list_reading_history",
-    query === undefined || query.trim() === "" ? {} : { query },
-  );
+  const params = query === undefined || query.trim() === "" ? {} : { query };
+  return invoke("list_reading_history", params);
 }
 
 export function searchLibrary(query: string): Promise<SearchHit[]> {
@@ -95,30 +101,25 @@ export function unwatchLocations(paths: string[]): Promise<number> {
 }
 
 export function onWatchedFoldersChanged(callback: () => void): Promise<() => void> {
-  const unlisten = onEvent<null>("watched-folders-changed", () => callback());
-  return Promise.resolve(unlisten);
+  return Promise.resolve(onEvent<null>("watched-folders-changed", () => callback()));
 }
 
 export function onUnwatchProgress(
   callback: (progress: UnwatchProgress) => void,
 ): Promise<() => void> {
-  const unlisten = onEvent<UnwatchProgress>("unwatch-progress", callback);
-  return Promise.resolve(unlisten);
+  return Promise.resolve(onEvent<UnwatchProgress>("unwatch-progress", callback));
 }
 
 export function onImportProgress(
   callback: (batch: { books: Book[] }) => void,
 ): Promise<() => void> {
-  const unlisten = onEvent<{ books: Book[] }>("import-progress", callback);
-  return Promise.resolve(unlisten);
+  return Promise.resolve(onEvent<{ books: Book[] }>("import-progress", callback));
 }
 
 export function onLibraryChanged(callback: (change: LibraryChange) => void): Promise<() => void> {
-  const unlisten = onEvent<LibraryChange>("library-changed", callback);
-  return Promise.resolve(unlisten);
+  return Promise.resolve(onEvent<LibraryChange>("library-changed", callback));
 }
 
-/** Remove a book from the library (source file on disk is never touched). */
 export function removeBook(bookId: number): Promise<boolean> {
   return invoke("remove_book", { bookId });
 }
@@ -150,7 +151,6 @@ export function resetBookReadingData(bookId: number): Promise<boolean> {
   return invoke("reset_book_reading_data", { bookId });
 }
 
-/** Retry the content-hash pass now instead of waiting for its backoff. */
 export function retryIndexing(bookId: number): Promise<IndexingRetry> {
   return invoke("retry_indexing", { bookId });
 }
@@ -159,7 +159,6 @@ export function forgetBook(bookId: number): Promise<ForgetOutcome> {
   return invoke("forget_book", { bookId });
 }
 
-/** Over MAX_BULK_BOOK_IDS ids one invoke rejects and leaves earlier chunks forgotten. */
 export async function forgetBooks(bookIds: number[]): Promise<BulkForgetOutcome> {
   if (bookIds.length <= MAX_BULK_BOOK_IDS) {
     return invoke("forget_books", { bookIds });
@@ -178,12 +177,10 @@ export function listBookTrash(): Promise<BookTrashEntry[]> {
   return invoke("list_book_trash");
 }
 
-/** Erase a Forgotten book: the trash entry closes and the record is gone. */
 export function eraseBookTrash(trashId: number): Promise<boolean> {
   return invoke("erase_book_trash", { trashId });
 }
 
-/** Restore a Forgotten book; `pickedPath` restores with the picked file. */
 export function restoreBook(
   trashId: number,
   mode?: RestoreMode,
@@ -212,11 +209,6 @@ export function clearBookCoverOverride(bookId: number): Promise<Book> {
   return invoke("clear_book_cover_override", { bookId });
 }
 
-/**
- * Save the given metadata into the library and the book's source EPUB/PDF file (a one-time `.bak`
- * backup is kept). Fields the format cannot store stay as library edits. The file is re-parsed, so
- * storeable fields stop being overrides. Covers are not embedded.
- */
 export function embedBookMetadata(bookId: number, form: MetadataFields): Promise<BookMetadata> {
   return invoke("embed_book_metadata", { bookId, form });
 }
@@ -229,12 +221,10 @@ export function reconnectBook(bookId: number, path: string): Promise<Book> {
   return invoke("reconnect_book", { bookId, path });
 }
 
-/** Locate File: reconnect, merge a lossless duplicate, or report a conflict. */
 export function locateBookFile(bookId: number, path: string): Promise<LocateOutcome> {
   return invoke("locate_book", { bookId, path });
 }
 
-/** The backend rejects bytes that already belong to a different book. */
 export function relinkBook(bookId: number, path: string): Promise<Book> {
   return invoke("relink_book", { bookId, path });
 }
@@ -263,11 +253,6 @@ export function markBookOpened(bookId: number): Promise<null> {
   return invoke("mark_book_opened", { bookId });
 }
 
-/**
- * Reader-session registry for open-book deferral (ADR 0018 D5): tell the sync engine a book's
- * reader session opened, so file adoption defers while the bytes are on screen, and that it
- * closed, so the next sync pass may adopt again. Best effort; callers swallow failures.
- */
 export function readerOpened(bookId: number): Promise<null> {
   return invoke("reader_opened", { bookId });
 }
@@ -288,7 +273,6 @@ export function renameCollection(collectionId: number, name: string): Promise<Co
   return invoke("rename_collection", { collectionId, name });
 }
 
-/** Delete a collection; member books are never touched. */
 export function deleteCollection(collectionId: number): Promise<boolean> {
   return invoke("delete_collection", { collectionId });
 }
@@ -329,7 +313,6 @@ export function getSyncStatus(): Promise<SyncStatus> {
   return invoke("sync_status");
 }
 
-/** Collect the support snapshot. Runs only when the user asks; never polled. */
 export function getSyncDiagnostics(): Promise<SyncDiagnostics> {
   return invoke("sync_diagnostics");
 }
@@ -361,7 +344,6 @@ export function forgetAllWaitingBooks(): Promise<number> {
   return invoke("forget_all_waiting_books");
 }
 
-/** The sidecar verifies the bytes; a mismatch rejects and leaves the book waiting. */
 export function attachWaitingBook(bookUid: string, path: string): Promise<Book> {
   return invoke("attach_waiting_book", { bookUid, path });
 }
@@ -394,11 +376,6 @@ export function setSyncDeviceName(name: string): Promise<SyncStatus> {
   return invoke("sync_set_device_name", { name });
 }
 
-/**
- * The auto-retry kill switch (ADR 0017 D4): default-on, persisted in the
- * library database. Returns the refreshed status so callers adopt the
- * stored value.
- */
 export function setSyncAutoRetry(enabled: boolean): Promise<SyncStatus> {
   return invoke("sync_set_auto_retry", { enabled });
 }
@@ -419,16 +396,48 @@ export function signOutHardcover(): Promise<HardcoverStatus> {
   return exoshelf().hardcoverSignOut();
 }
 
+export function getProviderMatchState(bookUid: string): Promise<HardcoverMatchState> {
+  return invoke("get_provider_match_state", { bookUid, provider: "hardcover" });
+}
+export function setProviderMatchEdition(
+  bookUid: string,
+  editionId: number,
+): Promise<HardcoverMatchState> {
+  return invoke("set_provider_match_edition", { bookUid, provider: "hardcover", editionId });
+}
+export function countBookPages(bookUid: string): Promise<{ pageCount: number } | null> {
+  return invoke("count_book_pages", { bookUid });
+}
+export function unlinkProviderBook(bookUid: string, provider: string): Promise<boolean> {
+  return invoke("unlink_provider_book", { bookUid, provider });
+}
+export function hardcoverMatchBook(request: HardcoverMatchRequest): Promise<HardcoverMatchOutcome> {
+  return exoshelf().hardcoverMatchBook(request);
+}
+export function hardcoverSearchBooks(request: HardcoverSearchRequest) {
+  return exoshelf().hardcoverSearchBooks(request);
+}
+export function hardcoverAcceptMatch(request: HardcoverAcceptRequest) {
+  return exoshelf().hardcoverAcceptMatch(request);
+}
+export function hardcoverPasteLink(request: HardcoverPasteRequest): Promise<Record<string, never>> {
+  return exoshelf().hardcoverPasteLink(request);
+}
+export function hardcoverReadUserBook(request: HardcoverUserBookRequest) {
+  return exoshelf().hardcoverReadUserBook(request);
+}
+export function onHardcoverChanged(callback: (payload: { bookUid: string }) => void) {
+  return Promise.resolve(onEvent<{ bookUid: string }>("hardcover-changed", callback));
+}
+
 export function onSyncStatus(callback: (status: SyncStatus) => void): Promise<() => void> {
-  const unlisten = onEvent<SyncStatus>("sync-status", callback);
-  return Promise.resolve(unlisten);
+  return Promise.resolve(onEvent<SyncStatus>("sync-status", callback));
 }
 
 export function onSyncApplied(
   callback: (payload: { bookIds: number[] }) => void,
 ): Promise<() => void> {
-  const unlisten = onEvent<{ bookIds: number[] }>("sync-applied", callback);
-  return Promise.resolve(unlisten);
+  return Promise.resolve(onEvent<{ bookIds: number[] }>("sync-applied", callback));
 }
 
 export function pickBookFile(trashId?: number): Promise<string | null> {
@@ -455,7 +464,6 @@ export function openLibraryLocation(locationId: number): Promise<void> {
   return exoshelf().openLibraryLocation(locationId);
 }
 
-/** Open the connected cloud-sync folder; the renderer passes no path. */
 export function openSyncFolder(): Promise<void> {
   return exoshelf().openSyncFolder();
 }
@@ -468,16 +476,10 @@ export function copyLibraryLocationPath(locationId: number): Promise<void> {
   return exoshelf().copyLibraryLocationPath(locationId);
 }
 
-/**
- * Copy renderer-formatted text through main: the permission policy (X-4)
- * denies the renderer's own `navigator.clipboard` write.
- */
 export function copyText(text: string): Promise<void> {
   return exoshelf().copyText(text);
 }
 
-/** Clear the caches the app rebuilds by itself (browser caches and the GPU
- * fallback marker); resolves the bytes freed. */
 export function clearCache(): Promise<number> {
   return exoshelf().clearCache();
 }

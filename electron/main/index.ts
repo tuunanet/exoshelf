@@ -26,8 +26,9 @@ import { runDryRun, runResetData, type ResetDataDeps } from "./resetData";
 import { handleProtocolRequest } from "./protocolHandler";
 import { makeProtocolSources } from "./protocolSources";
 import { IssuedPaths } from "./ipcPolicy";
-import { registerIpcHandlers } from "./ipcHandlers";
-import { HardcoverAdapter, type HardcoverStateStore, type HardcoverStatus } from "./hardcover";
+import { registerIpcHandlers, type HardcoverSurface } from "./ipcHandlers";
+import { HardcoverAdapter, HardcoverMatcher } from "./hardcover";
+import type { HardcoverStateStore, HardcoverStatus } from "./hardcover";
 import { createHardcoverSecretStore } from "./hardcoverSecrets";
 import {
   assertRendererIsolation,
@@ -334,6 +335,21 @@ function registerIpc(sidecar: Sidecar, debugLog: (line: string) => void): void {
       filePath: path.join(appDataDir(), "hardcover-tokens"),
     }),
   });
+  const matcher = new HardcoverMatcher({
+    graphql: (query, variables) => hardcover.graphql(query, variables),
+    fetch: (url, init) => net.fetch(url, init),
+    sidecar: { call: (method, params) => sidecar.call(method, params) },
+  });
+  const hardcoverSurface: HardcoverSurface = {
+    status: () => hardcover.status(),
+    signIn: () => hardcover.signIn(),
+    signOut: () => hardcover.signOut(),
+    matchBook: (request) => matcher.matchBook(request),
+    searchBooks: (request) => matcher.searchBooks(request),
+    acceptMatch: (request) => matcher.acceptMatch(request),
+    pasteLink: (request) => matcher.pasteLink(request),
+    readUserBook: (request) => matcher.readUserBook(request),
+  };
 
   // Filesystem-acting IPC accepts back only paths issued through native dialogs (issue #84).
   registerIpcHandlers(
@@ -346,7 +362,7 @@ function registerIpc(sidecar: Sidecar, debugLog: (line: string) => void): void {
       dialog,
       shell,
       clipboard,
-      hardcover,
+      hardcover: hardcoverSurface,
       storageDirs: appStorageDirs(),
       debugIpc: process.env.EXOSHELF_DEBUG_IPC === "1",
       debugLog,

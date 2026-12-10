@@ -27,3 +27,69 @@ export const REFRESH_SKEW_MS = 30_000;
 export const SIGN_IN_TIMEOUT_MS = 5 * 60_000;
 export const PROBE_INTERVAL_MS = 60_000;
 export const MAX_ERROR_LENGTH = 500;
+
+/** The provider name every match, link, and event uses. */
+export const HARDCOVER_PROVIDER = "hardcover";
+
+/** A "nothing found" answer stays quiet for 30 days; failures are never cached. */
+export const MATCH_MISS_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Suggestions the renderer offers from one lookup. */
+export const MATCH_SUGGESTION_LIMIT = 5;
+
+/** Search ids fetched per manual or automatic search (one rate-limit unit). */
+export const MATCH_SEARCH_PAGE_SIZE = 10;
+
+/** Refused before any network: the pasted URL is not a Hardcover book link. */
+export const BAD_LINK_MESSAGE = "That doesn't look like a Hardcover link.";
+
+/** A well-formed link whose book no longer exists. */
+export const NO_BOOK_AT_LINK_MESSAGE = "No book was found at that Hardcover link.";
+
+/**
+ * The dedupe filter every catalog read applies (research §4): merged,
+ * partial, and unhealthy records never reach matching. One top-level
+ * `books` field costs one rate-limit unit; nested selections are free.
+ */
+const DEDUPE_WHERE =
+  "canonical_id: { _is_null: true }, is_partial_book: { _eq: false }, book_status_id: { _eq: 1 }";
+
+/** The book row shape every catalog read selects: facts plus the editions. */
+const BOOK_FIELDS = `
+    id
+    title
+    slug
+    release_year
+    rating
+    ratings_count
+    cached_tags
+    image { url }
+    cached_image(path: "url")
+    contributions { contribution author { name } }
+    book_series { position series { name } }
+    featured_book_series { position series { name } }
+    editions(order_by: { users_read_count: desc }) {
+      id
+      edition_format
+      reading_format_id
+      audio_seconds
+      pages
+      release_year
+      isbn_10
+      isbn_13
+      users_read_count
+      publisher { name }
+    }
+  `;
+
+export const BOOK_BY_ID_QUERY = `query BookById($id: Int!) { books(where: { id: { _eq: $id }, ${DEDUPE_WHERE} }, limit: 1) { ${BOOK_FIELDS} } }`;
+
+export const BOOKS_BY_IDS_QUERY = `query BooksByIds($ids: [Int]!) { books(where: { id: { _in: $ids }, ${DEDUPE_WHERE} }) { ${BOOK_FIELDS} } }`;
+
+export const ISBN_BOOKS_QUERY = `query BooksByIsbn($isbn: String!) { books(where: { editions: { _or: [{ isbn_10: { _eq: $isbn } }, { isbn_13: { _eq: $isbn } }] }, ${DEDUPE_WHERE} }) { ${BOOK_FIELDS} } }`;
+
+export const SLUG_BOOKS_QUERY = `query BooksBySlug($slug: String!) { books(where: { slug: { _eq: $slug }, ${DEDUPE_WHERE} }, limit: 1) { ${BOOK_FIELDS} } }`;
+
+export const SEARCH_IDS_QUERY = `query SearchIds($q: String!, $limit: Int!, $page: Int!) { search(query: $q, query_type: "Book", per_page: $limit, page: $page) { ids } }`;
+
+export const READER_USER_BOOK_QUERY = `query ReaderUserBook($bookId: Int!) { me { user_books(where: { book_id: { _eq: $bookId } }, limit: 1) { rating user_book_status { status slug } } } }`;
