@@ -42,6 +42,24 @@ pub struct GetBookBytesResult {
     pub total: u64,
 }
 
+/// The page count of a book's local PDF for the section's "Your file: N
+/// pages" row: `null` for a non-PDF, a missing file, or a file the parser
+/// rejects. The renderer memoizes the number per mount.
+pub async fn count_book_pages(
+    state: &AppState,
+    book_uid: String,
+) -> Result<Option<PageCount>, AppError> {
+    let pages = crate::services::reader::count_book_pages(&state.db, &book_uid).await?;
+    Ok(pages.map(|page_count| PageCount { page_count }))
+}
+
+/// Wire shape of `count_book_pages`.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageCount {
+    pub page_count: usize,
+}
+
 /// The Readium reading session for a stored EPUB: the webpub manifest and
 /// the positions list, parsed server-side (the renderer never touches ZIP
 /// archives). Served as `manifest.json` / `positions.json` on the
