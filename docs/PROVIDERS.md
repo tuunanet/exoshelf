@@ -132,6 +132,9 @@ Outside this module, the Hardcover adapter owns:
    updates, but ExoShelf must not push page turns for it.
 7. Calling `unlink_provider_book` on Forget and leaving the remote reading
    history intact.
+8. Calling `clear_provider_match_account_cache` on sign-out: it forgets the
+   account-specific match cache while keeping the provider links and cached
+   catalog facts.
 
 Cross-device provider links and full sync durability are ticket
 tuxbooks-ip6.9. Cross-edition relink is ticket tuxbooks-ip6.8: a confirmed

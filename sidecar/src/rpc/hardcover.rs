@@ -77,6 +77,12 @@ struct CacheCoverArgs {
     media_type: String,
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ClearAccountCacheArgs {
+    provider: String,
+}
+
 /// Tri-state extraction for the user-book fields: absent keeps the stored
 /// value, an explicit null clears it, a value writes it. `Option<T>` cannot
 /// tell the first two apart — serde maps JSON null to `None`.
@@ -187,6 +193,12 @@ pub(super) async fn dispatch(
                 p.bytes,
                 p.media_type
             ))))
+        }
+        "clear_provider_match_account_cache" => {
+            let p: ClearAccountCacheArgs = parse_params(params)?;
+            Ok(Some(call!(
+                commands::provider_match::clear_provider_match_account_cache(state, p.provider)
+            )))
         }
         "count_book_pages" => {
             let p: BookUidArgs = parse_params(params)?;

@@ -106,22 +106,27 @@ pub async fn upsert_match(
     Ok(result.rows_affected() > 0)
 }
 
-/// Move the match to another edition; the remote book id and the rest of the
-/// cached facts stay as they are. Returns `false` when there is no match row.
+/// Move the match to another edition and store the facts snapshot with the
+/// selected entry in `edition`, so every reader sees the new printing. The
+/// remote book id and the rest of the cached facts stay as they are. Returns
+/// `false` when there is no match row.
 pub async fn update_edition(
     pool: &SqlitePool,
     book_uid: &str,
     provider: &str,
     edition_id: i64,
+    facts: &str,
 ) -> Result<bool, AppError> {
     let result = sqlx::query(
         "UPDATE provider_match_cache \
-         SET edition_id = ?3, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \
+         SET edition_id = ?3, facts = ?4, \
+             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \
          WHERE book_uid = ?1 AND provider = ?2",
     )
     .bind(book_uid)
     .bind(provider)
     .bind(edition_id)
+    .bind(facts)
     .execute(pool)
     .await?;
     Ok(result.rows_affected() > 0)
@@ -143,6 +148,24 @@ pub async fn update_user_book(
     .bind(book_uid)
     .bind(provider)
     .bind(user_book)
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+/// Forget every cached user book for one provider, leaving the matches, the
+/// cached catalog facts, and the provider links in place. Sign-out uses this:
+/// the account-specific state goes, the local catalog does not.
+pub async fn clear_user_book_for_provider(
+    pool: &SqlitePool,
+    provider: &str,
+) -> Result<bool, AppError> {
+    let result = sqlx::query(
+        "UPDATE provider_match_cache SET user_book = NULL, \
+         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \
+         WHERE provider = ?1",
+    )
+    .bind(provider)
     .execute(pool)
     .await?;
     Ok(result.rows_affected() > 0)

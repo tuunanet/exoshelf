@@ -2,227 +2,15 @@
 //! (tuxbooks-qcax.3): the JSON-RPC methods the Hardcover adapter and the
 //! renderer drive. No network call anywhere.
 
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+mod support;
+
+use std::collections::BTreeSet;
+use std::path::Path;
 
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
-use exoshelf_lib::db::connection::init_pool;
-use exoshelf_lib::repository::books;
-use exoshelf_lib::rpc::{handle_request_line, EventEmitter, RequestLineOutcome};
-use exoshelf_lib::services::library_reconciler::Reconciler;
-use exoshelf_lib::services::library_watcher::{LibraryWatcher, WatcherConfig};
-use exoshelf_lib::{AppState, ImportRegistry};
-use serde_json::{json, Value};
-use sqlx::SqlitePool;
-use tempfile::TempDir;
-
-const PROVIDER: &str = "hardcover";
-
-/// Everything one test captured: `(event name, serialized payload)`.
-type FiredEvents = Vec<(&'static str, Value)>;
-
-struct Env {
-    _tmp: TempDir,
-    db_path: PathBuf,
-    library: PathBuf,
-    covers: PathBuf,
-    pool: SqlitePool,
-    watcher: Arc<LibraryWatcher>,
-    emitter: EventEmitter,
-    fired: Arc<Mutex<FiredEvents>>,
-}
-
-async fn setup() -> Env {
-    let tmp = tempfile::tempdir().unwrap();
-    let db_path = tmp.path().join("exoshelf.db");
-    let library = tmp.path().join("library");
-    let covers = tmp.path().join("covers");
-    std::fs::create_dir_all(&library).unwrap();
-    std::fs::create_dir_all(&covers).unwrap();
-    let pool = init_pool(&db_path).await.unwrap();
-    let reconciler = Arc::new(Reconciler::new(
-        pool.clone(),
-        covers.clone(),
-        vec![],
-        tokio::runtime::Handle::current(),
-        Box::new(|_change| {}),
-    ));
-    let watcher = Arc::new(
-        LibraryWatcher::start(WatcherConfig {
-            reconciler,
-            debounce: std::time::Duration::from_millis(50),
-        })
-        .unwrap(),
-    );
-    let fired: Arc<Mutex<FiredEvents>> = Arc::new(Mutex::new(Vec::new()));
-    let sink = Arc::clone(&fired);
-    let emitter = EventEmitter::new(move |name: &'static str, payload: Value| {
-        sink.lock().unwrap().push((name, payload));
-    });
-    Env {
-        _tmp: tmp,
-        db_path,
-        library,
-        covers,
-        pool,
-        watcher,
-        fired,
-        emitter,
-    }
-}
-
-impl Env {
-    fn state(&self) -> Arc<AppState> {
-        Arc::new(AppState {
-            db: self.pool.clone(),
-            db_path: self.db_path.clone(),
-            watcher: Arc::clone(&self.watcher),
-            startup_recovery: None,
-            sync: None,
-            importing: ImportRegistry::default(),
-        })
-    }
-
-    fn write_book(&self, name: &str, source: &Path) -> PathBuf {
-        let path = self.library.join(name);
-        std::fs::copy(source, &path).unwrap();
-        path
-    }
-
-    async fn raw(&self, method: &str, params: Value, id: u64) -> Value {
-        let request = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
-        let state = self.state();
-        match handle_request_line(&state, &self.emitter, &request.to_string()).await {
-            RequestLineOutcome::Response(line) => serde_json::from_str(line.trim()).unwrap(),
-            RequestLineOutcome::Malformed(err) => panic!("request was rejected: {err}"),
-        }
-    }
-
-    /// One request expected to succeed: its `result`.
-    async fn call(&self, method: &str, params: Value) -> Value {
-        let response = self.raw(method, params, 1).await;
-        assert!(
-            response.get("error").is_none(),
-            "{method} failed: {response}"
-        );
-        response["result"].clone()
-    }
-
-    /// One request expected to fail: its JSON-RPC error object.
-    async fn call_err(&self, method: &str, params: Value) -> Value {
-        let response = self.raw(method, params, 7).await;
-        assert!(
-            response.get("error").is_some(),
-            "{method} unexpectedly succeeded: {response}"
-        );
-        response["error"].clone()
-    }
-
-    async fn scan(&self) {
-        self.call(
-            "scan_library",
-            json!({ "path": self.library.to_string_lossy() }),
-        )
-        .await;
-        self.watcher
-            .unwatch_all(std::slice::from_ref(&self.library));
-    }
-
-    /// The durable uid of the imported file whose path ends in `suffix`.
-    async fn uid(&self, suffix: &str) -> String {
-        books::list_books(&self.pool)
-            .await
-            .unwrap()
-            .into_iter()
-            .find(|book| book.path.ends_with(suffix))
-            .expect("imported book")
-            .book_uid
-            .expect("durable uid")
-    }
-
-    async fn state_of(&self, book_uid: &str) -> Value {
-        self.call(
-            "get_provider_match_state",
-            json!({ "bookUid": book_uid, "provider": PROVIDER }),
-        )
-        .await
-    }
-
-    async fn link(&self, book_uid: &str) -> Value {
-        self.call(
-            "link_provider_book",
-            json!({ "bookUid": book_uid, "provider": PROVIDER, "remoteId": "777" }),
-        )
-        .await
-    }
-
-    async fn set_match(&self, book_uid: &str, edition_id: i64, cover: bool) -> Value {
-        let mut params = json!({
-            "bookUid": book_uid,
-            "provider": PROVIDER,
-            "editionId": edition_id,
-            "facts": facts(),
-        });
-        if cover {
-            params["coverBytes"] = json!(BASE64.encode(b"hardcover-cover-bytes"));
-            params["coverMediaType"] = json!("image/png");
-        }
-        self.call("set_provider_match", params).await
-    }
-
-    fn changed_uids(&self) -> Vec<String> {
-        self.fired
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|(name, _)| *name == "hardcover-changed")
-            .map(|(_, payload)| payload["bookUid"].as_str().unwrap().to_string())
-            .collect()
-    }
-}
-
-/// One imported EPUB linked to Hardcover — the common start of every match
-/// journey.
-async fn linked_env() -> (Env, String) {
-    let env = setup().await;
-    env.write_book("book.epub", &fixture("minimal.epub"));
-    env.scan().await;
-    let uid = env.uid(".epub").await;
-    env.link(&uid).await;
-    (env, uid)
-}
-
-/// The cached facts shape the adapter stores: matched edition inside
-/// `edition`, the audiobook-free switch list inside `editions`.
-fn facts() -> Value {
-    json!({
-        "hardcoverBookId": 777,
-        "slug": "the-book",
-        "title": "The Book",
-        "authors": ["Ada Author"],
-        "year": 1999,
-        "series": null,
-        "genres": ["Fiction"],
-        "rating": 4.5,
-        "ratingsCount": 9218,
-        "edition": { "id": 11, "format": "paperback", "pages": 320,
-                     "publisher": "Pub", "isbn13": "9780000000011",
-                     "isbn10": null, "releaseYear": 1999 },
-        "editions": [
-            { "id": 11, "format": "paperback", "pages": 320, "publisher": "Pub",
-              "isbn13": "9780000000011", "isbn10": null, "releaseYear": 1999 },
-            { "id": 22, "format": "hardcover", "pages": 344, "publisher": "Pub",
-              "isbn13": "9780000000028", "isbn10": null, "releaseYear": 1999 }
-        ]
-    })
-}
-
-fn fixture(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../tests/fixtures/books")
-        .join(name)
-}
+use serde_json::json;
+use support::*;
 
 /// A match is stored beside its link, read back as the exact state the
 /// section renders, and both writes notify the renderer.
@@ -244,9 +32,9 @@ async fn matched_edition_round_trips_through_the_json_rpc_line() {
     assert_eq!(read_back, stored, "get returns what set stored");
 
     assert_eq!(
-        env.changed_uids(),
-        vec![uid.clone(), uid.clone()],
-        "link and match both notify the section"
+        env.changed_uid_set(),
+        BTreeSet::from([uid.clone()]),
+        "link and match both notify the section about this book"
     );
 }
 
@@ -264,6 +52,18 @@ async fn switching_the_edition_keeps_the_remote_book_and_rejects_unknown_edition
         )
         .await;
     assert_eq!(switched["match"]["editionId"], json!(22));
+    assert_eq!(
+        switched["match"]["facts"]["edition"],
+        json!({ "id": 22, "format": "hardcover", "pages": 344,
+                "publisher": "Pub", "isbn13": "9780000000028",
+                "isbn10": null, "releaseYear": 1999 }),
+        "the shown edition facts follow the switch, not just the id"
+    );
+    assert_eq!(
+        env.state_of(&uid).await["match"]["facts"]["edition"],
+        switched["match"]["facts"]["edition"],
+        "the switched edition is what every later read returns"
+    );
     assert_eq!(
         switched["match"]["facts"]["hardcoverBookId"],
         json!(777),
@@ -333,9 +133,49 @@ async fn nothing_found_is_recorded_cleared_and_refreshed_by_unlink() {
         "unlink records a miss so auto-match stays quiet"
     );
     assert_eq!(
-        env.changed_uids(),
-        vec![uid.clone(); 5],
-        "link, set, miss, set, and unlink each notify the section"
+        env.changed_uid_set(),
+        BTreeSet::from([uid.clone()]),
+        "link, set, miss, set, and unlink each notify the section about this book"
+    );
+}
+
+/// Reset deletes the provider link and the matched state together: the
+/// section must not resurrect an old match, and auto-match can run again.
+#[tokio::test(flavor = "multi_thread")]
+async fn reset_clears_the_match_and_the_miss_together() {
+    let (env, uid) = linked_env().await;
+    env.set_match(&uid, 11, false).await;
+    env.call(
+        "record_provider_match_miss",
+        json!({ "bookUid": uid, "provider": PROVIDER }),
+    )
+    .await;
+    let book_id: i64 = sqlx::query_scalar("SELECT id FROM book_records WHERE uid = ?1")
+        .bind(&uid)
+        .fetch_one(&env.pool)
+        .await
+        .unwrap();
+
+    env.call("reset_book_reading_data", json!({ "bookId": book_id }))
+        .await;
+
+    let after = env.state_of(&uid).await;
+    assert_eq!(after["match"], json!(null), "the match goes with the link");
+    assert_eq!(
+        after["missCheckedAt"],
+        json!(null),
+        "the miss goes too, so auto-match may run again"
+    );
+    assert_eq!(after["userBook"], json!(null));
+
+    env.call(
+        "record_provider_match_miss",
+        json!({ "bookUid": uid, "provider": PROVIDER }),
+    )
+    .await;
+    assert!(
+        env.state_of(&uid).await["missCheckedAt"].is_string(),
+        "a fresh miss can be recorded after reset"
     );
 }
 
@@ -381,10 +221,55 @@ async fn user_book_rating_and_status_merge_into_the_match_state() {
         json!({ "rating": null, "status": "finished" })
     );
     assert_eq!(
-        env.changed_uids().len(),
-        5,
-        "link, match, and each write notify"
+        env.changed_uid_set(),
+        BTreeSet::from([uid.clone()]),
+        "link, match, and each write notify the section about this book"
     );
+}
+
+/// Sign-out forgets the account-specific cache: every cached user book goes,
+/// while matches and links stay.
+#[tokio::test(flavor = "multi_thread")]
+async fn clearing_the_account_cache_keeps_matches_and_links() {
+    let env = setup().await;
+    env.write_book("book.epub", &fixture("minimal.epub"));
+    env.write_book("book.pdf", &fixture("minimal.pdf"));
+    env.scan().await;
+    let epub = env.uid(".epub").await;
+    let pdf = env.uid(".pdf").await;
+    for (uid, remote_id) in [(&epub, "777"), (&pdf, "778")] {
+        env.link_remote(uid, remote_id).await;
+        env.set_match(uid, 11, false).await;
+        env.call(
+            "set_provider_match_user_book",
+            json!({ "bookUid": uid, "provider": PROVIDER,
+                    "rating": 4.5, "status": "reading" }),
+        )
+        .await;
+    }
+
+    env.call(
+        "clear_provider_match_account_cache",
+        json!({ "provider": PROVIDER }),
+    )
+    .await;
+
+    for uid in [&epub, &pdf] {
+        let state = env.state_of(uid).await;
+        assert_eq!(state["userBook"], json!(null), "the account cache is gone");
+        assert!(
+            state["match"].is_object(),
+            "the catalog facts stay for the section"
+        );
+        let links = env
+            .call("list_provider_links", json!({ "bookUid": uid }))
+            .await;
+        assert_eq!(
+            links.as_array().map(Vec::len),
+            Some(1),
+            "sign-out keeps the provider link"
+        );
+    }
 }
 
 /// The startup sweep removes an orphan cover beside a stored match cover and

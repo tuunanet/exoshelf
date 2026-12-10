@@ -20,8 +20,9 @@ pub async fn load_book_file(pool: &SqlitePool, book_id: i64) -> Result<Vec<u8>, 
 
 /// The bounded page count of a durable book's local PDF, or `None` when the
 /// book has no file, the file is not a PDF, or the parser rejects it. The
-/// count loads the document on the blocking pool under the same quotas a
-/// parse enforces (R-2); the renderer memoizes the number per mount.
+/// count runs in the sandboxed document worker under the same quotas a parse
+/// enforces (R-2), like every other `pdf/` entry point (W-1); the renderer
+/// memoizes the number per mount.
 pub async fn count_book_pages(
     pool: &SqlitePool,
     book_uid: &str,
@@ -34,14 +35,15 @@ pub async fn count_book_pages(
     if BookFormat::from_path(&path) != Some(BookFormat::Pdf) {
         return Ok(None);
     }
-    let counted = tokio::task::spawn_blocking(move || {
-        crate::pdf::parser::count_pdf_pages(
+    let Ok(client) = crate::worker::WorkerClient::locate() else {
+        return Ok(None);
+    };
+    Ok(client
+        .pdf_page_count(
             std::path::Path::new(&path),
             &crate::limits::ResourceLimits::DEFAULTS,
         )
-    })
-    .await;
-    Ok(counted.ok().and_then(Result::ok))
+        .ok())
 }
 
 /// Build the EPUB reading session (Readium manifest + positions list) for a

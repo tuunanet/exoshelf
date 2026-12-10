@@ -1,4 +1,5 @@
 pub mod client;
+pub mod page_count;
 pub mod proto;
 pub mod sandbox;
 
@@ -7,8 +8,8 @@ use base64::Engine as _;
 
 pub use client::{WorkerClient, WorkerError};
 pub use proto::{
-    LandlockStatus, MetadataPayload, SandboxSelfTest, WorkerErrorKind, WorkerJob, WorkerOp,
-    WorkerResponse, MAX_EMBED_SOURCE_BYTES, MAX_WORKER_RESPONSE_BYTES,
+    LandlockStatus, MetadataPayload, PdfPageCount, SandboxSelfTest, WorkerErrorKind, WorkerJob,
+    WorkerOp, WorkerResponse, MAX_EMBED_SOURCE_BYTES, MAX_WORKER_RESPONSE_BYTES,
 };
 
 /// Typed refusal for an embed source over the cap, or `None` when it fits.
@@ -228,6 +229,14 @@ fn dispatch(job: &WorkerJob, document: &mut std::fs::File) -> Result<WorkerRespo
             let bytes = read_fd_bounded(document, limits)?;
             let book = crate::pdf::parse_pdf_bytes(&bytes, limits)?;
             done_json(serde_json::to_value(book).map_err(|err| JobError::worker(err.to_string()))?)
+        }
+        WorkerOp::PdfPageCount => {
+            let bytes = read_fd_bounded(document, limits)?;
+            let page_count = crate::pdf::parser::count_pdf_pages_bytes(&bytes, limits)?;
+            done_json(
+                serde_json::to_value(PdfPageCount { page_count })
+                    .map_err(|err| JobError::worker(err.to_string()))?,
+            )
         }
         WorkerOp::PdfCover => {
             let bytes = read_fd_bounded(document, limits)?;

@@ -166,9 +166,18 @@ fn count_pages_bounded(doc: &Document, limits: &ResourceLimits) -> Result<usize,
 pub fn count_pdf_pages(path: &Path, limits: &ResourceLimits) -> Result<usize, PdfError> {
     limits.check_source_file(std::fs::metadata(path)?.len())?;
     let bytes = std::fs::read(path)?;
+    count_pdf_pages_bytes(&bytes, limits)
+}
+
+/// The bounded page count for an in-memory PDF source, with the same load
+/// options, deadline, and page-tree budgets as [`count_pdf_pages`]. The
+/// document worker uses this over its fd bytes so page counting obeys the
+/// same worker-only parse boundary (W-1).
+pub fn count_pdf_pages_bytes(bytes: &[u8], limits: &ResourceLimits) -> Result<usize, PdfError> {
+    limits.check_source_file(bytes.len() as u64)?;
     let deadline = Deadline::start(limits);
     deadline.check()?;
-    let doc = Document::load_mem_with_options(&bytes, load_options(limits)).map_err(load_error)?;
+    let doc = Document::load_mem_with_options(bytes, load_options(limits)).map_err(load_error)?;
     deadline.check()?;
     let pages = count_pages_bounded(&doc, limits)?;
     deadline.check()?;
