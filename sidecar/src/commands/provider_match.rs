@@ -86,6 +86,16 @@ pub async fn set_provider_match_user_book(
     provider_match::set_user_book(&state.db, &book_uid, &provider, rating, status).await
 }
 
+/// Sign-out forgets the account-specific cache: null every cached user book
+/// for the provider and keep the links and catalog facts (adapter-internal
+/// command, not part of the renderer allowlist).
+pub async fn clear_provider_match_account_cache(
+    state: &AppState,
+    provider: String,
+) -> Result<(), AppError> {
+    provider_match::clear_account_cache(&state.db, &provider).await
+}
+
 /// Stamp a "nothing found" answer with the sidecar clock so auto-match stays
 /// quiet for 30 days. A network failure must never reach this command.
 pub async fn record_provider_match_miss(
@@ -108,8 +118,6 @@ pub async fn cache_provider_cover(
         .decode(&bytes)
         .map_err(|err| AppError::InvalidInput(format!("bytes is not base64: {err}")))?;
     let covers_dir = crate::covers_dir(&state.db_path);
-    std::fs::create_dir_all(&covers_dir)?;
-    let path = crate::services::book_importer::write_cover_bytes(&media_type, &data, &covers_dir)?
-        .ok_or_else(|| AppError::InvalidInput("cover image was empty".into()))?;
+    let path = provider_match::store_cover(&covers_dir, &media_type, &data)?;
     Ok(CachedCover { path })
 }

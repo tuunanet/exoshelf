@@ -12,6 +12,15 @@ use crate::domain::{ProviderMatchState, ProviderUserBook};
 use crate::error::AppError;
 use crate::repository::provider_match as repo;
 
+/// Write downloaded cover bytes into the artwork cache and return the stored
+/// path. Both the accepted-match cover and the transient candidate cover go
+/// through here, so they share one empty-image rule and one create-dir call.
+pub fn store_cover(covers_dir: &Path, media_type: &str, bytes: &[u8]) -> Result<String, AppError> {
+    std::fs::create_dir_all(covers_dir)?;
+    crate::services::book_importer::write_cover_bytes(media_type, bytes, covers_dir)?
+        .ok_or_else(|| AppError::InvalidInput("cover image was empty".into()))
+}
+
 /// The stored match answer for one book and provider, with the miss stamp
 /// filled in. An unmatched book answers with an all-null state rather than an
 /// error: "no match yet" is the normal opening state of the detail page.
@@ -48,13 +57,7 @@ pub async fn set_match(
         return Err(AppError::NotFound);
     }
     let cover_path = match cover {
-        Some((media_type, bytes)) => {
-            std::fs::create_dir_all(covers_dir)?;
-            let stored =
-                crate::services::book_importer::write_cover_bytes(media_type, bytes, covers_dir)?
-                    .ok_or_else(|| AppError::InvalidInput("cover image was empty".into()))?;
-            Some(stored)
-        }
+        Some((media_type, bytes)) => Some(store_cover(covers_dir, media_type, bytes)?),
         None => None,
     };
     repo::upsert_match(
@@ -72,7 +75,9 @@ pub async fn set_match(
 
 /// Move the match to another edition. The switch list is the cached
 /// `facts.editions` array, so an id outside it is rejected and nothing is
-/// written; the remote book id never changes with the edition.
+/// written; the selected entry also becomes `facts.edition`, so the section
+/// shows the new printing and every later read agrees. The remote book id
+/// never changes with the edition.
 pub async fn set_edition(
     pool: &SqlitePool,
     book_uid: &str,
@@ -82,27 +87,30 @@ pub async fn set_edition(
     let current = repo::get_match(pool, book_uid, provider)
         .await?
         .ok_or(AppError::NotFound)?;
-    if !edition_listed(&current.facts, edition_id) {
+    let Some(selected) = edition_entry(&current.facts, edition_id) else {
         return Err(AppError::InvalidInput(format!(
             "edition {edition_id} is not in the cached edition list"
         )));
-    }
-    if !repo::update_edition(pool, book_uid, provider, edition_id).await? {
+    };
+    let mut facts = current.facts.clone();
+    facts["edition"] = selected;
+    if !repo::update_edition(pool, book_uid, provider, edition_id, &facts.to_string()).await? {
         return Err(AppError::NotFound);
     }
     get_state(pool, book_uid, provider).await
 }
 
-/// True when `facts.editions` carries `edition_id` — the audiobook-free
-/// switch list the section renders.
-fn edition_listed(facts: &Value, edition_id: i64) -> bool {
+/// The `facts.editions` entry for `edition_id` — the audiobook-free switch
+/// list the section renders.
+fn edition_entry(facts: &Value, edition_id: i64) -> Option<Value> {
     facts
         .get("editions")
         .and_then(Value::as_array)
-        .is_some_and(|editions| {
+        .and_then(|editions| {
             editions
                 .iter()
-                .any(|edition| edition.get("id").and_then(Value::as_i64) == Some(edition_id))
+                .find(|edition| edition.get("id").and_then(Value::as_i64) == Some(edition_id))
+                .cloned()
         })
 }
 
@@ -134,6 +142,14 @@ pub async fn set_user_book(
         return Err(AppError::NotFound);
     }
     get_state(pool, book_uid, provider).await
+}
+
+/// Sign-out forgets the account-specific cache: every cached user book for
+/// the provider is nulled, while matches, catalog facts, and provider links
+/// stay. The next sign-in rereads them from the provider.
+pub async fn clear_account_cache(pool: &SqlitePool, provider: &str) -> Result<(), AppError> {
+    repo::clear_user_book_for_provider(pool, provider).await?;
+    Ok(())
 }
 
 /// Stamp "nothing found" with the sidecar clock. A book that is already gone

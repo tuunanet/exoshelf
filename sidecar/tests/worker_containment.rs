@@ -80,6 +80,14 @@ fn deadline_kill_reports_the_typed_budget_error() {
 }
 
 #[test]
+fn pdf_page_count_is_counted_inside_the_worker() {
+    let pages = client()
+        .pdf_page_count(&fixture("minimal.pdf"), &ResourceLimits::DEFAULTS)
+        .unwrap();
+    assert_eq!(pages, 3, "minimal.pdf has three pages (pdfinfo)");
+}
+
+#[test]
 fn a_flooded_worker_response_hits_the_cap_not_a_hang() {
     let path = fixture("minimal.epub");
     let (_dir, flooder) = client_with("head -c 3000000000 /dev/zero | tr '\\0' 'x'");

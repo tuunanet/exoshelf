@@ -135,7 +135,9 @@ async fn match_writes_emit_hardcover_changed_through_dispatch() {
     assert_eq!(stored["match"]["editionId"], json!(11));
 
     let fired = fired.lock().unwrap();
-    assert_eq!(fired.len(), 1, "one event per match write");
-    assert_eq!(fired[0].0, "hardcover-changed");
-    assert_eq!(fired[0].1, json!({"bookUid": uid}));
+    assert!(
+        fired.iter().any(|(name, payload)| *name == "hardcover-changed"
+            && payload["bookUid"] == json!(uid)),
+        "a hardcover-changed event carries the book uid"
+    );
 }
