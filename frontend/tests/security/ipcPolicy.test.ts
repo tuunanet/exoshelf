@@ -404,7 +404,6 @@ describe("validateInvokeParams (T-5, T-6, T-7)", () => {
         validateInvokeParams("remove_book_file", { bookId: 1, fileId: 2 }, issued()),
       ).not.toThrow();
     });
-
     it("rejects oversized member paths on get_book_resource", () => {
       expect(() =>
         validateInvokeParams(
@@ -421,7 +420,6 @@ describe("validateInvokeParams (T-5, T-6, T-7)", () => {
         ),
       ).toThrow(/invalid resource path/);
     });
-
     it("validates offset/length are non-negative safe integers", () => {
       expect(() =>
         validateInvokeParams("get_book_bytes", { bookId: 1, offset: -5 }, issued()),
@@ -434,10 +432,8 @@ describe("validateInvokeParams (T-5, T-6, T-7)", () => {
       ).not.toThrow();
     });
   });
-
   describe("durable-state and provider methods", () => {
     const bookUid = "a".repeat(32);
-
     it("validates waiting-book actions by durable book uid", () => {
       expect(() => validateInvokeParams("list_waiting_books", {}, issued())).not.toThrow();
       expect(() =>
@@ -447,7 +443,6 @@ describe("validateInvokeParams (T-5, T-6, T-7)", () => {
         validateInvokeParams("forget_waiting_book", { bookUid: "nope" }, issued()),
       ).toThrow(/invalid bookUid/);
     });
-
     it("validates provider link parameters by durable book uid", () => {
       expect(() =>
         validateInvokeParams("list_provider_links", { bookUid }, issued()),
