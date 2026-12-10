@@ -1,6 +1,6 @@
 import { vi, type Mock } from "vite-plus/test";
 
-import type { StorageReport, StorageRootId } from "@/lib/bridge";
+import type { HardcoverStatus, StorageReport, StorageRootId } from "@/lib/bridge";
 
 /**
  * Fake of the `window.exoshelf` preload bridge (electron/preload). App code
@@ -53,6 +53,24 @@ export const copyLibraryLocationPathMock: Mock<(locationId: number) => Promise<v
 );
 export const copyTextMock: Mock<(text: string) => Promise<void>> = vi.fn(async () => {});
 export const clearCacheMock: Mock<() => Promise<number>> = vi.fn(async () => 0);
+export const hardcoverStatusMock: Mock<() => Promise<HardcoverStatus>> = vi.fn(async () => ({
+  enabled: false,
+  signedIn: false,
+  username: null,
+  error: null,
+}));
+export const hardcoverSignInMock: Mock<() => Promise<HardcoverStatus>> = vi.fn(async () => ({
+  enabled: true,
+  signedIn: true,
+  username: "Reader",
+  error: null,
+}));
+export const hardcoverSignOutMock: Mock<() => Promise<HardcoverStatus>> = vi.fn(async () => ({
+  enabled: true,
+  signedIn: false,
+  username: null,
+  error: null,
+}));
 export const fetchBookBytesMock: Mock<(bookId: number, format: string) => Promise<ArrayBuffer>> =
   vi.fn(async () => new ArrayBuffer(16));
 export const pathForFileMock: Mock<(file: File) => string> = vi.fn(
@@ -91,6 +109,9 @@ export function installExoShelfMock(): void {
     copyLibraryLocationPath: (locationId: number) => copyLibraryLocationPathMock(locationId),
     copyText: (text: string) => copyTextMock(text),
     clearCache: () => clearCacheMock(),
+    hardcoverStatus: () => hardcoverStatusMock(),
+    hardcoverSignIn: () => hardcoverSignInMock(),
+    hardcoverSignOut: () => hardcoverSignOutMock(),
     fetchBookBytes: (bookId: number, format: string) => fetchBookBytesMock(bookId, format),
     pathForFile: (file: File) => pathForFileMock(file),
   };

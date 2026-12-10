@@ -7,6 +7,9 @@
 
 import type { StorageReport } from "../../../electron/shared/storageReport";
 import type { StorageRootId } from "../../../electron/shared/pathSchema";
+import type { HardcoverStatus } from "../../../electron/shared/hardcoverStatus";
+
+export type { HardcoverStatus } from "../../../electron/shared/hardcoverStatus";
 
 export type {
   Book,
@@ -193,6 +196,9 @@ export interface ExoShelfApi {
   copyLibraryLocationPath(locationId: number): Promise<void>;
   copyText(text: string): Promise<void>;
   clearCache(): Promise<number>;
+  hardcoverStatus(): Promise<HardcoverStatus>;
+  hardcoverSignIn(): Promise<HardcoverStatus>;
+  hardcoverSignOut(): Promise<HardcoverStatus>;
   fetchBookBytes(bookId: number, format: string): Promise<ArrayBuffer>;
   pathForFile(file: File): string;
 }

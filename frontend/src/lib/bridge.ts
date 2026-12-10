@@ -41,6 +41,7 @@ import type {
   SyncStatus,
   SyncTrashEntry,
   ExoShelfApi,
+  HardcoverStatus,
   UnwatchProgress,
   WaitingBook,
 } from "./bridgeTypes";
@@ -89,12 +90,6 @@ export function importPaths(paths: string[]): Promise<ImportReport> {
   return invoke("import_paths", { paths });
 }
 
-/**
- * Leave the watch list: the folders stop syncing and their library memberships go away, while
- * reading progress and annotations stay with the durable book (ADR 0014) and return if the same
- * bytes are imported again. Files on disk are never touched. Returns how many folders were actually
- * listed.
- */
 export function unwatchLocations(paths: string[]): Promise<number> {
   return invoke("unwatch_locations", { paths });
 }
@@ -147,10 +142,6 @@ export function linkBookEdition(
   );
 }
 
-/**
- * Remove one file copy; the durable book and its reading state stay while
- * another copy remains, and the file on disk is never touched.
- */
 export function removeBookFile(bookId: number, fileId: number): Promise<boolean> {
   return invoke("remove_book_file", { bookId, fileId });
 }
@@ -318,10 +309,6 @@ export function createAnnotation(bookId: number, annotation: AnnotationInput): P
   return invoke("create_annotation", { bookId, annotation });
 }
 
-/**
- * Updates an annotation's color and/or note. `note` replaces the stored
- * note (empty string clears, null keeps); resolves null for unknown ids.
- */
 export function updateAnnotation(id: number, patch: AnnotationPatch): Promise<Annotation | null> {
   return invoke("update_annotation", { id, patch });
 }
@@ -347,10 +334,6 @@ export function getSyncDiagnostics(): Promise<SyncDiagnostics> {
   return invoke("sync_diagnostics");
 }
 
-/**
- * A `mismatch` result means the folder belongs to another library; call again
- * with `confirmLibraryId` to merge this machine's state into it.
- */
 export function connectSync(
   path: string,
   options: SyncConnectOptions = {},
@@ -418,6 +401,22 @@ export function setSyncDeviceName(name: string): Promise<SyncStatus> {
  */
 export function setSyncAutoRetry(enabled: boolean): Promise<SyncStatus> {
   return invoke("sync_set_auto_retry", { enabled });
+}
+
+export function getHardcoverStatus(): Promise<HardcoverStatus> {
+  return exoshelf().hardcoverStatus();
+}
+
+export function setHardcoverEnabled(enabled: boolean): Promise<HardcoverStatus> {
+  return invoke<HardcoverStatus>("hardcover_set_enabled", { enabled });
+}
+
+export function signInHardcover(): Promise<HardcoverStatus> {
+  return exoshelf().hardcoverSignIn();
+}
+
+export function signOutHardcover(): Promise<HardcoverStatus> {
+  return exoshelf().hardcoverSignOut();
 }
 
 export function onSyncStatus(callback: (status: SyncStatus) => void): Promise<() => void> {

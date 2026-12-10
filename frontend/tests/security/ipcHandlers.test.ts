@@ -47,6 +47,9 @@ const ALL_CHANNELS = [
   IPC_CHANNELS.copyLibraryLocationPath,
   IPC_CHANNELS.copyText,
   IPC_CHANNELS.clearCache,
+  IPC_CHANNELS.hardcoverSignIn,
+  IPC_CHANNELS.hardcoverSignOut,
+  IPC_CHANNELS.hardcoverStatus,
 ];
 
 function senderEvent(url: string): { senderFrame: { url: string } } {
@@ -64,6 +67,9 @@ function argsFor(channel: string): unknown[] {
   if (channel === IPC_CHANNELS.copyLibraryLocationPath) return [1];
   if (channel === IPC_CHANNELS.copyText) return ["support text"];
   if (channel === IPC_CHANNELS.clearCache) return [];
+  if (channel === IPC_CHANNELS.hardcoverSignIn) return [];
+  if (channel === IPC_CHANNELS.hardcoverSignOut) return [];
+  if (channel === IPC_CHANNELS.hardcoverStatus) return [];
   return [3];
 }
 
@@ -76,6 +82,11 @@ function harness(storageDirs: StorageDirs = STORAGE_DIRS): {
     openPath: ReturnType<typeof vi.fn>;
   };
   clipboard: { writeText: ReturnType<typeof vi.fn> };
+  hardcover: {
+    status: ReturnType<typeof vi.fn>;
+    signIn: ReturnType<typeof vi.fn>;
+    signOut: ReturnType<typeof vi.fn>;
+  };
 } {
   const handlers = new Map<string, IpcHandler>();
   const sidecar = {
@@ -91,23 +102,29 @@ function harness(storageDirs: StorageDirs = STORAGE_DIRS): {
   };
   const shell = { showItemInFolder: vi.fn(), openPath: vi.fn(async () => "") };
   const clipboard = { writeText: vi.fn() };
+  const hardcover = {
+    status: vi.fn(async () => ({ enabled: false, signedIn: false, username: null, error: null })),
+    signIn: vi.fn(async () => ({ enabled: true, signedIn: true, username: "Reader", error: null })),
+    signOut: vi.fn(async () => ({ enabled: true, signedIn: false, username: null, error: null })),
+  };
   registerIpcHandlers((channel, handler) => handlers.set(channel, handler), {
     sidecar,
     issued: new IssuedPaths(),
     dialog,
     shell,
     clipboard,
+    hardcover,
     storageDirs,
     debugIpc: false,
   });
-  return { handlers, sidecar, dialog, shell, clipboard };
+  return { handlers, sidecar, dialog, shell, clipboard, hardcover };
 }
 
 describe("ipcHandlers (every renderer-facing channel gates its sender, T-6)", () => {
   it.each(ALL_CHANNELS)(
     "%s rejects a disallowed sender before touching anything native",
     async (channel) => {
-      const { handlers, sidecar, dialog, shell, clipboard } = harness();
+      const { handlers, sidecar, dialog, shell, clipboard, hardcover } = harness();
       const handler = handlers.get(channel);
       expect(handler).toBeDefined();
       await expect(handler!(senderEvent(HOSTILE) as never, ...argsFor(channel))).rejects.toThrow(
@@ -118,6 +135,9 @@ describe("ipcHandlers (every renderer-facing channel gates its sender, T-6)", ()
       expect(shell.showItemInFolder).not.toHaveBeenCalled();
       expect(shell.openPath).not.toHaveBeenCalled();
       expect(clipboard.writeText).not.toHaveBeenCalled();
+      expect(hardcover.status).not.toHaveBeenCalled();
+      expect(hardcover.signIn).not.toHaveBeenCalled();
+      expect(hardcover.signOut).not.toHaveBeenCalled();
     },
   );
 
@@ -143,12 +163,21 @@ describe("ipcHandlers (every renderer-facing channel gates its sender, T-6)", ()
   });
 
   it.each(ALL_CHANNELS)("%s admits the application page", async (channel) => {
-    const { handlers, sidecar, dialog, shell, clipboard } = harness();
+    const { handlers, sidecar, dialog, shell, clipboard, hardcover } = harness();
     const handler = handlers.get(channel);
     expect(handler).toBeDefined();
     await handler!(senderEvent(ALLOWED) as never, ...argsFor(channel));
     if (channel === IPC_CHANNELS.dialog) {
       expect(dialog.showOpenDialog).toHaveBeenCalledOnce();
+    }
+    if (channel === IPC_CHANNELS.hardcoverStatus) {
+      expect(hardcover.status).toHaveBeenCalledOnce();
+    }
+    if (channel === IPC_CHANNELS.hardcoverSignIn) {
+      expect(hardcover.signIn).toHaveBeenCalledOnce();
+    }
+    if (channel === IPC_CHANNELS.hardcoverSignOut) {
+      expect(hardcover.signOut).toHaveBeenCalledOnce();
     }
     if (channel === IPC_CHANNELS.reveal) {
       expect(shell.showItemInFolder).toHaveBeenCalledWith("/library/3.epub");
@@ -253,6 +282,11 @@ describe("open sync folder channel (data-management spec)", () => {
       dialog: { showOpenDialog: vi.fn() },
       shell,
       clipboard: { writeText: vi.fn() },
+      hardcover: {
+        status: vi.fn(),
+        signIn: vi.fn(),
+        signOut: vi.fn(),
+      },
       storageDirs: STORAGE_DIRS,
       debugIpc: false,
     });

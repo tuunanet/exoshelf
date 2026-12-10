@@ -112,6 +112,7 @@ macro_rules! call {
 
 mod books;
 mod catalog;
+mod hardcover;
 mod library;
 mod reader;
 mod sync;
@@ -164,6 +165,9 @@ async fn dispatch(
         return Ok(result);
     }
     if let Some(result) = catalog::dispatch(state, events, method, &params).await? {
+        return Ok(result);
+    }
+    if let Some(result) = hardcover::dispatch(state, method, &params).await? {
         return Ok(result);
     }
     if let Some(result) = sync::dispatch(state, events, method, &params).await? {

@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 use super::*;
 
 mod dispatch;
+mod hardcover;
 
 async fn test_state(dir: &std::path::Path) -> Arc<AppState> {
     let pool = crate::db::connection::init_pool(&dir.join("t.db"))

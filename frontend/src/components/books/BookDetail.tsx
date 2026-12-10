@@ -19,6 +19,7 @@ import { useBookMetadata } from "@/hooks/useBookMetadata";
 import { useLibrary } from "@/hooks/useLibrary";
 import { sectionTitle } from "@/components/library/sections";
 import { useAppDispatch, useAppState, type DetailTab } from "@/state/appState";
+import { showsHardcoverSurfaces, useHardcover } from "@/state/hardcoverState";
 import { providerLinkLabel } from "@/lib/providers";
 import { linkBookEdition } from "@/lib/bridge";
 import type { Book, BookFile, CollectionSummary } from "@/lib/bridge";
@@ -335,6 +336,8 @@ function BookOverviewTab({
   onReset,
   onForget,
 }: BookOverviewTabProps) {
+  const hardcover = useHardcover();
+  const showProviderLinks = showsHardcoverSurfaces(hardcover?.status ?? null);
   return (
     <>
       {book.description && (
@@ -389,20 +392,22 @@ function BookOverviewTab({
         </div>
       </div>
 
-      <div className="mt-8">
-        <h3 className="text-sm font-medium text-muted-foreground">Provider links</h3>
-        <div data-testid="detail-providers" className="mt-2 flex flex-wrap gap-1.5">
-          {(book.providerLinks ?? []).length === 0 ? (
-            <p className="text-sm text-muted-foreground">Not linked to a reading service.</p>
-          ) : (
-            (book.providerLinks ?? []).map((link) => (
-              <Badge key={`${link.provider}:${link.remoteId}`} variant="secondary">
-                {providerLinkLabel(link)}
-              </Badge>
-            ))
-          )}
+      {showProviderLinks ? (
+        <div className="mt-8">
+          <h3 className="text-sm font-medium text-muted-foreground">Provider links</h3>
+          <div data-testid="detail-providers" className="mt-2 flex flex-wrap gap-1.5">
+            {(book.providerLinks ?? []).length === 0 ? (
+              <p className="text-sm text-muted-foreground">Not linked to a reading service.</p>
+            ) : (
+              (book.providerLinks ?? []).map((link) => (
+                <Badge key={`${link.provider}:${link.remoteId}`} variant="secondary">
+                  {providerLinkLabel(link)}
+                </Badge>
+              ))
+            )}
+          </div>
         </div>
-      </div>
+      ) : null}
 
       <BookEditions book={book} />
 

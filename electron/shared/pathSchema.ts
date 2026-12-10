@@ -308,6 +308,7 @@ export const SIDECAR_METHODS: ReadonlySet<string> = new Set([
   "sync_set_device_name",
   "sync_set_auto_retry",
   "sync_diagnostics",
+  "hardcover_set_enabled",
 ]);
 
 /** Stable ids for the two app-owned storage roots. */
@@ -336,6 +337,9 @@ export const IPC_CHANNELS = {
   copyLibraryLocationPath: "exoshelf:copy-library-location-path",
   copyText: "exoshelf:copy-text",
   clearCache: "exoshelf:clear-cache",
+  hardcoverSignIn: "exoshelf:hardcover-sign-in",
+  hardcoverSignOut: "exoshelf:hardcover-sign-out",
+  hardcoverStatus: "exoshelf:hardcover-status",
   event: "exoshelf:event",
 } as const;
 

@@ -9,6 +9,8 @@ import {
   session,
   shell,
   clipboard,
+  net,
+  safeStorage,
 } from "electron";
 import fs from "node:fs";
 import os from "node:os";
@@ -25,6 +27,8 @@ import { handleProtocolRequest } from "./protocolHandler";
 import { makeProtocolSources } from "./protocolSources";
 import { IssuedPaths } from "./ipcPolicy";
 import { registerIpcHandlers } from "./ipcHandlers";
+import { HardcoverAdapter, type HardcoverStateStore, type HardcoverStatus } from "./hardcover";
+import { createHardcoverSecretStore } from "./hardcoverSecrets";
 import {
   assertRendererIsolation,
   isAllowedAppNavigation,
@@ -306,6 +310,31 @@ function createWindow(forward: (name: string, payload: unknown) => void): Browse
 }
 
 function registerIpc(sidecar: Sidecar, debugLog: (line: string) => void): void {
+  const state: HardcoverStateStore = {
+    read: async () => (await sidecar.call("hardcover_status")) as HardcoverStatus,
+    setEnabled: async (enabled) =>
+      (await sidecar.call("hardcover_set_enabled", { enabled })) as HardcoverStatus,
+    setSession: async (session) =>
+      (await sidecar.call("hardcover_set_session", {
+        signedIn: session.signedIn,
+        username: session.username,
+        error: session.error,
+      })) as HardcoverStatus,
+  };
+  const hardcover = new HardcoverAdapter({
+    fetch: (url, init) => net.fetch(url, init),
+    openExternal: (url) => {
+      const validated = parseExternalHttpUrl(url);
+      if (validated === null) throw new Error("Hardcover sign-in produced an invalid URL");
+      void shell.openExternal(validated);
+    },
+    state,
+    secrets: createHardcoverSecretStore({
+      safeStorage,
+      filePath: path.join(appDataDir(), "hardcover-tokens"),
+    }),
+  });
+
   // Filesystem-acting IPC accepts back only paths issued through native dialogs (issue #84).
   registerIpcHandlers(
     (channel, handler) => {
@@ -317,6 +346,7 @@ function registerIpc(sidecar: Sidecar, debugLog: (line: string) => void): void {
       dialog,
       shell,
       clipboard,
+      hardcover,
       storageDirs: appStorageDirs(),
       debugIpc: process.env.EXOSHELF_DEBUG_IPC === "1",
       debugLog,
