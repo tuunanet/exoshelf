@@ -20,9 +20,9 @@
     "typecheck": "pnpm run typecheck:frontend && tsc -p electron --noEmit && tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
-    "@nanonets/graft": "0.28.1",
+    "@nanonets/graft": "0.29.0",
     "@types/node": "^24.19.2",
-    "electron": "^45.2.1",
+    "electron": "^45.2.3",
     "electron-builder": "26.18.0",
     "esbuild": "^0.28.2",
     "lint-staged": "^17.6.0",
