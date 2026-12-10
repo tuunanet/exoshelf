@@ -195,80 +195,57 @@ leaving the library (ADR 0014 D11, [PROVIDERS.md](PROVIDERS.md)).
 
 - `book_provider_links` — one row per `(book_uid, provider)`: `remote_id`, the
   provider's cached `status` (`want_to_read`, `reading`, `paused`, `finished`,
-  or `dropped`; NULL until reported), `status_updated_at`, `linked_at`, and
-  `updated_at`. `book_uid` is a FK to `book_records` with cascade, and
-  `(provider, remote_id)` is unique.
+  `dropped`; NULL until reported), `status_updated_at`, `linked_at`,
+  `updated_at`. `book_uid` FKs `book_records` with cascade; `(provider,
+  remote_id)` is unique.
 - `book_provider_pending_progress` — at most one queued local page-turn per
-  link (`book_uid`, `provider`, `progress_percent`, `queued_at`). It has a
-  composite FK to `book_provider_links` with cascade. Remote updates never
-  write here, and the write is skipped when the book has no file row.
+  link (`book_uid`, `provider`, `progress_percent`, `queued_at`), a composite
+  FK to `book_provider_links` with cascade. Remote updates never write here,
+  and the write is skipped when the book has no file row.
 
-The cached status is provider data, not a second ExoShelf reading status.
-Reading status remains `reading_progress`; a `finished` remote status maps to
-`progress_percent = 100`.
+The cached status is provider data, not a second reading status:
+`reading_progress` stays the model; `finished` maps `progress_percent` to 100.
 
 ## Cross-edition links (migration 0024)
 
-A confirmed cross-edition relink records that two durable books are
-different editions of one work (ADR 0014 D9, ticket tuxbooks-ip6.8). It is a
-relation, never a merge: both books keep their own `book_records` row, file
-rows, progress rows, and annotations.
+A confirmed cross-edition relink records two durable books as editions of
+one work (ADR 0014 D9, tuxbooks-ip6.8). It is informational, never a merge: both
+books keep their own `book_records` row, file rows, progress, and annotations.
 
-- `book_edition_links` — `book_uid_a`, `book_uid_b`, and `linked_at`. The pair
-  is stored in deterministic order (`book_uid_a < book_uid_b`, enforced by a
-  CHECK), so one relation has one row whichever book is opened first. Both
-  columns cascade when a durable book is forgotten. The relation is local for
-  now; it has no sync capture or projection.
+- `book_edition_links` — `book_uid_a`, `book_uid_b`, `linked_at`, ordered
+  `book_uid_a < book_uid_b` (CHECK): one relation, one row, whichever book opens
+  first. Both columns cascade on delete; local: no sync capture or projection.
 - `link_book_edition` copies the source `progress_percent` into the target as
-  a percentage-only row, replacing any position or locator the target already
-  had. No CFI, chapter href, page, progression, locations JSON, engine marker,
-  or locator is copied. A PDF reader resolves the percentage to the nearest
-  page; the EPUB reader already restores a percentage-only row.
-- Provider links and their cached status move from the source to the target,
-  together with any queued page-turn. If the target already has a link for
-  the same provider, the command rejects the whole operation with an explicit
-  conflict instead of overwriting it. Annotations and collection membership
-  never move.
+  a percentage-only row, replacing position and locator. No CFI, chapter href,
+  page, progression, locations JSON, engine marker, or locator is copied. A PDF
+  reader resolves it to the nearest page; EPUB restores a percentage-only row.
+- Provider links, their cached status, and any queued page-turn move from
+  source to target. If the target already links the same provider, the
+  command rejects with an explicit conflict instead of overwriting.
+  Annotations and collection membership never move.
 - `list_book_editions` returns the other side of the relation, including
-  whether that edition is currently in the library or in Reading history.
-- This slice has no standalone unlink command: forgetting either book drops
-  the relation through the cascade. The link is informational only, so an
-  unlink can be added later without migrating data.
+  whether that edition is in the library or in Reading history. No standalone
+  unlink exists in this slice: forgetting either book drops the relation
+  through the cascade, and an unlink can be added later without a migration.
 
 ## Provider match cache (migration 0034)
 
-Matching stores its answer beside the link (tuxbooks-qcax.3): the matched
-remote edition, the facts the Hardcover section renders from it, and the
-"nothing found" stamp that keeps auto-match quiet for 30 days.
-
-- `provider_match_cache` — one row per `(book_uid, provider)`: `edition_id`
-  (the matched edition; NULL when the match names the book but no particular
-  edition), `facts` (the provider facts JSON the section renders),
-  `cover_path` (the downloaded cover in the artwork cache), `user_book` (the
-  reader's remote rating and status as JSON), and `updated_at`.
-  `book_uid` is a FK to `book_records` with cascade, so forgetting the book
-  drops the match.
-- `provider_match_miss` — one row per `(book_uid, provider)` recording that a
-  match attempt found nothing, stamped `checked_at` with the sidecar clock.
-  Accepting a match (`set_provider_match`) deletes the row. The adapter
-  stamps it only for a genuine "nothing found": a network failure is never
-  recorded, and the 30-day window is the adapter's to check.
-
-Both tables are per-device local state and stay out of the sync folder.
-`book_provider_links` keeps its shape and uniqueness rules (migration 0021).
-`provider_match_cache.cover_path` counts as a referenced cover for the
-artwork-cache sweep, so a stored match cover is never swept away.
+`provider_match_cache` (`edition_id`, `facts` JSON, `cover_path`,
+`user_book`, `updated_at`) and `provider_match_miss` (`checked_at`)
+key on `(book_uid, provider)`, FK `book_records` with cascade, never in the sync
+folder. Accepting a match clears the miss; unlink deletes the match and stamps a
+new miss. `provider_match_cache.cover_path` counts as a referenced cover for the
+artwork-cache sweep; `book_provider_links` keeps its shape and uniqueness rules.
 
 ## Reset, Forget, and the book trash (migration 0022)
 
 ADR 0014 D5 makes the two destructive actions explicit and different:
 
 - **Reset reading data** clears `reading_progress`, `annotations`,
-  `book_collections`, `book_metadata_overrides` (and the customized
-  author/subject lists), and `book_provider_links` for one durable book, then
-  recomputes effective metadata from the source file. The `book_records` row
-  and every file row stay, so the library entry keeps its identity and file
-  and becomes unread.
+  `book_collections`, `book_metadata_overrides` (and customized author/subject
+  lists), and `book_provider_links` for one durable book, then recomputes
+  effective metadata from the source file. The `book_records` row and every file
+  row stay, so the library entry keeps its identity and file and becomes unread.
 - **Forget book** snapshots the whole durable record and its state into
   `book_trash`, unlinks each provider through `unlink_provider_book`, deletes
   every `sync_book_aliases` row for the old uid, and deletes the old
