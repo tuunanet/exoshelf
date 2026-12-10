@@ -10,6 +10,7 @@ import { prewarmPdfEngine } from "@/lib/pdf/pdfEngine";
 import { useShortcut } from "@/lib/shortcuts";
 import { useAppDispatch, useAppState, type AppState } from "@/state/appState";
 import { AppStateProvider } from "@/state/AppStateProvider";
+import { HardcoverProvider } from "@/state/HardcoverProvider";
 import { ImportProvider } from "@/state/ImportProvider";
 import { LibraryDataProvider } from "@/state/LibraryDataProvider";
 import { ReaderProvider } from "@/state/ReaderProvider";
@@ -118,19 +119,21 @@ export function AppShell({ initialState }: AppShellProps) {
     <TooltipProvider delayDuration={500} skipDelayDuration={0} disableHoverableContent>
       <ThemeStateProvider>
         <AppStateProvider initialState={initialState}>
-          <SyncAttentionProvider>
-            <ShortcutProvider>
-              <GlobalSearchShortcut />
-              <PdfEnginePrewarm />
-              <LibraryDataProvider>
-                <ImportProvider>
-                  <Shell />
-                  <SettingsWindow />
-                </ImportProvider>
-              </LibraryDataProvider>
-            </ShortcutProvider>
-            <SyncAttentionToast />
-          </SyncAttentionProvider>
+          <HardcoverProvider>
+            <SyncAttentionProvider>
+              <ShortcutProvider>
+                <GlobalSearchShortcut />
+                <PdfEnginePrewarm />
+                <LibraryDataProvider>
+                  <ImportProvider>
+                    <Shell />
+                    <SettingsWindow />
+                  </ImportProvider>
+                </LibraryDataProvider>
+              </ShortcutProvider>
+              <SyncAttentionToast />
+            </SyncAttentionProvider>
+          </HardcoverProvider>
         </AppStateProvider>
       </ThemeStateProvider>
     </TooltipProvider>

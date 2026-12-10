@@ -54,6 +54,12 @@ export class FakeHardcoverServer {
     this.graphqlQueue.push(...responses);
   }
 
+  /** Revoke the current server-side sign-in; refresh and `me` now fail. */
+  revoke(): void {
+    this.tokens = null;
+    this.usedRefresh.clear();
+  }
+
   get baseUrl(): string {
     const address = this.server?.address();
     if (!address || typeof address === "string") {

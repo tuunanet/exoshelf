@@ -4,22 +4,45 @@ import userEvent from "@testing-library/user-event";
 
 import { AppShell } from "@/components/layout/AppShell";
 import { HistorySettings } from "@/components/settings/HistorySettings";
+import { HardcoverProvider } from "@/state/HardcoverProvider";
 import { AppStateProvider } from "@/state/AppStateProvider";
 import { ImportProvider } from "@/state/ImportProvider";
 import { LibraryDataProvider } from "@/state/LibraryDataProvider";
+import type { HardcoverStatus } from "@/lib/bridge";
 import {
   makeBook,
   makeBookTrashEntry,
   makeProviderLink,
   makeReadingHistoryBook,
 } from "./factories";
-import { invokeMock, mockInvoke, pickBookFileMock } from "./mocks/bridge";
+import { hardcoverStatusMock, invokeMock, mockInvoke, pickBookFileMock } from "./mocks/bridge";
+
+const OFF: HardcoverStatus = {
+  enabled: false,
+  signedIn: false,
+  username: null,
+  error: null,
+};
+const ON_SIGNED_OUT: HardcoverStatus = {
+  enabled: true,
+  signedIn: false,
+  username: null,
+  error: null,
+};
+const SIGNED_IN: HardcoverStatus = {
+  enabled: true,
+  signedIn: true,
+  username: "Reader",
+  error: null,
+};
 
 function renderHistory(
   history: ReturnType<typeof makeReadingHistoryBook>[],
   trash: ReturnType<typeof makeBookTrashEntry>[] = [],
   library: ReturnType<typeof makeBook>[] = [],
+  hardcover: HardcoverStatus = OFF,
 ) {
+  hardcoverStatusMock.mockResolvedValue(hardcover);
   mockInvoke({
     get_library_stats: { bookCount: library.length, collectionCount: 0 },
     list_books: library,
@@ -29,17 +52,20 @@ function renderHistory(
   });
   return render(
     <AppStateProvider>
-      <LibraryDataProvider>
-        <ImportProvider>
-          <HistorySettings />
-        </ImportProvider>
-      </LibraryDataProvider>
+      <HardcoverProvider>
+        <LibraryDataProvider>
+          <ImportProvider>
+            <HistorySettings />
+          </ImportProvider>
+        </LibraryDataProvider>
+      </HardcoverProvider>
     </AppStateProvider>,
   );
 }
 
 beforeEach(() => {
   invokeMock.mockClear();
+  hardcoverStatusMock.mockResolvedValue(OFF);
   pickBookFileMock.mockReset();
   pickBookFileMock.mockResolvedValue(null);
 });
@@ -59,15 +85,47 @@ describe("HistorySettings", () => {
     expect(invokeMock).toHaveBeenCalledWith("list_reading_history", {});
   });
 
-  it("shows the provider link that survived the file", async () => {
+  it("shows the provider link that survived the file when Hardcover is signed in", async () => {
+    renderHistory(
+      [
+        makeReadingHistoryBook({
+          providerLinks: [makeProviderLink({ provider: "hardcover", status: "reading" })],
+        }),
+      ],
+      [],
+      [],
+      SIGNED_IN,
+    );
+
+    const provider = await screen.findByTestId("history-provider");
+    expect(provider).toHaveTextContent("Hardcover · Reading");
+  });
+
+  it("hides the provider link while Hardcover is off", async () => {
     renderHistory([
       makeReadingHistoryBook({
         providerLinks: [makeProviderLink({ provider: "hardcover", status: "reading" })],
       }),
     ]);
 
-    const provider = await screen.findByTestId("history-provider");
-    expect(provider).toHaveTextContent("Hardcover · Reading");
+    await screen.findByTestId("history-book");
+    expect(screen.queryByTestId("history-provider")).not.toBeInTheDocument();
+  });
+
+  it("hides the provider link while Hardcover is on but signed out", async () => {
+    renderHistory(
+      [
+        makeReadingHistoryBook({
+          providerLinks: [makeProviderLink({ provider: "hardcover", status: "reading" })],
+        }),
+      ],
+      [],
+      [],
+      ON_SIGNED_OUT,
+    );
+
+    await screen.findByTestId("history-book");
+    expect(screen.queryByTestId("history-provider")).not.toBeInTheDocument();
   });
 
   it("names the surviving book on an empty duplicate", async () => {

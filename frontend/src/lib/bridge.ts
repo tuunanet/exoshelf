@@ -427,9 +427,8 @@ export function getHardcoverStatus(): Promise<HardcoverStatus> {
 }
 
 /** Flip the per-device switch. The sign-in and the provider links stay. */
-export async function setHardcoverEnabled(enabled: boolean): Promise<HardcoverStatus> {
-  await invoke("hardcover_set_enabled", { enabled });
-  return getHardcoverStatus();
+export function setHardcoverEnabled(enabled: boolean): Promise<HardcoverStatus> {
+  return invoke<HardcoverStatus>("hardcover_set_enabled", { enabled });
 }
 
 /** Open the system browser for Authorization Code + PKCE sign-in. */

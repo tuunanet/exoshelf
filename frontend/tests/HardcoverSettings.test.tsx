@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { HardcoverSettings } from "@/components/settings/HardcoverSettings";
+import { HardcoverProvider } from "@/state/HardcoverProvider";
 import type { HardcoverStatus } from "@/lib/bridge";
 import {
   hardcoverSignInMock,
@@ -41,7 +42,11 @@ beforeEach(() => {
 
 function renderSettings(status: HardcoverStatus) {
   hardcoverStatusMock.mockResolvedValue(status);
-  return render(<HardcoverSettings />);
+  return render(
+    <HardcoverProvider>
+      <HardcoverSettings />
+    </HardcoverProvider>,
+  );
 }
 
 describe("HardcoverSettings", () => {
@@ -83,7 +88,11 @@ describe("HardcoverSettings", () => {
   it("signs out and returns to the not-signed-in state", async () => {
     const user = userEvent.setup();
     hardcoverStatusMock.mockResolvedValue(SIGNED_IN);
-    render(<HardcoverSettings />);
+    render(
+      <HardcoverProvider>
+        <HardcoverSettings />
+      </HardcoverProvider>,
+    );
 
     expect(await screen.findByTestId("hardcover-username")).toHaveTextContent("Reader");
     await user.click(screen.getByTestId("hardcover-sign-out"));

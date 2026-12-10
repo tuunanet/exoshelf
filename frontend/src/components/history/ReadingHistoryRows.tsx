@@ -3,6 +3,7 @@ import { BookCover } from "@/components/books/BookCover";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { providerLinkLabel } from "@/lib/providers";
+import { showsHardcoverSurfaces, useHardcover } from "@/state/hardcoverState";
 import type { BookTrashEntry, ReadingHistoryBook } from "@/lib/bridge";
 
 function displayTitle(book: Pick<ReadingHistoryBook, "title">): string {
@@ -41,6 +42,8 @@ export function HistoryBookRow({
   onReset,
   onForget,
 }: HistoryBookRowProps) {
+  const hardcover = useHardcover();
+  const showProviderLinks = showsHardcoverSurfaces(hardcover?.status ?? null);
   const progress =
     book.progressPercent === null ? "Not started" : `${Math.round(book.progressPercent)}% read`;
   const annotations = `${book.annotationCount} ${
@@ -88,11 +91,13 @@ export function HistoryBookRow({
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
           <span data-testid="history-progress">{progress}</span>
           <span data-testid="history-annotations">{annotations}</span>
-          {(book.providerLinks ?? []).map((link) => (
-            <span key={`${link.provider}:${link.remoteId}`} data-testid="history-provider">
-              {providerLinkLabel(link)}
-            </span>
-          ))}
+          {showProviderLinks
+            ? (book.providerLinks ?? []).map((link) => (
+                <span key={`${link.provider}:${link.remoteId}`} data-testid="history-provider">
+                  {providerLinkLabel(link)}
+                </span>
+              ))
+            : null}
         </div>
       </div>
       <div className="flex shrink-0 flex-wrap justify-end gap-2">

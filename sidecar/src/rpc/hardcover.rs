@@ -3,6 +3,7 @@
 use serde_json::Value;
 
 use crate::commands;
+use crate::commands::hardcover::HardcoverSession;
 use crate::AppState;
 
 use super::{parse_params, RpcError};
@@ -17,10 +18,18 @@ struct HardcoverEnabledArgs {
 #[serde(rename_all = "camelCase")]
 struct HardcoverSessionArgs {
     signed_in: bool,
-    #[serde(default)]
     username: Option<String>,
-    #[serde(default)]
     error: Option<String>,
+}
+
+impl From<HardcoverSessionArgs> for HardcoverSession {
+    fn from(args: HardcoverSessionArgs) -> Self {
+        Self {
+            signed_in: args.signed_in,
+            username: args.username,
+            error: args.error,
+        }
+    }
 }
 
 pub(super) async fn dispatch(
@@ -40,9 +49,7 @@ pub(super) async fn dispatch(
             let p: HardcoverSessionArgs = parse_params(params)?;
             Ok(Some(call!(commands::hardcover::set_session(
                 state,
-                p.signed_in,
-                p.username,
-                p.error
+                p.into()
             ))))
         }
         _ => Ok(None),

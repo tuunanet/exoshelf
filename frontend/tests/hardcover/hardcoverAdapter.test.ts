@@ -109,6 +109,13 @@ async function harness(
   return { server, adapter, state, secrets };
 }
 
+function meRequests(server: FakeHardcoverServer): number {
+  return server
+    .requestsFor("/v1/graphql")
+    .filter((request) => (JSON.parse(request.body) as { query?: string }).query?.includes("me"))
+    .length;
+}
+
 describe("HardcoverAdapter", () => {
   let current: Harness | null = null;
 
@@ -128,15 +135,15 @@ describe("HardcoverAdapter", () => {
 
     const enabled = await current.adapter.setEnabled(true);
     expect(enabled.enabled).toBe(true);
-    expect(current.state.current.enabled).toBe(true);
+    expect((await current.adapter.status()).enabled).toBe(true);
   });
 
   it("signs in through the loopback listener and records the account", async () => {
-    current = await harness();
+    current = await harness({}, { enabled: true });
     const status = await current.adapter.signIn();
 
     expect(status).toEqual({
-      enabled: false,
+      enabled: true,
       signedIn: true,
       username: "Reader",
       error: null,
@@ -165,20 +172,20 @@ describe("HardcoverAdapter", () => {
   });
 
   it("rejects a callback whose state does not match", async () => {
-    current = await harness({ callbackState: () => "tampered" });
+    current = await harness({ callbackState: () => "tampered" }, { enabled: true });
     await expect(current.adapter.signIn()).rejects.toThrow(/state/i);
     expect(current.secrets.stored).toBeNull();
-    expect(current.state.current.signedIn).toBe(false);
+    expect((await current.adapter.status()).signedIn).toBe(false);
   });
 
   it("rejects a callback from the wrong issuer", async () => {
-    current = await harness({ issuer: "https://evil.example" });
+    current = await harness({ issuer: "https://evil.example" }, { enabled: true });
     await expect(current.adapter.signIn()).rejects.toThrow(/issuer/i);
     expect(current.secrets.stored).toBeNull();
   });
 
   it("refreshes an expired token and stores the rotated pair", async () => {
-    current = await harness();
+    current = await harness({}, { enabled: true });
     let now = Date.now();
     const state = current.state;
     const secrets = memorySecrets({
@@ -217,7 +224,7 @@ describe("HardcoverAdapter", () => {
   });
 
   it("treats a reused refresh token as a revoked sign-in", async () => {
-    current = await harness();
+    current = await harness({}, { enabled: true });
     await current.adapter.signIn();
     const state = current.state;
     const secrets = memorySecrets({
@@ -242,63 +249,9 @@ describe("HardcoverAdapter", () => {
 
     await expect(adapter.graphql("query { me { username } }")).rejects.toThrow(/expired|sign in/i);
     expect(secrets.stored).toBeNull();
-    expect(state.current.signedIn).toBe(false);
-    expect(state.current.error).toMatch(/sign in again/i);
-  });
-
-  it("waits for Retry-After and retries a 429", async () => {
-    current = await harness();
-    await current.adapter.signIn();
-    current.server.enqueueGraphql({ status: 429, headers: { "retry-after": "2" } });
-    const delays: number[] = [];
-    const adapter = new HardcoverAdapter({
-      fetch: (input, init) => fetch(input, init),
-      openExternal: fakeBrowser(),
-      state: current.state,
-      secrets: current.secrets,
-      clientId: CLIENT_ID,
-      sleep: async (ms) => {
-        delays.push(ms);
-      },
-      endpoints: {
-        authorizeUrl: `${current.server.baseUrl}/oauth2/authorize`,
-        tokenUrl: `${current.server.baseUrl}/oauth2/token`,
-        graphqlUrl: `${current.server.baseUrl}/v1/graphql`,
-        issuer: current.server.issuer,
-      },
-    });
-
-    const data = await adapter.graphql<{ me: { username: string } }>("query { me { username } }");
-    expect(data.me.username).toBe("Reader");
-    expect(delays).toEqual([2000]);
-  });
-
-  it("walks the retry ladder on repeated failures", async () => {
-    current = await harness();
-    await current.adapter.signIn();
-    current.server.enqueueGraphql(
-      ...Array.from({ length: 7 }, () => ({ status: 503, body: "unavailable" })),
-    );
-    const delays: number[] = [];
-    const adapter = new HardcoverAdapter({
-      fetch: (input, init) => fetch(input, init),
-      openExternal: fakeBrowser(),
-      state: current.state,
-      secrets: current.secrets,
-      clientId: CLIENT_ID,
-      sleep: async (ms) => {
-        delays.push(ms);
-      },
-      endpoints: {
-        authorizeUrl: `${current.server.baseUrl}/oauth2/authorize`,
-        tokenUrl: `${current.server.baseUrl}/oauth2/token`,
-        graphqlUrl: `${current.server.baseUrl}/v1/graphql`,
-        issuer: current.server.issuer,
-      },
-    });
-
-    await expect(adapter.graphql("query { me { username } }")).rejects.toThrow(/failed/i);
-    expect(delays).toEqual([60_000, 300_000, 900_000, 3_600_000, 21_600_000, 86_400_000]);
+    const status = await adapter.status();
+    expect(status.signedIn).toBe(false);
+    expect(status.error).toMatch(/sign in again/i);
   });
 
   it("returns to on and not signed in when the token is gone", async () => {
@@ -316,6 +269,98 @@ describe("HardcoverAdapter", () => {
     expect(status.error).toMatch(/sign in again/i);
   });
 
+  it("returns to on and not signed in when Hardcover revokes the sign-in", async () => {
+    current = await harness({}, { enabled: true });
+    await current.adapter.signIn();
+    current.server.revoke();
+
+    const status = await current.adapter.status();
+    expect(status).toMatchObject({ enabled: true, signedIn: false, username: null });
+    expect(status.error).toMatch(/sign in again/i);
+    expect(current.secrets.stored).toBeNull();
+  });
+
+  it("returns to on and not signed in when the refresh token is reused", async () => {
+    current = await harness({}, { enabled: true });
+    await current.adapter.signIn();
+    current.secrets.stored = {
+      accessToken: "expired",
+      refreshToken: "hc_rt_0",
+      expiresAt: Date.now() - 1,
+      username: "Reader",
+    };
+
+    const status = await current.adapter.status();
+    expect(status).toMatchObject({ enabled: true, signedIn: false, username: null });
+    expect(status.error).toMatch(/sign in again/i);
+    expect(current.secrets.stored).toBeNull();
+  });
+
+  it("probes at most once inside the status window", async () => {
+    current = await harness({}, { enabled: true });
+    await current.adapter.signIn();
+    const before = meRequests(current.server);
+
+    await current.adapter.status();
+    await current.adapter.status();
+
+    expect(meRequests(current.server)).toBe(before + 1);
+  });
+
+  it("refuses to sign in while the switch is off", async () => {
+    current = await harness();
+    await expect(current.adapter.signIn()).rejects.toThrow(/off/i);
+    expect(current.server.requestsFor("/oauth2/authorize")).toHaveLength(0);
+    expect(current.secrets.stored).toBeNull();
+  });
+
+  it("refuses GraphQL while the switch is off", async () => {
+    current = await harness();
+    current.secrets.stored = {
+      accessToken: "hc_at_1",
+      refreshToken: "hc_rt_1",
+      expiresAt: Date.now() + 3_600_000,
+      username: "Reader",
+    };
+
+    await expect(current.adapter.graphql("query { me { username } }")).rejects.toThrow(/off/i);
+    expect(current.server.requestsFor("/v1/graphql")).toHaveLength(0);
+  });
+
+  it("stays silent on a status read while the switch is off", async () => {
+    current = await harness({}, { enabled: false, signedIn: true, username: "Reader" });
+    current.secrets.stored = {
+      accessToken: "hc_at_1",
+      refreshToken: "hc_rt_1",
+      expiresAt: Date.now() + 3_600_000,
+      username: "Reader",
+    };
+
+    const status = await current.adapter.status();
+    expect(status).toMatchObject({ enabled: false, signedIn: true });
+    expect(meRequests(current.server)).toBe(0);
+  });
+
+  it("fails a 429 promptly without retrying", async () => {
+    current = await harness({}, { enabled: true });
+    await current.adapter.signIn();
+    current.server.enqueueGraphql({ status: 429, headers: { "retry-after": "60" } });
+    const before = current.server.requestsFor("/v1/graphql").length;
+
+    await expect(current.adapter.graphql("query { me { username } }")).rejects.toThrow(/429/);
+    expect(current.server.requestsFor("/v1/graphql")).toHaveLength(before + 1);
+  });
+
+  it("fails a 503 promptly without retrying", async () => {
+    current = await harness({}, { enabled: true });
+    await current.adapter.signIn();
+    current.server.enqueueGraphql({ status: 503, body: "unavailable" });
+    const before = current.server.requestsFor("/v1/graphql").length;
+
+    await expect(current.adapter.graphql("query { me { username } }")).rejects.toThrow(/503/);
+    expect(current.server.requestsFor("/v1/graphql")).toHaveLength(before + 1);
+  });
+
   it("refuses to sign in when the build has no client id", async () => {
     const state = memoryState({ enabled: true });
     const adapter = new HardcoverAdapter({
@@ -329,7 +374,8 @@ describe("HardcoverAdapter", () => {
     });
 
     await expect(adapter.signIn()).rejects.toThrow(/not configured in this build/i);
-    expect(state.current.error).toMatch(/not configured in this build/i);
+    const status = await adapter.status();
+    expect(status.error).toMatch(/not configured in this build/i);
   });
 
   it("signs out without touching the switch", async () => {

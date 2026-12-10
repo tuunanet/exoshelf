@@ -8,6 +8,7 @@ import {
   isValidLibraryLocationId,
   isValidTrashId,
 } from "../shared/pathSchema";
+import type { HardcoverStatus } from "../shared/hardcoverStatus";
 import type { StorageReport } from "../shared/storageReport";
 
 /**
@@ -139,18 +140,18 @@ const api = {
   },
 
   /** Per-device Hardcover switch, sign-in state, and the last connection error. */
-  hardcoverStatus(): Promise<unknown> {
-    return ipcRenderer.invoke(IPC_CHANNELS.hardcoverStatus);
+  hardcoverStatus(): Promise<HardcoverStatus> {
+    return ipcRenderer.invoke(IPC_CHANNELS.hardcoverStatus) as Promise<HardcoverStatus>;
   },
 
   /** Open the system browser for Hardcover Authorization Code + PKCE. */
-  hardcoverSignIn(): Promise<unknown> {
-    return ipcRenderer.invoke(IPC_CHANNELS.hardcoverSignIn);
+  hardcoverSignIn(): Promise<HardcoverStatus> {
+    return ipcRenderer.invoke(IPC_CHANNELS.hardcoverSignIn) as Promise<HardcoverStatus>;
   },
 
   /** Forget the Hardcover token and account name on this device. */
-  hardcoverSignOut(): Promise<unknown> {
-    return ipcRenderer.invoke(IPC_CHANNELS.hardcoverSignOut);
+  hardcoverSignOut(): Promise<HardcoverStatus> {
+    return ipcRenderer.invoke(IPC_CHANNELS.hardcoverSignOut) as Promise<HardcoverStatus>;
   },
 
   /**

@@ -29,6 +29,13 @@ pub struct HardcoverStatus {
     pub error: Option<String>,
 }
 
+/// One sign-in outcome written to the local database.
+pub struct HardcoverSession {
+    pub signed_in: bool,
+    pub username: Option<String>,
+    pub error: Option<String>,
+}
+
 fn clean(value: Option<String>, max_len: usize, label: &str) -> Result<Option<String>, AppError> {
     match value {
         None => Ok(None),
@@ -65,16 +72,19 @@ pub async fn set_enabled(state: &AppState, enabled: bool) -> Result<HardcoverSta
 /// untouched.
 pub async fn set_session(
     state: &AppState,
-    signed_in: bool,
-    username: Option<String>,
-    error: Option<String>,
+    session: HardcoverSession,
 ) -> Result<HardcoverStatus, AppError> {
-    let username = clean(username, MAX_USERNAME_LEN, "username")?;
-    let error = clean(error, MAX_ERROR_LEN, "error")?;
+    let username = clean(session.username, MAX_USERNAME_LEN, "username")?;
+    let error = clean(session.error, MAX_ERROR_LEN, "error")?;
 
-    set_meta(&state.db, META_SIGNED_IN, if signed_in { "1" } else { "0" }).await?;
+    set_meta(
+        &state.db,
+        META_SIGNED_IN,
+        if session.signed_in { "1" } else { "0" },
+    )
+    .await?;
     match username {
-        Some(name) if signed_in => set_meta(&state.db, META_USERNAME, &name).await?,
+        Some(name) if session.signed_in => set_meta(&state.db, META_USERNAME, &name).await?,
         _ => delete_meta(&state.db, META_USERNAME).await?,
     }
     match error {

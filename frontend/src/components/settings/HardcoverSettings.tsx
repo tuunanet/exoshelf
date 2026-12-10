@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 
 import {
-  getHardcoverStatus,
   setHardcoverEnabled,
   signInHardcover,
   signOutHardcover,
@@ -9,6 +8,7 @@ import {
 } from "@/lib/bridge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useHardcover } from "@/state/hardcoverState";
 
 /**
  * Settings > Hardcover. One per-device switch, the signed-in account (or a
@@ -17,65 +17,37 @@ import { Checkbox } from "@/components/ui/checkbox";
  * matched books. See CONTEXT.md ("Hardcover switch", "Sign out").
  */
 export function HardcoverSettings() {
-  const [status, setStatus] = useState<HardcoverStatus | null>(null);
+  const hardcover = useHardcover();
+  const status = hardcover?.status ?? null;
+  const setStatus = hardcover?.setStatus;
+  const refresh = hardcover?.refresh;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const apply = useCallback((next: HardcoverStatus) => {
-    setStatus(next);
-  }, []);
-
-  const load = useCallback(async () => {
-    try {
-      apply(await getHardcoverStatus());
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    }
-  }, [apply]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const setEnabled = useCallback(
-    async (enabled: boolean) => {
+  const run = useCallback(
+    async (task: () => Promise<HardcoverStatus>, onError?: () => Promise<void>) => {
       setBusy(true);
       setError(null);
       try {
-        apply(await setHardcoverEnabled(enabled));
+        setStatus?.(await task());
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : String(cause));
+        if (onError) await onError();
       } finally {
         setBusy(false);
       }
     },
-    [apply],
+    [setStatus],
   );
 
-  const signIn = useCallback(async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      apply(await signInHardcover());
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-      await load();
-    } finally {
-      setBusy(false);
-    }
-  }, [apply, load]);
+  const setEnabled = useCallback(
+    (enabled: boolean) => void run(() => setHardcoverEnabled(enabled)),
+    [run],
+  );
 
-  const signOut = useCallback(async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      apply(await signOutHardcover());
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setBusy(false);
-    }
-  }, [apply]);
+  const signIn = useCallback(() => void run(signInHardcover, refresh), [run, refresh]);
+
+  const signOut = useCallback(() => void run(signOutHardcover), [run]);
 
   const connectionError = error ?? status?.error ?? null;
 
@@ -87,7 +59,7 @@ export function HardcoverSettings() {
             data-testid="hardcover-enabled"
             checked={status?.enabled ?? false}
             disabled={busy || status === null}
-            onCheckedChange={(checked) => void setEnabled(checked === true)}
+            onCheckedChange={(checked) => setEnabled(checked === true)}
           />
           <span className="min-w-0">
             <span className="block text-sm font-medium">Enable Hardcover</span>
@@ -118,7 +90,7 @@ export function HardcoverSettings() {
                 size="sm"
                 variant="outline"
                 disabled={busy}
-                onClick={() => void signOut()}
+                onClick={signOut}
               >
                 Sign out
               </Button>
@@ -132,12 +104,7 @@ export function HardcoverSettings() {
                   only for catalog, library, and your own account.
                 </p>
               </div>
-              <Button
-                data-testid="hardcover-sign-in"
-                size="sm"
-                disabled={busy}
-                onClick={() => void signIn()}
-              >
+              <Button data-testid="hardcover-sign-in" size="sm" disabled={busy} onClick={signIn}>
                 Sign in
               </Button>
             </div>

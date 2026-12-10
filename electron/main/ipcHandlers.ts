@@ -13,6 +13,7 @@ import { IssuedPaths, validateInvokeParams } from "./ipcPolicy";
 import { Sidecar, SidecarError } from "./sidecar";
 import { clearAppCache } from "./clearCache";
 import { buildStorageReport, type StorageDirs } from "./storageSizing";
+import type { HardcoverStatus } from "../shared/hardcoverStatus";
 import type { LibraryStorageStats } from "../shared/storageReport";
 
 /**
@@ -47,9 +48,9 @@ export interface NativeClipboardSurface {
 
 /** The Hardcover adapter surface, whose network and tokens stay in main. */
 export interface HardcoverSurface {
-  status(): Promise<unknown>;
-  signIn(): Promise<unknown>;
-  signOut(): Promise<unknown>;
+  status(): Promise<HardcoverStatus>;
+  signIn(): Promise<HardcoverStatus>;
+  signOut(): Promise<HardcoverStatus>;
 }
 
 /** Minimal sender view of the Electron IPC event. */

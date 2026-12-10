@@ -7,6 +7,9 @@
 
 import type { StorageReport } from "../../../electron/shared/storageReport";
 import type { StorageRootId } from "../../../electron/shared/pathSchema";
+import type { HardcoverStatus } from "../../../electron/shared/hardcoverStatus";
+
+export type { HardcoverStatus } from "../../../electron/shared/hardcoverStatus";
 
 export type {
   Book,
@@ -58,15 +61,6 @@ export interface SyncStatus {
   trash: number;
   /** Whether the auto-retry sweep retries due rows (ADR 0017 D4). */
   autoRetry: boolean;
-}
-
-/** The per-device Hardcover switch and sign-in state (Settings > Hardcover). */
-export interface HardcoverStatus {
-  enabled: boolean;
-  signedIn: boolean;
-  username: string | null;
-  /** The last connection or sign-in failure, shown in Settings. */
-  error: string | null;
 }
 
 export interface SyncIssue {
