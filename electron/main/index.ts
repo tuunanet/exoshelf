@@ -334,6 +334,8 @@ function registerIpc(sidecar: Sidecar, debugLog: (line: string) => void): void {
       safeStorage,
       filePath: path.join(appDataDir(), "hardcover-tokens"),
     }),
+    clearAccountCache: () =>
+      sidecar.call("clear_provider_match_account_cache", { provider: "hardcover" }),
   });
   const matcher = new HardcoverMatcher({
     graphql: (query, variables) => hardcover.graphql(query, variables),
@@ -350,7 +352,6 @@ function registerIpc(sidecar: Sidecar, debugLog: (line: string) => void): void {
     pasteLink: (request) => matcher.pasteLink(request),
     readUserBook: (request) => matcher.readUserBook(request),
   };
-
   // Filesystem-acting IPC accepts back only paths issued through native dialogs (issue #84).
   registerIpcHandlers(
     (channel, handler) => {

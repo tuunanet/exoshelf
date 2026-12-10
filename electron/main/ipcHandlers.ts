@@ -27,7 +27,7 @@ import type {
   HardcoverCandidate,
   HardcoverMatchOutcome,
   HardcoverUserBook,
-} from "../../frontend/src/types/hardcover";
+} from "../shared/hardcoverMatch";
 
 /**
  * The renderer-facing ipcMain handlers (docs/ARCHITECTURE.md, issue #84):

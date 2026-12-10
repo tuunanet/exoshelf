@@ -1,4 +1,4 @@
-import type { HardcoverEditionFacts, HardcoverFacts } from "../../frontend/src/types/hardcover";
+import type { HardcoverEditionFacts, HardcoverFacts } from "../shared/hardcoverMatch";
 
 /**
  * Reading Hardcover's catalog rows: the GraphQL row shapes, the row-to-facts

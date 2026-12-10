@@ -116,9 +116,18 @@ export class HardcoverAdapter {
     return this.signInInFlight;
   }
 
-  /** Forget the token and the account name; the switch and links stay. */
+  /**
+   * Forget the token and the account name; the switch and links stay. The
+   * account-specific match cache is forgotten too, but a failure there must
+   * not block the local sign-out.
+   */
   async signOut(): Promise<HardcoverStatus> {
     await this.deps.secrets.clear();
+    try {
+      await this.deps.clearAccountCache?.();
+    } catch {
+      // The token is already gone; the cached rating/status is cosmetic.
+    }
     return this.deps.state.setSession({ signedIn: false, username: null, error: null });
   }
 

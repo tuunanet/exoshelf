@@ -9,7 +9,7 @@ import { HardcoverProvider } from "@/state/HardcoverProvider";
 import { LibraryDataProvider } from "@/state/LibraryDataProvider";
 import type { HardcoverStatus } from "@/lib/bridge";
 import type { HardcoverMatchController } from "@/hooks/useHardcoverMatch";
-import type { HardcoverCandidate, HardcoverMatchState } from "@/types/hardcover";
+import type { HardcoverCandidate, HardcoverMatchState } from "../../electron/shared/hardcoverMatch";
 import { makeBook } from "./factories";
 import {
   emitBridgeEvent,
@@ -288,9 +288,8 @@ describe("BookDetail Hardcover matching", () => {
       state: MATCHED,
       matching: false,
       outcome: null,
-      candidates: [],
       error: null,
-      refresh: vi.fn(async () => {}),
+      refresh: vi.fn(async () => null),
       retry: vi.fn(async () => {}),
       search: vi.fn(async () => []),
       accept: vi.fn(async () => {}),

@@ -31,7 +31,7 @@ import type {
   HardcoverMatchOutcome,
   HardcoverMatchState,
   HardcoverUserBook,
-} from "../../frontend/src/types/hardcover";
+} from "../shared/hardcoverMatch";
 import type {
   HardcoverAcceptRequest,
   HardcoverMatchRequest,
@@ -65,6 +65,13 @@ interface StoredState {
   match: HardcoverMatchState["match"];
   missCheckedAt: string | null;
   userBook: HardcoverUserBook | null;
+}
+
+interface ReaderMe {
+  user_books?: Array<{
+    rating?: number | string | null;
+    user_book_status?: { status?: string | null; slug?: string | null } | null;
+  }> | null;
 }
 
 export class HardcoverMatcher {
@@ -112,19 +119,28 @@ export class HardcoverMatcher {
     });
   }
 
-  /** The reader's own library entry for one Hardcover book, or null. */
+  /**
+   * The reader's own library entry for one Hardcover book, or null. `me` is a
+   * list in Hardcover's schema (`[users!]!`); an object shape is only tolerated
+   * for older answers. An absent entry clears the cached row.
+   */
   readUserBook(request: HardcoverUserBookRequest): Promise<HardcoverUserBook | null> {
     return this.enqueue(async () => {
-      const data = await this.deps.graphql<{
-        me?: {
-          user_books?: Array<{
-            rating?: number | string | null;
-            user_book_status?: { status?: string | null; slug?: string | null } | null;
-          }>;
-        } | null;
-      }>(READER_USER_BOOK_QUERY, { bookId: request.hardcoverBookId });
-      const entry = data.me?.user_books?.[0];
-      if (!entry) return null;
+      const data = await this.deps.graphql<{ me?: ReaderMe | ReaderMe[] | null }>(
+        READER_USER_BOOK_QUERY,
+        { bookId: request.hardcoverBookId },
+      );
+      const me = Array.isArray(data.me) ? data.me[0] : data.me;
+      const entry = me?.user_books?.[0];
+      if (!entry) {
+        await this.deps.sidecar.call("set_provider_match_user_book", {
+          bookUid: request.bookUid,
+          provider: HARDCOVER_PROVIDER,
+          rating: null,
+          status: null,
+        });
+        return null;
+      }
       const userBook: HardcoverUserBook = {
         rating: numberOrNull(entry.rating),
         status: entry.user_book_status?.status ?? entry.user_book_status?.slug ?? null,

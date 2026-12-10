@@ -10,7 +10,10 @@ import {
 } from "@/components/ui/dialog";
 import { countBookPages, setProviderMatchEdition, unlinkProviderBook } from "@/lib/bridge";
 import type { Book } from "@/types/domain";
-import type { HardcoverEditionFacts, HardcoverMatchState } from "@/types/hardcover";
+import type {
+  HardcoverEditionFacts,
+  HardcoverMatchState,
+} from "../../../../../electron/shared/hardcoverMatch";
 import { BookCover } from "../BookCover";
 
 /**

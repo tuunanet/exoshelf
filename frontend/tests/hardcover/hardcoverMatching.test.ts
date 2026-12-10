@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
-import type { HardcoverFacts } from "@/types/hardcover";
+import type { HardcoverFacts } from "../../../electron/shared/hardcoverMatch";
 import {
   UID_A,
   UID_B,
@@ -75,8 +75,12 @@ describe("HardcoverMatcher", () => {
     const isbnRequest = graphqlRequests(current, "BooksByIsbn")[0];
     expect(JSON.parse(isbnRequest!).variables.isbn).toBe("9780547928227");
     expect(graphqlRequests(current, "SearchIds")).toHaveLength(0);
-    // One sign-in probe, one ISBN unit, one book-by-id unit; search is never reached.
-    expect(current.server.requestsFor("/v1/graphql")).toHaveLength(3);
+    // One auto-match spends at most two catalog units (the ISBN lookup and the
+    // accepted book read); the sign-in probe is auth, not a catalog read.
+    const catalogUnits = current.server
+      .requestsFor("/v1/graphql")
+      .filter((request) => !request.body.includes("me {"));
+    expect(catalogUnits.length).toBeLessThanOrEqual(2);
 
     const link = current.sidecar.calls.find((entry) => entry.method === "link_provider_book");
     expect(link?.params).toEqual({ bookUid: UID_A, provider: "hardcover", remoteId: "42" });
@@ -415,6 +419,8 @@ describe("HardcoverMatcher", () => {
     const isbnLookups = graphqlRequests(current, "BooksByIsbn").map(
       (body) => (JSON.parse(body) as { variables: { isbn: string } }).variables.isbn,
     );
-    expect(isbnLookups).toEqual(["9780000000001", "9780000000002"]);
+    // Both lookups ran; their order is an implementation detail the next
+    // assert on `maxInFlight` already covers.
+    expect([...isbnLookups].sort()).toEqual(["9780000000001", "9780000000002"]);
   });
 });

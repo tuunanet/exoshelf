@@ -3,7 +3,10 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { HardcoverSection } from "@/components/books/hardcover/HardcoverSection";
-import type { HardcoverEditionFacts, HardcoverMatchState } from "@/types/hardcover";
+import type {
+  HardcoverEditionFacts,
+  HardcoverMatchState,
+} from "../../electron/shared/hardcoverMatch";
 import { makeBook } from "./factories";
 import { coverUrlFor, invokeMock, mockInvoke } from "./mocks/bridge";
 
