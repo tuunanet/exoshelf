@@ -7,12 +7,12 @@ import {
   History,
   Info,
   Keyboard,
+  Link2,
   Palette,
   RefreshCw,
   RotateCcw,
   Settings,
   X,
-  BookMarked,
   type LucideIcon,
 } from "lucide-react";
 import { AboutSection } from "@/components/settings/AboutSection";
@@ -57,7 +57,7 @@ const SECTIONS: { id: SettingsSectionId; label: string; icon: LucideIcon }[] = [
   { id: "shortcuts", label: "Keyboard Shortcuts", icon: Keyboard },
   { id: "folders", label: "Watched folders", icon: FolderOpen },
   { id: "sync", label: "Sync", icon: RefreshCw },
-  { id: "hardcover", label: "Hardcover", icon: BookMarked },
+  { id: "accounts", label: "Connected accounts", icon: Link2 },
   { id: "history", label: "History", icon: History },
   { id: "data", label: "Application Data", icon: Database },
   { id: "about", label: "About", icon: Info },
@@ -344,6 +344,34 @@ function GeneralSection() {
   );
 }
 
+/** Hardcover is the first Connected accounts tab; a second service joins here. */
+function ConnectedAccountsSection() {
+  return (
+    <div data-testid="connected-accounts">
+      <p className="text-sm text-muted-foreground">
+        Connect services that hold your reading data. Each one stays optional and off by default.
+      </p>
+      <Tabs defaultValue="hardcover" className="mt-4">
+        <TabsList
+          variant="line"
+          aria-label="Connected account services"
+          className="h-auto w-full justify-start gap-6 rounded-none border-b p-0"
+        >
+          <TabsTrigger
+            value="hardcover"
+            className="h-auto flex-none rounded-none px-0 pt-1 pb-2 text-sm text-muted-foreground after:-bottom-px after:h-px after:bg-muted-foreground data-[state=active]:text-foreground data-[state=active]:after:opacity-100"
+          >
+            Hardcover
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="hardcover" className="mt-3">
+          <HardcoverSettings />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
 function SettingsNavigation({
   active,
   onSectionChange,
@@ -392,10 +420,9 @@ function SettingsNavigation({
  * storage roots; Keyboard Shortcuts describes the bindings; About shows the
  * app version, creator credit, and contributor doc links.
  *
- * Rendered inside the draggable Settings window, but the panel itself also
- * works standalone (tests render it directly), so closing is optional. The
- * window remounts it on every open, so `initialSection` is how deep links
- * (detach notices, the Forget dialog) land on the History section.
+ * Rendered inside the draggable Settings window but also usable standalone
+ * (tests render it directly), so closing is optional. `initialSection` is how
+ * deep links (detach notices, the Forget dialog) land on History.
  */
 export function SettingsShell({
   onClose,
@@ -457,8 +484,8 @@ export function SettingsShell({
               <FoldersSettings />
             ) : active === "sync" ? (
               <SyncSettings />
-            ) : active === "hardcover" ? (
-              <HardcoverSettings />
+            ) : active === "accounts" ? (
+              <ConnectedAccountsSection />
             ) : active === "about" ? (
               <AboutSection />
             ) : (

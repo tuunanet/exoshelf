@@ -16,6 +16,7 @@ function renderSettings() {
     list_books: [],
     list_collections: [],
     import_paths: { imported: 0, updated: 0, skipped: 0, failed: [], watched: [], covered: [] },
+    hardcover_status: { enabled: false, signedIn: false },
   });
   return render(
     <ThemeStateProvider>
@@ -61,7 +62,7 @@ describe("SettingsShell", () => {
       "Keyboard Shortcuts",
       "Watched folders",
       "Sync",
-      "Hardcover",
+      "Connected accounts",
       "History",
       "Application Data",
       "About",
@@ -135,7 +136,7 @@ describe("SettingsShell", () => {
     expect(search).not.toHaveFocus();
   });
 
-  it("lists About last in the section navigation", async () => {
+  it("orders the sections and lists About last", async () => {
     renderSettings();
 
     await screen.findByTestId("settings-view");
@@ -149,11 +150,22 @@ describe("SettingsShell", () => {
       "Keyboard Shortcuts",
       "Watched folders",
       "Sync",
-      "Hardcover",
+      "Connected accounts",
       "History",
       "Application Data",
       "About",
     ]);
+  });
+
+  it("opens Hardcover inside the Connected accounts section", async () => {
+    renderSettings();
+
+    await screen.findByTestId("settings-view");
+    await userEvent.click(screen.getByRole("button", { name: "Connected accounts" }));
+
+    expect(screen.getByRole("heading", { name: "Connected accounts" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Hardcover" })).toBeInTheDocument();
+    expect(await screen.findByTestId("hardcover-settings")).toBeInTheDocument();
   });
 
   it("opens the History section from the navigation", async () => {

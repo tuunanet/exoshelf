@@ -1,16 +1,17 @@
 import { expect, test } from "../fixtures/electron-app.js";
 
 /**
- * Settings > Hardcover: the per-device switch starts off, and turning it on
- * while signed out reveals the Sign in action. Live sign-in stays a manual
- * check; this journey proves the switch hides and shows the signed-out
- * surface.
+ * Settings > Connected accounts > Hardcover: the per-device switch starts off,
+ * and turning it on while signed out reveals the Sign in action. Live sign-in
+ * stays a manual check; this journey proves the switch hides and shows the
+ * signed-out surface.
  */
 test.describe("settings Hardcover tab", () => {
   test("hides and shows the signed-out surface with the switch", async ({ page }) => {
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await expect(page.getByTestId("settings-view")).toBeVisible();
-    await page.getByRole("button", { name: "Hardcover" }).click();
+    await page.getByRole("button", { name: "Connected accounts" }).click();
+    await page.getByRole("tab", { name: "Hardcover" }).click();
 
     const section = page.getByTestId("hardcover-settings");
     const toggle = page.getByTestId("hardcover-enabled");
