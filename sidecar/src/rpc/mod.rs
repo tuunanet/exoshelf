@@ -167,7 +167,7 @@ async fn dispatch(
     if let Some(result) = catalog::dispatch(state, events, method, &params).await? {
         return Ok(result);
     }
-    if let Some(result) = hardcover::dispatch(state, method, &params).await? {
+    if let Some(result) = hardcover::dispatch(state, events, method, &params).await? {
         return Ok(result);
     }
     if let Some(result) = sync::dispatch(state, events, method, &params).await? {

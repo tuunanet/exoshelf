@@ -235,6 +235,30 @@ rows, progress rows, and annotations.
   the relation through the cascade. The link is informational only, so an
   unlink can be added later without migrating data.
 
+## Provider match cache (migration 0034)
+
+Matching stores its answer beside the link (tuxbooks-qcax.3): the matched
+remote edition, the facts the Hardcover section renders from it, and the
+"nothing found" stamp that keeps auto-match quiet for 30 days.
+
+- `provider_match_cache` — one row per `(book_uid, provider)`: `edition_id`
+  (the matched edition; NULL when the match names the book but no particular
+  edition), `facts` (the provider facts JSON the section renders),
+  `cover_path` (the downloaded cover in the artwork cache), `user_book` (the
+  reader's remote rating and status as JSON), and `updated_at`.
+  `book_uid` is a FK to `book_records` with cascade, so forgetting the book
+  drops the match.
+- `provider_match_miss` — one row per `(book_uid, provider)` recording that a
+  match attempt found nothing, stamped `checked_at` with the sidecar clock.
+  Accepting a match (`set_provider_match`) deletes the row. The adapter
+  stamps it only for a genuine "nothing found": a network failure is never
+  recorded, and the 30-day window is the adapter's to check.
+
+Both tables are per-device local state and stay out of the sync folder.
+`book_provider_links` keeps its shape and uniqueness rules (migration 0021).
+`provider_match_cache.cover_path` counts as a referenced cover for the
+artwork-cache sweep, so a stored match cover is never swept away.
+
 ## Reset, Forget, and the book trash (migration 0022)
 
 ADR 0014 D5 makes the two destructive actions explicit and different:

@@ -21,6 +21,22 @@ Two tables in `sidecar/migrations/0021_provider_links.sql`:
 The provider status is cached provider data, not a second ExoShelf reading
 status. ExoShelf keeps using `reading_progress` for its own state.
 
+Matching keeps its answer beside the link in
+`sidecar/migrations/0034_provider_match.sql`:
+
+- `provider_match_cache` holds one row per `(book_uid, provider)`: the matched
+  edition id, the facts JSON the Hardcover section renders, the downloaded
+  cover's path in the artwork cache, and the reader's remote rating and
+  status. Accepting a match upserts the row; switching the edition changes
+  only the edition id.
+- `provider_match_miss` stamps that a match attempt found nothing
+  (`checked_at`, sidecar clock); the adapter reads it to keep auto-match
+  quiet for 30 days. An accepted match clears the row, and the adapter never
+  records a miss for a network failure.
+
+Both cascade with the durable book and stay out of the sync folder. The link
+table's shape and uniqueness rules are unchanged.
+
 ## Command contract
 
 All methods take the durable `bookUid`. None of them resolves a file row.
@@ -78,11 +94,13 @@ reader.
 
 ## Unlink and Forget
 
-`unlink_provider_book` deletes the local link and its queued page turn. It does
-not call the provider and does not delete remote history. Forget (ticket
-tuxbooks-ip6.7) calls this operation before the durable record goes away.
-Deleting a durable record without calling it also cascades the local link, but
-Forget must use the explicit operation so the intent is recorded.
+`unlink_provider_book` deletes the local link and its queued page turn, drops
+the stored match from `provider_match_cache`, and records a miss in
+`provider_match_miss`, so auto-match stays quiet for 30 days after a manual
+unlink. It does not call the provider and does not delete remote history.
+Forget (ticket tuxbooks-ip6.7) calls this operation before the durable record
+goes away. Deleting a durable record without calling it also cascades the local
+link, but Forget must use the explicit operation so the intent is recorded.
 
 ## Fake provider and tests
 

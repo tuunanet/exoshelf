@@ -7,6 +7,7 @@ pub mod identity_backfill;
 pub mod library_locations;
 pub mod lifecycle;
 pub mod metadata;
+pub mod provider_match;
 pub mod providers;
 pub mod reading_history;
 pub mod reading_progress;

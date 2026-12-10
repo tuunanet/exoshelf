@@ -245,12 +245,13 @@ pub async fn file_snapshot_by_path(
     Ok(snapshot)
 }
 
-/// Every referenced cover path (effective override and per-file source) — the
-/// live set for artwork-cache sweeps.
+/// Every referenced cover path (effective override, per-file source, and a
+/// stored provider match) — the live set for artwork-cache sweeps.
 pub async fn list_cover_paths(pool: &SqlitePool) -> Result<Vec<String>, AppError> {
     let paths: Vec<String> = sqlx::query_scalar(
         "SELECT cover_path FROM book_records WHERE cover_path IS NOT NULL \
-         UNION SELECT cover_path FROM books WHERE cover_path IS NOT NULL",
+         UNION SELECT cover_path FROM books WHERE cover_path IS NOT NULL \
+         UNION SELECT cover_path FROM provider_match_cache WHERE cover_path IS NOT NULL",
     )
     .fetch_all(pool)
     .await?;

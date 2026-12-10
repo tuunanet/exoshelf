@@ -1,12 +1,14 @@
-//! Hardcover settings commands (per-device switch and sign-in state).
+//! Hardcover settings (per-device switch and sign-in state) and the
+//! matched-edition storage commands (tuxbooks-qcax.3).
 
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::commands;
 use crate::commands::hardcover::HardcoverSession;
 use crate::AppState;
 
-use super::{parse_params, RpcError};
+use super::{parse_params, BookUidArgs, EventEmitter, RpcError};
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -32,8 +34,79 @@ impl From<HardcoverSessionArgs> for HardcoverSession {
     }
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProviderMatchArgs {
+    book_uid: String,
+    provider: String,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SetMatchArgs {
+    book_uid: String,
+    provider: String,
+    #[serde(default)]
+    edition_id: Option<i64>,
+    facts: Value,
+    #[serde(default)]
+    cover_bytes: Option<String>,
+    #[serde(default)]
+    cover_media_type: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SetEditionArgs {
+    book_uid: String,
+    provider: String,
+    edition_id: i64,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SetUserBookArgs {
+    book_uid: String,
+    provider: String,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CacheCoverArgs {
+    bytes: String,
+    media_type: String,
+}
+
+/// Tri-state extraction for the user-book fields: absent keeps the stored
+/// value, an explicit null clears it, a value writes it. `Option<T>` cannot
+/// tell the first two apart — serde maps JSON null to `None`.
+fn optional_field<T: DeserializeOwned>(
+    params: &Value,
+    key: &str,
+) -> Result<Option<Option<T>>, RpcError> {
+    match params.get(key) {
+        None => Ok(None),
+        Some(Value::Null) => Ok(Some(None)),
+        Some(value) => {
+            let parsed = serde_json::from_value(value.clone())
+                .map_err(|err| RpcError::invalid_params(err.to_string()))?;
+            Ok(Some(Some(parsed)))
+        }
+    }
+}
+
+/// Tell the section its state changed: `{ bookUid }` on `hardcover-changed`,
+/// the payload every mutating match method and the link/unlink arms emit.
+pub(super) fn emit_hardcover_changed(events: &EventEmitter, book_uid: &str) {
+    events.emit(
+        "hardcover-changed",
+        &serde_json::json!({ "bookUid": book_uid }),
+    );
+}
+
 pub(super) async fn dispatch(
     state: &AppState,
+    events: &EventEmitter,
     method: &str,
     params: &Value,
 ) -> Result<Option<Value>, RpcError> {
@@ -50,6 +123,75 @@ pub(super) async fn dispatch(
             Ok(Some(call!(commands::hardcover::set_session(
                 state,
                 p.into()
+            ))))
+        }
+        "get_provider_match_state" => {
+            let p: ProviderMatchArgs = parse_params(params)?;
+            Ok(Some(call!(
+                commands::provider_match::get_provider_match_state(state, p.book_uid, p.provider)
+            )))
+        }
+        "set_provider_match" => {
+            let p: SetMatchArgs = parse_params(params)?;
+            let result = call!(commands::provider_match::set_provider_match(
+                state,
+                p.book_uid.clone(),
+                p.provider,
+                p.edition_id,
+                p.facts,
+                p.cover_bytes,
+                p.cover_media_type
+            ));
+            emit_hardcover_changed(events, &p.book_uid);
+            Ok(Some(result))
+        }
+        "set_provider_match_edition" => {
+            let p: SetEditionArgs = parse_params(params)?;
+            let result = call!(commands::provider_match::set_provider_match_edition(
+                state,
+                p.book_uid.clone(),
+                p.provider,
+                p.edition_id
+            ));
+            emit_hardcover_changed(events, &p.book_uid);
+            Ok(Some(result))
+        }
+        "set_provider_match_user_book" => {
+            let p: SetUserBookArgs = parse_params(params)?;
+            let rating = optional_field::<f64>(params, "rating")?;
+            let status = optional_field::<String>(params, "status")?;
+            let result = call!(commands::provider_match::set_provider_match_user_book(
+                state,
+                p.book_uid.clone(),
+                p.provider,
+                rating,
+                status
+            ));
+            emit_hardcover_changed(events, &p.book_uid);
+            Ok(Some(result))
+        }
+        "record_provider_match_miss" => {
+            let p: ProviderMatchArgs = parse_params(params)?;
+            let result = call!(commands::provider_match::record_provider_match_miss(
+                state,
+                p.book_uid.clone(),
+                p.provider
+            ));
+            emit_hardcover_changed(events, &p.book_uid);
+            Ok(Some(result))
+        }
+        "cache_provider_cover" => {
+            let p: CacheCoverArgs = parse_params(params)?;
+            Ok(Some(call!(commands::provider_match::cache_provider_cover(
+                state,
+                p.bytes,
+                p.media_type
+            ))))
+        }
+        "count_book_pages" => {
+            let p: BookUidArgs = parse_params(params)?;
+            Ok(Some(call!(commands::reader::count_book_pages(
+                state, p.book_uid
             ))))
         }
         _ => Ok(None),
