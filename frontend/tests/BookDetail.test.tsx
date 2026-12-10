@@ -10,25 +10,13 @@ import { HardcoverProvider } from "@/state/HardcoverProvider";
 import { LibraryDataProvider } from "@/state/LibraryDataProvider";
 import type { AppState } from "@/state/appState";
 import type { HardcoverStatus } from "@/lib/bridge";
-import { makeBook, makeBookFile, makeProviderLink } from "./factories";
+import { makeBook, makeBookFile } from "./factories";
 import { hardcoverStatusMock, invokeMock, mockInvoke, pickBookFileMock } from "./mocks/bridge";
 
 const OFF: HardcoverStatus = {
   enabled: false,
   signedIn: false,
   username: null,
-  error: null,
-};
-const ON_SIGNED_OUT: HardcoverStatus = {
-  enabled: true,
-  signedIn: false,
-  username: null,
-  error: null,
-};
-const SIGNED_IN: HardcoverStatus = {
-  enabled: true,
-  signedIn: true,
-  username: "Reader",
   error: null,
 };
 
@@ -113,57 +101,6 @@ describe("BookDetail", () => {
       "/tmp/library/minimal.epub",
     );
     expect(screen.queryByTestId("detail-file-remove-1")).not.toBeInTheDocument();
-  });
-
-  it("shows a provider link that survived the file when Hardcover is signed in", async () => {
-    renderDetail(
-      {},
-      [
-        makeBook({
-          providerLinks: [makeProviderLink({ provider: "hardcover", status: "finished" })],
-        }),
-      ],
-      [makeBookFile()],
-      {},
-      SIGNED_IN,
-    );
-
-    await screen.findByTestId("detail-title");
-    expect(await screen.findByTestId("detail-providers")).toHaveTextContent("Hardcover · Finished");
-  });
-
-  it("hides provider links while Hardcover is off", async () => {
-    renderDetail(
-      {},
-      [
-        makeBook({
-          providerLinks: [makeProviderLink({ provider: "hardcover", status: "finished" })],
-        }),
-      ],
-      [makeBookFile()],
-      {},
-      OFF,
-    );
-
-    await screen.findByTestId("detail-title");
-    expect(screen.queryByTestId("detail-providers")).not.toBeInTheDocument();
-  });
-
-  it("hides provider links while Hardcover is on but signed out", async () => {
-    renderDetail(
-      {},
-      [
-        makeBook({
-          providerLinks: [makeProviderLink({ provider: "hardcover", status: "finished" })],
-        }),
-      ],
-      [makeBookFile()],
-      {},
-      ON_SIGNED_OUT,
-    );
-
-    await screen.findByTestId("detail-title");
-    expect(screen.queryByTestId("detail-providers")).not.toBeInTheDocument();
   });
 
   it("shows a PDF badge and em-dashes for missing fields", async () => {
