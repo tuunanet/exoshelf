@@ -368,6 +368,17 @@ function validateProviderUpdate(record: Record<string, unknown>): void {
   }
 }
 
+function validateProviderMatchState(record: Record<string, unknown>): void {
+  requireBookUid(record.bookUid);
+  requireNonEmptyString(record.provider, "provider", 64);
+}
+
+function validateProviderMatchEdition(record: Record<string, unknown>): void {
+  requireBookUid(record.bookUid);
+  requireNonEmptyString(record.provider, "provider", 64);
+  requirePositiveId(record.editionId, "editionId");
+}
+
 function validateBookResource(record: Record<string, unknown>): void {
   requireBookId(record);
   requireResourcePath(record);
@@ -401,6 +412,9 @@ const METHOD_SHAPES = new Map<string, ShapeCheck>([
   ["link_provider_book", validateProviderLink],
   ["unlink_provider_book", validateProviderUnlink],
   ["apply_provider_reading_update", validateProviderUpdate],
+  ["get_provider_match_state", validateProviderMatchState],
+  ["set_provider_match_edition", validateProviderMatchEdition],
+  ["count_book_pages", validateBookUidRecord],
   ["get_book_resource", validateBookResource],
   ["get_book_bytes", validateBookBytes],
 ]);

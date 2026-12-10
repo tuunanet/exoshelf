@@ -390,4 +390,42 @@ describe("HardcoverAdapter", () => {
     });
     expect(current.secrets.stored).toBeNull();
   });
+
+  it("records the account when me answers with a list", async () => {
+    current = await harness({}, { enabled: true });
+    current.server.enqueueGraphql({
+      status: 200,
+      body: JSON.stringify({ data: { me: [{ username: "Reader" }] } }),
+    });
+
+    const status = await current.adapter.signIn();
+
+    expect(status).toEqual({ enabled: true, signedIn: true, username: "Reader", error: null });
+    expect(current.secrets.stored?.username).toBe("Reader");
+  });
+
+  it("adopts a renamed account from a list-shaped probe", async () => {
+    current = await harness({}, { enabled: true });
+    await current.adapter.signIn();
+    current.server.enqueueGraphql({
+      status: 200,
+      body: JSON.stringify({ data: { me: [{ username: "Renamed" }] } }),
+    });
+
+    const status = await current.adapter.status();
+
+    expect(status.username).toBe("Renamed");
+    expect(status.error).toBeNull();
+    expect(current.secrets.stored?.username).toBe("Renamed");
+  });
+
+  it("keeps the account name null when me comes back empty", async () => {
+    current = await harness({}, { enabled: true });
+    current.server.enqueueGraphql({ status: 200, body: JSON.stringify({ data: { me: [] } }) });
+
+    const status = await current.adapter.signIn();
+
+    expect(status).toEqual({ enabled: true, signedIn: true, username: null, error: null });
+    expect(current.secrets.stored?.username).toBeNull();
+  });
 });

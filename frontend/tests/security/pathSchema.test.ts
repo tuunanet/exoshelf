@@ -381,11 +381,19 @@ describe("boundary configuration tables (T-5)", () => {
       "dismiss_all_sync_issues",
       "sync_retry_issue",
       "hardcover_set_enabled",
+      "get_provider_match_state",
+      "set_provider_match_edition",
+      "count_book_pages",
     ]) {
       expect(SIDECAR_METHODS.has(method), `missing method ${method}`).toBe(true);
     }
     expect(SIDECAR_METHODS.has("hardcover_status")).toBe(false);
     expect(SIDECAR_METHODS.has("hardcover_set_session")).toBe(false);
+    // Adapter-only writes never cross the renderer bridge.
+    expect(SIDECAR_METHODS.has("set_provider_match")).toBe(false);
+    expect(SIDECAR_METHODS.has("set_provider_match_user_book")).toBe(false);
+    expect(SIDECAR_METHODS.has("record_provider_match_miss")).toBe(false);
+    expect(SIDECAR_METHODS.has("cache_provider_cover")).toBe(false);
     expect(SIDECAR_METHODS.has("fs_read")).toBe(false);
     expect(SIDECAR_METHODS.has("__proto__")).toBe(false);
   });
@@ -415,6 +423,11 @@ describe("boundary configuration tables (T-5)", () => {
       hardcoverSignIn: "exoshelf:hardcover-sign-in",
       hardcoverSignOut: "exoshelf:hardcover-sign-out",
       hardcoverStatus: "exoshelf:hardcover-status",
+      hardcoverMatchBook: "exoshelf:hardcover-match-book",
+      hardcoverSearchBooks: "exoshelf:hardcover-search-books",
+      hardcoverAcceptMatch: "exoshelf:hardcover-accept-match",
+      hardcoverPasteLink: "exoshelf:hardcover-paste-link",
+      hardcoverReadUserBook: "exoshelf:hardcover-read-user-book",
       event: "exoshelf:event",
     });
   });

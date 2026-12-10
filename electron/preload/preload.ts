@@ -8,6 +8,18 @@ import {
   isValidLibraryLocationId,
   isValidTrashId,
 } from "../shared/pathSchema";
+import type {
+  HardcoverAcceptRequest,
+  HardcoverMatchRequest,
+  HardcoverPasteRequest,
+  HardcoverSearchRequest,
+  HardcoverUserBookRequest,
+} from "../shared/hardcoverRequests";
+import type {
+  HardcoverCandidate,
+  HardcoverMatchOutcome,
+  HardcoverUserBook,
+} from "../../frontend/src/types/hardcover";
 import type { HardcoverStatus } from "../shared/hardcoverStatus";
 import type { StorageReport } from "../shared/storageReport";
 
@@ -152,6 +164,45 @@ const api = {
   /** Forget the Hardcover token and account name on this device. */
   hardcoverSignOut(): Promise<HardcoverStatus> {
     return ipcRenderer.invoke(IPC_CHANNELS.hardcoverSignOut) as Promise<HardcoverStatus>;
+  },
+
+  /** One match attempt against the Hardcover catalog; network stays in main. */
+  hardcoverMatchBook(request: HardcoverMatchRequest): Promise<HardcoverMatchOutcome> {
+    return ipcRenderer.invoke(
+      IPC_CHANNELS.hardcoverMatchBook,
+      request,
+    ) as Promise<HardcoverMatchOutcome>;
+  },
+
+  /** Manual catalog search by title and author. */
+  hardcoverSearchBooks(
+    request: HardcoverSearchRequest,
+  ): Promise<{ candidates: HardcoverCandidate[] }> {
+    return ipcRenderer.invoke(IPC_CHANNELS.hardcoverSearchBooks, request) as Promise<{
+      candidates: HardcoverCandidate[];
+    }>;
+  },
+
+  /** Accept one picked Hardcover book: link it and cache its facts. */
+  hardcoverAcceptMatch(request: HardcoverAcceptRequest): Promise<Record<string, never>> {
+    return ipcRenderer.invoke(IPC_CHANNELS.hardcoverAcceptMatch, request) as Promise<
+      Record<string, never>
+    >;
+  },
+
+  /** Resolve a pasted Hardcover URL and accept the book it names. */
+  hardcoverPasteLink(request: HardcoverPasteRequest): Promise<Record<string, never>> {
+    return ipcRenderer.invoke(IPC_CHANNELS.hardcoverPasteLink, request) as Promise<
+      Record<string, never>
+    >;
+  },
+
+  /** The reader's own Hardcover library entry for one book, or null. */
+  hardcoverReadUserBook(request: HardcoverUserBookRequest): Promise<HardcoverUserBook | null> {
+    return ipcRenderer.invoke(
+      IPC_CHANNELS.hardcoverReadUserBook,
+      request,
+    ) as Promise<HardcoverUserBook | null>;
   },
 
   /**

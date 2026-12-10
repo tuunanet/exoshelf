@@ -309,6 +309,9 @@ export const SIDECAR_METHODS: ReadonlySet<string> = new Set([
   "sync_set_auto_retry",
   "sync_diagnostics",
   "hardcover_set_enabled",
+  "get_provider_match_state",
+  "set_provider_match_edition",
+  "count_book_pages",
 ]);
 
 /** Stable ids for the two app-owned storage roots. */
@@ -340,6 +343,11 @@ export const IPC_CHANNELS = {
   hardcoverSignIn: "exoshelf:hardcover-sign-in",
   hardcoverSignOut: "exoshelf:hardcover-sign-out",
   hardcoverStatus: "exoshelf:hardcover-status",
+  hardcoverMatchBook: "exoshelf:hardcover-match-book",
+  hardcoverSearchBooks: "exoshelf:hardcover-search-books",
+  hardcoverAcceptMatch: "exoshelf:hardcover-accept-match",
+  hardcoverPasteLink: "exoshelf:hardcover-paste-link",
+  hardcoverReadUserBook: "exoshelf:hardcover-read-user-book",
   event: "exoshelf:event",
 } as const;
 

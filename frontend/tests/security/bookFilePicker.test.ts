@@ -40,7 +40,16 @@ function harness(): {
     dialog,
     shell: { showItemInFolder: vi.fn(), openPath: vi.fn(async () => "") },
     clipboard: { writeText: vi.fn() },
-    hardcover: { status: vi.fn(), signIn: vi.fn(), signOut: vi.fn() },
+    hardcover: {
+      status: vi.fn(),
+      signIn: vi.fn(),
+      signOut: vi.fn(),
+      matchBook: vi.fn(),
+      searchBooks: vi.fn(),
+      acceptMatch: vi.fn(),
+      pasteLink: vi.fn(),
+      readUserBook: vi.fn(),
+    },
     storageDirs: { dataDir: "/data", configDir: "/config" },
     debugIpc: false,
   });

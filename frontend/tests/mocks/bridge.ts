@@ -1,5 +1,17 @@
 import { vi, type Mock } from "vite-plus/test";
 
+import type {
+  HardcoverAcceptRequest,
+  HardcoverMatchRequest,
+  HardcoverPasteRequest,
+  HardcoverSearchRequest,
+  HardcoverUserBookRequest,
+} from "../../../electron/shared/hardcoverRequests";
+import type {
+  HardcoverCandidate,
+  HardcoverMatchOutcome,
+  HardcoverUserBook,
+} from "@/types/hardcover";
 import type { HardcoverStatus, StorageReport, StorageRootId } from "@/lib/bridge";
 
 /**
@@ -71,6 +83,21 @@ export const hardcoverSignOutMock: Mock<() => Promise<HardcoverStatus>> = vi.fn(
   username: null,
   error: null,
 }));
+export const hardcoverMatchBookMock: Mock<
+  (request: HardcoverMatchRequest) => Promise<HardcoverMatchOutcome>
+> = vi.fn(async () => ({ outcome: "not-found" }));
+export const hardcoverSearchBooksMock: Mock<
+  (request: HardcoverSearchRequest) => Promise<{ candidates: HardcoverCandidate[] }>
+> = vi.fn(async () => ({ candidates: [] }));
+export const hardcoverAcceptMatchMock: Mock<
+  (request: HardcoverAcceptRequest) => Promise<Record<string, never>>
+> = vi.fn(async () => ({}));
+export const hardcoverPasteLinkMock: Mock<
+  (request: HardcoverPasteRequest) => Promise<Record<string, never>>
+> = vi.fn(async () => ({}));
+export const hardcoverReadUserBookMock: Mock<
+  (request: HardcoverUserBookRequest) => Promise<HardcoverUserBook | null>
+> = vi.fn(async () => null);
 export const fetchBookBytesMock: Mock<(bookId: number, format: string) => Promise<ArrayBuffer>> =
   vi.fn(async () => new ArrayBuffer(16));
 export const pathForFileMock: Mock<(file: File) => string> = vi.fn(
@@ -112,6 +139,12 @@ export function installExoShelfMock(): void {
     hardcoverStatus: () => hardcoverStatusMock(),
     hardcoverSignIn: () => hardcoverSignInMock(),
     hardcoverSignOut: () => hardcoverSignOutMock(),
+    hardcoverMatchBook: (request: HardcoverMatchRequest) => hardcoverMatchBookMock(request),
+    hardcoverSearchBooks: (request: HardcoverSearchRequest) => hardcoverSearchBooksMock(request),
+    hardcoverAcceptMatch: (request: HardcoverAcceptRequest) => hardcoverAcceptMatchMock(request),
+    hardcoverPasteLink: (request: HardcoverPasteRequest) => hardcoverPasteLinkMock(request),
+    hardcoverReadUserBook: (request: HardcoverUserBookRequest) =>
+      hardcoverReadUserBookMock(request),
     fetchBookBytes: (bookId: number, format: string) => fetchBookBytesMock(bookId, format),
     pathForFile: (file: File) => pathForFileMock(file),
   };
