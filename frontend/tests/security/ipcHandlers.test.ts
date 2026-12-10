@@ -50,7 +50,25 @@ const ALL_CHANNELS = [
   IPC_CHANNELS.hardcoverSignIn,
   IPC_CHANNELS.hardcoverSignOut,
   IPC_CHANNELS.hardcoverStatus,
+  IPC_CHANNELS.hardcoverMatchBook,
+  IPC_CHANNELS.hardcoverSearchBooks,
+  IPC_CHANNELS.hardcoverAcceptMatch,
+  IPC_CHANNELS.hardcoverPasteLink,
+  IPC_CHANNELS.hardcoverReadUserBook,
 ];
+
+const BOOK_UID = "a".repeat(32);
+
+const MATCHING_METHODS: Record<
+  string,
+  "matchBook" | "searchBooks" | "acceptMatch" | "pasteLink" | "readUserBook"
+> = {
+  [IPC_CHANNELS.hardcoverMatchBook]: "matchBook",
+  [IPC_CHANNELS.hardcoverSearchBooks]: "searchBooks",
+  [IPC_CHANNELS.hardcoverAcceptMatch]: "acceptMatch",
+  [IPC_CHANNELS.hardcoverPasteLink]: "pasteLink",
+  [IPC_CHANNELS.hardcoverReadUserBook]: "readUserBook",
+};
 
 function senderEvent(url: string): { senderFrame: { url: string } } {
   return { senderFrame: { url } };
@@ -70,24 +88,24 @@ function argsFor(channel: string): unknown[] {
   if (channel === IPC_CHANNELS.hardcoverSignIn) return [];
   if (channel === IPC_CHANNELS.hardcoverSignOut) return [];
   if (channel === IPC_CHANNELS.hardcoverStatus) return [];
+  if (channel === IPC_CHANNELS.hardcoverMatchBook) {
+    return [{ bookUid: BOOK_UID, isbn: null, title: "A Title", author: null }];
+  }
+  if (channel === IPC_CHANNELS.hardcoverSearchBooks)
+    return [{ title: "A Title", author: "An Author" }];
+  if (channel === IPC_CHANNELS.hardcoverAcceptMatch) {
+    return [{ bookUid: BOOK_UID, hardcoverBookId: 42 }];
+  }
+  if (channel === IPC_CHANNELS.hardcoverPasteLink) {
+    return [{ bookUid: BOOK_UID, url: "https://hardcover.app/id/book/42" }];
+  }
+  if (channel === IPC_CHANNELS.hardcoverReadUserBook) {
+    return [{ bookUid: BOOK_UID, hardcoverBookId: 42 }];
+  }
   return [3];
 }
 
-function harness(storageDirs: StorageDirs = STORAGE_DIRS): {
-  handlers: Map<string, IpcHandler>;
-  sidecar: { call: ReturnType<typeof vi.fn> };
-  dialog: { showOpenDialog: ReturnType<typeof vi.fn> };
-  shell: {
-    showItemInFolder: ReturnType<typeof vi.fn>;
-    openPath: ReturnType<typeof vi.fn>;
-  };
-  clipboard: { writeText: ReturnType<typeof vi.fn> };
-  hardcover: {
-    status: ReturnType<typeof vi.fn>;
-    signIn: ReturnType<typeof vi.fn>;
-    signOut: ReturnType<typeof vi.fn>;
-  };
-} {
+function harness(storageDirs: StorageDirs = STORAGE_DIRS) {
   const handlers = new Map<string, IpcHandler>();
   const sidecar = {
     call: vi.fn(async (method: string) => {
@@ -106,6 +124,11 @@ function harness(storageDirs: StorageDirs = STORAGE_DIRS): {
     status: vi.fn(async () => ({ enabled: false, signedIn: false, username: null, error: null })),
     signIn: vi.fn(async () => ({ enabled: true, signedIn: true, username: "Reader", error: null })),
     signOut: vi.fn(async () => ({ enabled: true, signedIn: false, username: null, error: null })),
+    matchBook: vi.fn(async (): Promise<{ outcome: "not-found" }> => ({ outcome: "not-found" })),
+    searchBooks: vi.fn(async () => ({ candidates: [] })),
+    acceptMatch: vi.fn(async () => ({})),
+    pasteLink: vi.fn(async () => ({})),
+    readUserBook: vi.fn(async () => null),
   };
   registerIpcHandlers((channel, handler) => handlers.set(channel, handler), {
     sidecar,
@@ -138,6 +161,8 @@ describe("ipcHandlers (every renderer-facing channel gates its sender, T-6)", ()
       expect(hardcover.status).not.toHaveBeenCalled();
       expect(hardcover.signIn).not.toHaveBeenCalled();
       expect(hardcover.signOut).not.toHaveBeenCalled();
+      const matching = MATCHING_METHODS[channel];
+      if (matching) expect(hardcover[matching]).not.toHaveBeenCalled();
     },
   );
 
@@ -178,6 +203,11 @@ describe("ipcHandlers (every renderer-facing channel gates its sender, T-6)", ()
     }
     if (channel === IPC_CHANNELS.hardcoverSignOut) {
       expect(hardcover.signOut).toHaveBeenCalledOnce();
+    }
+    const matching = MATCHING_METHODS[channel];
+    if (matching) {
+      expect(hardcover[matching]).toHaveBeenCalledOnce();
+      expect(hardcover[matching]).toHaveBeenCalledWith(...argsFor(channel));
     }
     if (channel === IPC_CHANNELS.reveal) {
       expect(shell.showItemInFolder).toHaveBeenCalledWith("/library/3.epub");
@@ -286,6 +316,11 @@ describe("open sync folder channel (data-management spec)", () => {
         status: vi.fn(),
         signIn: vi.fn(),
         signOut: vi.fn(),
+        matchBook: vi.fn(),
+        searchBooks: vi.fn(),
+        acceptMatch: vi.fn(),
+        pasteLink: vi.fn(),
+        readUserBook: vi.fn(),
       },
       storageDirs: STORAGE_DIRS,
       debugIpc: false,

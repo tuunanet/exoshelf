@@ -8,6 +8,28 @@
 import type { StorageReport } from "../../../electron/shared/storageReport";
 import type { StorageRootId } from "../../../electron/shared/pathSchema";
 import type { HardcoverStatus } from "../../../electron/shared/hardcoverStatus";
+import type {
+  HardcoverAcceptRequest,
+  HardcoverMatchRequest,
+  HardcoverPasteRequest,
+  HardcoverSearchRequest,
+  HardcoverUserBookRequest,
+} from "../../../electron/shared/hardcoverRequests";
+import type {
+  HardcoverCandidate,
+  HardcoverMatchOutcome,
+  HardcoverMatchState,
+  HardcoverUserBook,
+} from "@/types/hardcover";
+
+export type {
+  HardcoverAcceptRequest,
+  HardcoverMatchRequest,
+  HardcoverPasteRequest,
+  HardcoverSearchRequest,
+  HardcoverUserBookRequest,
+};
+export type { HardcoverCandidate, HardcoverMatchOutcome, HardcoverMatchState, HardcoverUserBook };
 
 export type { HardcoverStatus } from "../../../electron/shared/hardcoverStatus";
 
@@ -199,6 +221,13 @@ export interface ExoShelfApi {
   hardcoverStatus(): Promise<HardcoverStatus>;
   hardcoverSignIn(): Promise<HardcoverStatus>;
   hardcoverSignOut(): Promise<HardcoverStatus>;
+  hardcoverMatchBook(request: HardcoverMatchRequest): Promise<HardcoverMatchOutcome>;
+  hardcoverSearchBooks(
+    request: HardcoverSearchRequest,
+  ): Promise<{ candidates: HardcoverCandidate[] }>;
+  hardcoverAcceptMatch(request: HardcoverAcceptRequest): Promise<Record<string, never>>;
+  hardcoverPasteLink(request: HardcoverPasteRequest): Promise<Record<string, never>>;
+  hardcoverReadUserBook(request: HardcoverUserBookRequest): Promise<HardcoverUserBook | null>;
   fetchBookBytes(bookId: number, format: string): Promise<ArrayBuffer>;
   pathForFile(file: File): string;
 }

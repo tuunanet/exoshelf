@@ -1,7 +1,8 @@
 /**
  * The Hardcover adapter's public surface. The OAuth/loopback flow lives in
  * `hardcoverAuth`, the switch/refresh/GraphQL client in `hardcoverClient`,
- * and the shared constants in `hardcoverConstants`.
+ * the matching engine in `hardcoverMatching` over the catalog-row reading in
+ * `hardcoverFacts`, and the shared constants in `hardcoverConstants`.
  */
 export {
   HARDCOVER_CLIENT_ID,
@@ -10,6 +11,7 @@ export {
   HARDCOVER_SCOPES,
 } from "./hardcoverConstants";
 export { HardcoverAdapter } from "./hardcoverClient";
+export { HardcoverMatcher, type HardcoverMatchingDeps } from "./hardcoverMatching";
 export type {
   HardcoverAdapterDeps,
   HardcoverCredentials,

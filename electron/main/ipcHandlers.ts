@@ -4,6 +4,7 @@ import {
   IPC_CHANNELS,
   MAX_CLIPBOARD_TEXT_BYTES,
   isAllowedSenderUrl,
+  isBookUid,
   isStorageRootId,
   isValidBookId,
   isValidLibraryLocationId,
@@ -13,8 +14,20 @@ import { IssuedPaths, validateInvokeParams } from "./ipcPolicy";
 import { Sidecar, SidecarError } from "./sidecar";
 import { clearAppCache } from "./clearCache";
 import { buildStorageReport, type StorageDirs } from "./storageSizing";
+import type {
+  HardcoverAcceptRequest,
+  HardcoverMatchRequest,
+  HardcoverPasteRequest,
+  HardcoverSearchRequest,
+  HardcoverUserBookRequest,
+} from "../shared/hardcoverRequests";
 import type { HardcoverStatus } from "../shared/hardcoverStatus";
 import type { LibraryStorageStats } from "../shared/storageReport";
+import type {
+  HardcoverCandidate,
+  HardcoverMatchOutcome,
+  HardcoverUserBook,
+} from "../../frontend/src/types/hardcover";
 
 /**
  * The renderer-facing ipcMain handlers (docs/ARCHITECTURE.md, issue #84):
@@ -51,6 +64,11 @@ export interface HardcoverSurface {
   status(): Promise<HardcoverStatus>;
   signIn(): Promise<HardcoverStatus>;
   signOut(): Promise<HardcoverStatus>;
+  matchBook(request: HardcoverMatchRequest): Promise<HardcoverMatchOutcome>;
+  searchBooks(request: HardcoverSearchRequest): Promise<{ candidates: HardcoverCandidate[] }>;
+  acceptMatch(request: HardcoverAcceptRequest): Promise<Record<string, never>>;
+  pasteLink(request: HardcoverPasteRequest): Promise<Record<string, never>>;
+  readUserBook(request: HardcoverUserBookRequest): Promise<HardcoverUserBook | null>;
 }
 
 /** Minimal sender view of the Electron IPC event. */
@@ -78,6 +96,40 @@ function requireAppSender(event: SenderEvent): void {
   if (!isAllowedSenderUrl(senderUrl, process.env.VITE_DEV_SERVER_URL)) {
     throw new SidecarError("sender is not the application page");
   }
+}
+
+/** Matching params are checked here too: the Path-B channels skip ipcPolicy. */
+function matchParams(request: unknown): Record<string, unknown> {
+  if (request === null || typeof request !== "object" || Array.isArray(request)) {
+    throw new SidecarError("params must be an object");
+  }
+  return request as Record<string, unknown>;
+}
+
+function matchBookUid(value: unknown): string {
+  if (!isBookUid(value)) throw new SidecarError("invalid bookUid");
+  return value;
+}
+
+function matchText(value: unknown, label: string, maxLength: number, allowEmpty: boolean): string {
+  if (
+    typeof value !== "string" ||
+    value.length > maxLength ||
+    (!allowEmpty && value.trim().length === 0)
+  ) {
+    throw new SidecarError(`invalid ${label}`);
+  }
+  return value;
+}
+
+function matchNullableText(value: unknown, label: string, maxLength: number): string | null {
+  if (value === null || value === undefined) return null;
+  return matchText(value, label, maxLength, true);
+}
+
+function hardcoverBookId(value: unknown): number {
+  if (!isValidBookId(value)) throw new SidecarError("invalid hardcoverBookId");
+  return value;
 }
 
 /**
@@ -264,6 +316,53 @@ export function registerIpcHandlers(
   register(IPC_CHANNELS.hardcoverSignOut, async (event) => {
     requireAppSender(event);
     return hardcover.signOut();
+  });
+
+  register(IPC_CHANNELS.hardcoverMatchBook, async (event, request: unknown) => {
+    requireAppSender(event);
+    const params = matchParams(request);
+    return hardcover.matchBook({
+      bookUid: matchBookUid(params.bookUid),
+      isbn: matchNullableText(params.isbn, "isbn", 32),
+      title: matchText(params.title, "title", 500, false),
+      author: matchNullableText(params.author, "author", 300),
+    } satisfies HardcoverMatchRequest);
+  });
+
+  register(IPC_CHANNELS.hardcoverSearchBooks, async (event, request: unknown) => {
+    requireAppSender(event);
+    const params = matchParams(request);
+    return hardcover.searchBooks({
+      title: matchText(params.title, "title", 500, false),
+      author: matchText(params.author, "author", 300, true),
+    } satisfies HardcoverSearchRequest);
+  });
+
+  register(IPC_CHANNELS.hardcoverAcceptMatch, async (event, request: unknown) => {
+    requireAppSender(event);
+    const params = matchParams(request);
+    return hardcover.acceptMatch({
+      bookUid: matchBookUid(params.bookUid),
+      hardcoverBookId: hardcoverBookId(params.hardcoverBookId),
+    } satisfies HardcoverAcceptRequest);
+  });
+
+  register(IPC_CHANNELS.hardcoverPasteLink, async (event, request: unknown) => {
+    requireAppSender(event);
+    const params = matchParams(request);
+    return hardcover.pasteLink({
+      bookUid: matchBookUid(params.bookUid),
+      url: matchText(params.url, "url", 2048, false),
+    } satisfies HardcoverPasteRequest);
+  });
+
+  register(IPC_CHANNELS.hardcoverReadUserBook, async (event, request: unknown) => {
+    requireAppSender(event);
+    const params = matchParams(request);
+    return hardcover.readUserBook({
+      bookUid: matchBookUid(params.bookUid),
+      hardcoverBookId: hardcoverBookId(params.hardcoverBookId),
+    } satisfies HardcoverUserBookRequest);
   });
 
   register(IPC_CHANNELS.copyDataPath, async (event, rootId: unknown) => {
