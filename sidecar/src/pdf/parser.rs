@@ -158,6 +158,23 @@ fn count_pages_bounded(doc: &Document, limits: &ResourceLimits) -> Result<usize,
     Ok(pages)
 }
 
+/// The bounded page count of a PDF on disk: the same load options, deadline,
+/// and page-tree budgets a full parse enforces (R-2), without producing
+/// metadata. Used for the section's "Your file: N pages" row
+/// (tuxbooks-qcax.3); a file the parser rejects is a typed error the caller
+/// turns into "no count".
+pub fn count_pdf_pages(path: &Path, limits: &ResourceLimits) -> Result<usize, PdfError> {
+    limits.check_source_file(std::fs::metadata(path)?.len())?;
+    let bytes = std::fs::read(path)?;
+    let deadline = Deadline::start(limits);
+    deadline.check()?;
+    let doc = Document::load_mem_with_options(&bytes, load_options(limits)).map_err(load_error)?;
+    deadline.check()?;
+    let pages = count_pages_bounded(&doc, limits)?;
+    deadline.check()?;
+    Ok(pages)
+}
+
 /// Follow one indirect-reference hop; lopdf stores trailer values as
 /// `Reference` whenever the Info dictionary lives in an object stream.
 fn resolve<'a>(doc: &'a Document, obj: &'a Object) -> Option<&'a Object> {

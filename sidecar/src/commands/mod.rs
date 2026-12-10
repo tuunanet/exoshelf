@@ -6,6 +6,7 @@ pub mod library;
 pub mod locate;
 pub mod metadata;
 pub mod progress;
+pub mod provider_match;
 pub mod providers;
 pub mod reader;
 pub mod sync;
