@@ -73,6 +73,9 @@ describe("preload surface audit (T-5)", () => {
       "copyLibraryLocationPath",
       "copyText",
       "clearCache",
+      "hardcoverStatus",
+      "hardcoverSignIn",
+      "hardcoverSignOut",
       "fetchBookBytes",
       "pathForFile",
     ]);

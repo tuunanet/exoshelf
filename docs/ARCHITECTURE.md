@@ -1,11 +1,14 @@
 # Architecture
 
 exoshelf is a local-first desktop ebook library manager. There is no backend
-server and no network dependency: Chromium (via Electron) is the sole desktop
-web runtime; a native Rust service owns the database and the filesystem;
-Readium and PDFium render books. Optional cloud-folder sync (ADR 0013) writes
-user state into a folder the user's file-sync client already mirrors; the app
-itself makes no network calls.
+server and no network dependency for the library itself: Chromium (via
+Electron) is the sole desktop web runtime; a native Rust service owns the
+database and the filesystem; Readium and PDFium render books. Optional
+cloud-folder sync (ADR 0013) writes user state into a folder the user's
+file-sync client already mirrors. The one outbound exception is the optional
+Hardcover integration: its adapter lives in the Electron main process, speaks
+HTTP only while the per-device Hardcover switch is on, and is documented in
+ADR 0025. The renderer CSP and the sidecar's socket-free build are unchanged.
 
 **Migration state:** the Electron migration is complete; this doc
 describes the current contract.
@@ -39,6 +42,13 @@ describes the current contract.
   the `exoshelf://` protocol, sidecar spawn/health/restart/teardown, and
   the GPU-crash fallback — the one place a
   Chromium GPU flag is set, and only on recorded cause. No business logic.
+- The main process also hosts the Hardcover adapter (ADR 0025), the only
+  component that makes outbound HTTP. It runs Authorization Code + PKCE
+  through the system browser and a one-shot `127.0.0.1` listener, stores the
+  opaque tokens through Electron `safeStorage` (memory only without an OS
+  key store), and keeps the per-device switch and sign-in state in the
+  sidecar database. The renderer reaches it through dedicated IPC channels,
+  not the sidecar method table.
 - The Rust sidecar never renders UI. Its method table only translates
   JSON-RPC payloads into service calls.
 - Book bytes, covers, and EPUB resources flow through the scoped
@@ -290,7 +300,8 @@ is an import path plus a registry entry: see [FORMATS.md](FORMATS.md) and
   ([PROVIDERS.md](PROVIDERS.md)). It stores links and remote status, maps a
   finished status onto existing progress, queues one local page-turn per
   link while a file exists, and unlinks on request. It never calls a provider
-  API; OAuth and HTTP belong to the future adapter.
+  API; OAuth and HTTP belong to the Electron main-process Hardcover adapter
+  (ADR 0025).
 
 Collection and progress plumbing stays in thin method + repository layers:
 collections CRUD over `repository::collections`; `mark_book_finished` over

@@ -60,6 +60,15 @@ export interface SyncStatus {
   autoRetry: boolean;
 }
 
+/** The per-device Hardcover switch and sign-in state (Settings > Hardcover). */
+export interface HardcoverStatus {
+  enabled: boolean;
+  signedIn: boolean;
+  username: string | null;
+  /** The last connection or sign-in failure, shown in Settings. */
+  error: string | null;
+}
+
 export interface SyncIssue {
   id: number;
   kind: string;
@@ -193,6 +202,9 @@ export interface ExoShelfApi {
   copyLibraryLocationPath(locationId: number): Promise<void>;
   copyText(text: string): Promise<void>;
   clearCache(): Promise<number>;
+  hardcoverStatus(): Promise<HardcoverStatus>;
+  hardcoverSignIn(): Promise<HardcoverStatus>;
+  hardcoverSignOut(): Promise<HardcoverStatus>;
   fetchBookBytes(bookId: number, format: string): Promise<ArrayBuffer>;
   pathForFile(file: File): string;
 }

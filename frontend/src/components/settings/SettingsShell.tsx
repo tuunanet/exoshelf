@@ -12,6 +12,7 @@ import {
   RotateCcw,
   Settings,
   X,
+  BookMarked,
   type LucideIcon,
 } from "lucide-react";
 import { AboutSection } from "@/components/settings/AboutSection";
@@ -21,6 +22,7 @@ import { FoldersSettings } from "@/components/settings/FoldersSettings";
 import { HistorySettings } from "@/components/settings/HistorySettings";
 import { HighlightsSettingsCard } from "@/components/settings/SettingsHighlights";
 import { SyncSettings } from "@/components/settings/SyncSettings";
+import { HardcoverSettings } from "@/components/settings/HardcoverSettings";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -55,6 +57,7 @@ const SECTIONS: { id: SettingsSectionId; label: string; icon: LucideIcon }[] = [
   { id: "shortcuts", label: "Keyboard Shortcuts", icon: Keyboard },
   { id: "folders", label: "Watched folders", icon: FolderOpen },
   { id: "sync", label: "Sync", icon: RefreshCw },
+  { id: "hardcover", label: "Hardcover", icon: BookMarked },
   { id: "history", label: "History", icon: History },
   { id: "data", label: "Application Data", icon: Database },
   { id: "about", label: "About", icon: Info },
@@ -454,6 +457,8 @@ export function SettingsShell({
               <FoldersSettings />
             ) : active === "sync" ? (
               <SyncSettings />
+            ) : active === "hardcover" ? (
+              <HardcoverSettings />
             ) : active === "about" ? (
               <AboutSection />
             ) : (

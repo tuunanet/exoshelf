@@ -492,7 +492,8 @@ status-read race, unsubscribing on unmount, and the sync-folder IPC policy.
 
 ## Out of scope
 
-- provider APIs, OAuth, and background daemons;
+- provider APIs, OAuth, and background daemons; the optional Hardcover
+  adapter (ADR 0025) is a separate subsystem and does not ride the sync folder;
 - syncing book files themselves;
 - app-level encryption;
 - Windows and macOS packaging (the folder protocol is platform-neutral, but

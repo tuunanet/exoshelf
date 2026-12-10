@@ -1,6 +1,7 @@
 pub mod annotations;
 pub mod books;
 pub mod collections;
+pub mod hardcover;
 pub mod library;
 pub mod locate;
 pub mod metadata;

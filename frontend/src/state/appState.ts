@@ -18,6 +18,7 @@ export type SettingsSectionId =
   | "shortcuts"
   | "folders"
   | "sync"
+  | "hardcover"
   | "history"
   | "data"
   | "about";

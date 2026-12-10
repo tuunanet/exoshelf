@@ -168,6 +168,12 @@ describe("validateInvokeParams (T-5, T-6, T-7)", () => {
       expect(() =>
         validateInvokeParams("sync_set_auto_retry", { enabled: false }, issued()),
       ).not.toThrow();
+      expect(() =>
+        validateInvokeParams("hardcover_set_enabled", { enabled: true }, issued()),
+      ).not.toThrow();
+      expect(() =>
+        validateInvokeParams("hardcover_set_enabled", { enabled: "yes" }, issued()),
+      ).toThrow(/invalid enabled/);
       expect(() => validateInvokeParams("sync_diagnostics", {}, issued())).not.toThrow();
     });
 

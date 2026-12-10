@@ -1,0 +1,123 @@
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+import { HardcoverSettings } from "@/components/settings/HardcoverSettings";
+import type { HardcoverStatus } from "@/lib/bridge";
+import {
+  hardcoverSignInMock,
+  hardcoverSignOutMock,
+  hardcoverStatusMock,
+  invokeMock,
+  mockInvoke,
+} from "./mocks/bridge";
+
+const OFF: HardcoverStatus = {
+  enabled: false,
+  signedIn: false,
+  username: null,
+  error: null,
+};
+const ON_SIGNED_OUT: HardcoverStatus = {
+  enabled: true,
+  signedIn: false,
+  username: null,
+  error: null,
+};
+const SIGNED_IN: HardcoverStatus = {
+  enabled: true,
+  signedIn: true,
+  username: "Reader",
+  error: null,
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockInvoke({});
+  hardcoverStatusMock.mockResolvedValue(OFF);
+  hardcoverSignInMock.mockResolvedValue(SIGNED_IN);
+  hardcoverSignOutMock.mockResolvedValue(ON_SIGNED_OUT);
+});
+
+function renderSettings(status: HardcoverStatus) {
+  hardcoverStatusMock.mockResolvedValue(status);
+  return render(<HardcoverSettings />);
+}
+
+describe("HardcoverSettings", () => {
+  it("shows only the switch when Hardcover is off", async () => {
+    renderSettings(OFF);
+
+    const toggle = await screen.findByTestId("hardcover-enabled");
+    expect(toggle).not.toBeChecked();
+    expect(screen.queryByTestId("hardcover-sign-in")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("hardcover-sign-out")).not.toBeInTheDocument();
+  });
+
+  it("turns the switch on and persists it through the sidecar", async () => {
+    const user = userEvent.setup();
+    renderSettings(OFF);
+    const toggle = await screen.findByTestId("hardcover-enabled");
+
+    hardcoverStatusMock.mockResolvedValue(ON_SIGNED_OUT);
+    mockInvoke({ hardcover_set_enabled: ON_SIGNED_OUT });
+    await user.click(toggle);
+
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith("hardcover_set_enabled", { enabled: true }),
+    );
+    expect(await screen.findByTestId("hardcover-sign-in")).toBeInTheDocument();
+  });
+
+  it("signs in and shows the account", async () => {
+    const user = userEvent.setup();
+    renderSettings(ON_SIGNED_OUT);
+
+    await user.click(await screen.findByTestId("hardcover-sign-in"));
+
+    await waitFor(() => expect(hardcoverSignInMock).toHaveBeenCalledOnce());
+    expect(await screen.findByTestId("hardcover-username")).toHaveTextContent("Reader");
+    expect(screen.getByTestId("hardcover-sign-out")).toBeInTheDocument();
+  });
+
+  it("signs out and returns to the not-signed-in state", async () => {
+    const user = userEvent.setup();
+    hardcoverStatusMock.mockResolvedValue(SIGNED_IN);
+    render(<HardcoverSettings />);
+
+    expect(await screen.findByTestId("hardcover-username")).toHaveTextContent("Reader");
+    await user.click(screen.getByTestId("hardcover-sign-out"));
+
+    await waitFor(() => expect(hardcoverSignOutMock).toHaveBeenCalledOnce());
+    expect(await screen.findByTestId("hardcover-sign-in")).toBeInTheDocument();
+    expect(screen.queryByTestId("hardcover-sign-out")).not.toBeInTheDocument();
+  });
+
+  it("shows a sign-in failure", async () => {
+    const user = userEvent.setup();
+    renderSettings(ON_SIGNED_OUT);
+    hardcoverSignInMock.mockRejectedValue(
+      new Error("Hardcover sign-in is not configured in this build."),
+    );
+
+    await user.click(await screen.findByTestId("hardcover-sign-in"));
+
+    expect(await screen.findByTestId("hardcover-error")).toHaveTextContent(
+      "not configured in this build",
+    );
+  });
+
+  it("shows a persisted connection error beside the Sign in action", async () => {
+    renderSettings({
+      enabled: true,
+      signedIn: false,
+      username: null,
+      error: "Your Hardcover sign-in expired. Sign in again.",
+    });
+
+    expect(await screen.findByTestId("hardcover-sign-in")).toBeInTheDocument();
+    expect(screen.getByTestId("hardcover-error")).toHaveTextContent(
+      "Your Hardcover sign-in expired",
+    );
+  });
+});

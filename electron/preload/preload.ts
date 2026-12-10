@@ -138,6 +138,21 @@ const api = {
     return ipcRenderer.invoke(IPC_CHANNELS.clearCache) as Promise<number>;
   },
 
+  /** Per-device Hardcover switch, sign-in state, and the last connection error. */
+  hardcoverStatus(): Promise<unknown> {
+    return ipcRenderer.invoke(IPC_CHANNELS.hardcoverStatus);
+  },
+
+  /** Open the system browser for Hardcover Authorization Code + PKCE. */
+  hardcoverSignIn(): Promise<unknown> {
+    return ipcRenderer.invoke(IPC_CHANNELS.hardcoverSignIn);
+  },
+
+  /** Forget the Hardcover token and account name on this device. */
+  hardcoverSignOut(): Promise<unknown> {
+    return ipcRenderer.invoke(IPC_CHANNELS.hardcoverSignOut);
+  },
+
   /**
    * Raw bytes of a stored book's source file, fetched over the scoped
    * `exoshelf://` protocol (range-capable, never base64 through IPC).

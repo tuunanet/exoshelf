@@ -295,6 +295,12 @@ function validateSyncDeviceName(record: Record<string, unknown>): void {
   }
 }
 
+function validateHardcoverEnabled(record: Record<string, unknown>): void {
+  if (typeof record.enabled !== "boolean") {
+    throw policyError("invalid enabled");
+  }
+}
+
 function validateBookFile(record: Record<string, unknown>): void {
   requireBookId(record);
   requirePositiveId(record.fileId, "fileId");
@@ -387,6 +393,7 @@ const METHOD_SHAPES = new Map<string, ShapeCheck>([
   ["sync_retry_issue", validateSyncId],
   ["sync_restore", validateSyncId],
   ["sync_set_device_name", validateSyncDeviceName],
+  ["hardcover_set_enabled", validateHardcoverEnabled],
   ["remove_book_file", validateBookFile],
   ["link_book_edition", validateEditionLink],
   ["forget_waiting_book", validateBookUidRecord],

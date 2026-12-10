@@ -110,6 +110,27 @@ async fn malformed_json_lines_are_ignored_without_crashing() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn hardcover_status_answers_through_the_json_rpc_line() {
+    let tmp = tempfile::tempdir().unwrap();
+    let state = test_state(tmp.path()).await;
+    let outcome = handle_request_line(
+        &state,
+        &test_events(),
+        r#"{"jsonrpc":"2.0","id":3,"method":"hardcover_status","params":{}}"#,
+    )
+    .await;
+    let RequestLineOutcome::Response(line) = outcome else {
+        panic!("expected a JSON-RPC response");
+    };
+    let response: Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(response["id"], json!(3));
+    assert_eq!(
+        response["result"],
+        json!({"enabled": false, "signedIn": false, "username": null, "error": null})
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn requests_without_a_method_field_are_rejected() {
     let tmp = tempfile::tempdir().unwrap();
     let state = test_state(tmp.path()).await;

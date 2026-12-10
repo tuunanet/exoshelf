@@ -41,6 +41,7 @@ import type {
   SyncStatus,
   SyncTrashEntry,
   ExoShelfApi,
+  HardcoverStatus,
   UnwatchProgress,
   WaitingBook,
 } from "./bridgeTypes";
@@ -418,6 +419,27 @@ export function setSyncDeviceName(name: string): Promise<SyncStatus> {
  */
 export function setSyncAutoRetry(enabled: boolean): Promise<SyncStatus> {
   return invoke("sync_set_auto_retry", { enabled });
+}
+
+/** Read the switch plus the sign-in state main derives from its token store. */
+export function getHardcoverStatus(): Promise<HardcoverStatus> {
+  return exoshelf().hardcoverStatus();
+}
+
+/** Flip the per-device switch. The sign-in and the provider links stay. */
+export async function setHardcoverEnabled(enabled: boolean): Promise<HardcoverStatus> {
+  await invoke("hardcover_set_enabled", { enabled });
+  return getHardcoverStatus();
+}
+
+/** Open the system browser for Authorization Code + PKCE sign-in. */
+export function signInHardcover(): Promise<HardcoverStatus> {
+  return exoshelf().hardcoverSignIn();
+}
+
+/** Forget this device's token and account name; the switch and links stay. */
+export function signOutHardcover(): Promise<HardcoverStatus> {
+  return exoshelf().hardcoverSignOut();
 }
 
 export function onSyncStatus(callback: (status: SyncStatus) => void): Promise<() => void> {

@@ -380,9 +380,12 @@ describe("boundary configuration tables (T-5)", () => {
       "forget_all_waiting_books",
       "dismiss_all_sync_issues",
       "sync_retry_issue",
+      "hardcover_set_enabled",
     ]) {
       expect(SIDECAR_METHODS.has(method), `missing method ${method}`).toBe(true);
     }
+    expect(SIDECAR_METHODS.has("hardcover_status")).toBe(false);
+    expect(SIDECAR_METHODS.has("hardcover_set_session")).toBe(false);
     expect(SIDECAR_METHODS.has("fs_read")).toBe(false);
     expect(SIDECAR_METHODS.has("__proto__")).toBe(false);
   });
@@ -409,6 +412,9 @@ describe("boundary configuration tables (T-5)", () => {
       copyLibraryLocationPath: "exoshelf:copy-library-location-path",
       copyText: "exoshelf:copy-text",
       clearCache: "exoshelf:clear-cache",
+      hardcoverSignIn: "exoshelf:hardcover-sign-in",
+      hardcoverSignOut: "exoshelf:hardcover-sign-out",
+      hardcoverStatus: "exoshelf:hardcover-status",
       event: "exoshelf:event",
     });
   });
