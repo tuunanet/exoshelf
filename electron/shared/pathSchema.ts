@@ -314,6 +314,11 @@ export const SIDECAR_METHODS: ReadonlySet<string> = new Set([
   "count_book_pages",
 ]);
 
+/** The durable book uid a book-keyed call carries: 32 lowercase hex chars. */
+export function isBookUid(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{32}$/.test(value);
+}
+
 /** Stable ids for the two app-owned storage roots. */
 export type StorageRootId = "app-data" | "app-config";
 

@@ -3,6 +3,7 @@ import {
   MAX_IMPORT_PATHS,
   MAX_IPC_PARAM_BYTES,
   SIDECAR_METHODS,
+  isBookUid,
   isValidBookId,
   isValidLibraryPath,
   parseMemberPath,
@@ -317,13 +318,10 @@ function validateEditionLink(record: Record<string, unknown>): void {
   }
 }
 
-const BOOK_UID_RE = /^[0-9a-f]{32}$/;
 const PROVIDER_STATUSES = new Set(["want_to_read", "reading", "paused", "finished", "dropped"]);
 
 function requireBookUid(value: unknown): void {
-  if (typeof value !== "string" || !BOOK_UID_RE.test(value)) {
-    throw policyError("invalid bookUid");
-  }
+  if (!isBookUid(value)) throw policyError("invalid bookUid");
 }
 
 function requireNonEmptyString(value: unknown, label: string, maxLength: number): void {

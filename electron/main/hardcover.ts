@@ -12,7 +12,6 @@ export {
 } from "./hardcoverConstants";
 export { HardcoverAdapter } from "./hardcoverClient";
 export { HardcoverMatcher, type HardcoverMatchingDeps } from "./hardcoverMatching";
-export { parseHardcoverLink, type LinkTarget } from "./hardcoverFacts";
 export type {
   HardcoverAdapterDeps,
   HardcoverCredentials,

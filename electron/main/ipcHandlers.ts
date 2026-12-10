@@ -4,6 +4,7 @@ import {
   IPC_CHANNELS,
   MAX_CLIPBOARD_TEXT_BYTES,
   isAllowedSenderUrl,
+  isBookUid,
   isStorageRootId,
   isValidBookId,
   isValidLibraryLocationId,
@@ -97,8 +98,6 @@ function requireAppSender(event: SenderEvent): void {
   }
 }
 
-const MATCH_BOOK_UID_RE = /^[0-9a-f]{32}$/;
-
 /** Matching params are checked here too: the Path-B channels skip ipcPolicy. */
 function matchParams(request: unknown): Record<string, unknown> {
   if (request === null || typeof request !== "object" || Array.isArray(request)) {
@@ -108,9 +107,7 @@ function matchParams(request: unknown): Record<string, unknown> {
 }
 
 function matchBookUid(value: unknown): string {
-  if (typeof value !== "string" || !MATCH_BOOK_UID_RE.test(value)) {
-    throw new SidecarError("invalid bookUid");
-  }
+  if (!isBookUid(value)) throw new SidecarError("invalid bookUid");
   return value;
 }
 
