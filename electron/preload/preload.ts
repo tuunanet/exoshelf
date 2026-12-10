@@ -19,7 +19,7 @@ import type {
   HardcoverCandidate,
   HardcoverMatchOutcome,
   HardcoverUserBook,
-} from "../../frontend/src/types/hardcover";
+} from "../shared/hardcoverMatch";
 import type { HardcoverStatus } from "../shared/hardcoverStatus";
 import type { StorageReport } from "../shared/storageReport";
 

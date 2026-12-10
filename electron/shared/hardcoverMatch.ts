@@ -1,9 +1,9 @@
 /**
- * Renderer-side types for the Hardcover matching surface (slice 2).
+ * Shared types for the Hardcover matching surface (slice 2).
  *
  * Single source of truth: the electron adapter serializes these shapes from
  * `electron/main/hardcoverMatching.ts` and the sidecar RPC returns them with
- * camelCase fields. Do not redefine them elsewhere — import from here.
+ * camelCase fields. Main, preload, and the renderer all import from here.
  */
 
 /** One Hardcover edition as cached beside the match. */

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { HardcoverCandidate } from "@/types/hardcover";
+import type { HardcoverCandidate } from "../../../../../electron/shared/hardcoverMatch";
 import type { Book } from "@/types/domain";
 import type { HardcoverMatchController } from "@/hooks/useHardcoverMatch";
 

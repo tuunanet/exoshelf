@@ -38,16 +38,21 @@ import {
  * call site that hides its method behind a value this scan cannot read.
  */
 function bridgeInvokeSites(): { literals: string[]; dynamic: string[] } {
-  const source = fs.readFileSync(path.resolve(process.cwd(), "src/lib/bridge.ts"), "utf8");
-  // Cut only the private helper's own definition (declaration plus preload
-  // passthrough), so every other line stays in the scan: a call site hiding
-  // on a line that mentions `.invoke(` must land in `dynamic`, not vanish.
-  const body = source.replace(/async function invoke[\s\S]*?\n\}/, "");
+  // `bridge.ts` re-exports the hardcover wrappers from `hardcoverBridge.ts`,
+  // so the scan must read both to cover every literal invoke call site.
+  const files = ["src/lib/bridge.ts", "src/lib/hardcoverBridge.ts"];
   const literals: string[] = [];
   const dynamic: string[] = [];
-  for (const match of body.matchAll(/invoke(?:<[^>]*>)?\(\s*(?:"([^"]+)"|(\S+))/g)) {
-    if (match[1] !== undefined) literals.push(match[1]);
-    else dynamic.push(match[2] ?? "");
+  for (const file of files) {
+    const source = fs.readFileSync(path.resolve(process.cwd(), file), "utf8");
+    // Cut only the private helper's own definition (declaration plus preload
+    // passthrough), so every other line stays in the scan: a call site hiding
+    // on a line that mentions `.invoke(` must land in `dynamic`, not vanish.
+    const body = source.replace(/async function invoke[\s\S]*?\n\}/, "");
+    for (const match of body.matchAll(/invoke(?:<[^>]*>)?\(\s*(?:"([^"]+)"|(\S+))/g)) {
+      if (match[1] !== undefined) literals.push(match[1]);
+      else dynamic.push(match[2] ?? "");
+    }
   }
   return { literals, dynamic };
 }

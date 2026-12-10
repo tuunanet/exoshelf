@@ -1,6 +1,6 @@
 /**
  * Request shapes the renderer sends to the matching channels (slice 2). The
- * payload shapes live in `frontend/src/types/hardcover.ts`; these are only
+ * payload shapes live in `electron/shared/hardcoverMatch.ts`; these are only
  * the arguments, shared so preload, main, and the bridge describe them
  * identically.
  */

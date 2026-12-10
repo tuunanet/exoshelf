@@ -56,6 +56,8 @@ export interface HarnessOptions {
   searchIds?: number[];
   /** Delay inside the fake GraphQL handler; exposes parallel match attempts. */
   graphqlDelayMs?: number;
+  /** `me` shape the reader-library query answers with; default matches the schema. */
+  userBookShape?: "list" | "object";
 }
 
 function sleep(ms: number): Promise<void> {
@@ -256,19 +258,19 @@ async function answerCatalog(
       return { body: { data: { books: catalog.filter((book) => book.id === variables?.id) } } };
     case "BooksBySlug":
       return { body: { data: { books: catalog.filter((book) => book.slug === variables?.slug) } } };
-    case "ReaderUserBook":
-      return {
-        body: {
-          data: {
-            me: {
-              user_books: (options.library?.[Number(variables?.bookId)] ?? []).map((entry) => ({
-                rating: entry.rating ?? null,
-                user_book_status: { status: entry.status ?? "Want to Read", slug: "want_to_read" },
-              })),
-            },
-          },
-        },
-      };
+    case "ReaderUserBook": {
+      const userBooks = (options.library?.[Number(variables?.bookId)] ?? []).map((entry) => ({
+        rating: entry.rating ?? null,
+        user_book_status: { status: entry.status ?? "Want to Read", slug: "want_to_read" },
+      }));
+      // Hardcover's schema declares `me(...): [users!]!`; the object form is
+      // only tolerated for older answers.
+      const me =
+        options.userBookShape === "object"
+          ? { user_books: userBooks }
+          : [{ user_books: userBooks }];
+      return { body: { data: { me } } };
+    }
     default:
       return undefined;
   }

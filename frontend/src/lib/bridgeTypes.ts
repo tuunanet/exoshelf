@@ -20,7 +20,7 @@ import type {
   HardcoverMatchOutcome,
   HardcoverMatchState,
   HardcoverUserBook,
-} from "@/types/hardcover";
+} from "../../../electron/shared/hardcoverMatch";
 
 export type {
   HardcoverAcceptRequest,

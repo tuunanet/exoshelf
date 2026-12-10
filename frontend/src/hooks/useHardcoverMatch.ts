@@ -12,7 +12,7 @@ import type {
   HardcoverCandidate,
   HardcoverMatchOutcome,
   HardcoverMatchState,
-} from "@/types/hardcover";
+} from "../../../electron/shared/hardcoverMatch";
 
 type Attempt = {
   bookUid: string;
@@ -25,9 +25,9 @@ export interface HardcoverMatchController {
   state: HardcoverMatchState | null;
   matching: boolean;
   outcome: HardcoverMatchOutcome | null;
-  candidates: HardcoverCandidate[];
   error: string | null;
-  refresh: () => Promise<void>;
+  /** Re-reads the stored state; resolves the fresh state for the caller. */
+  refresh: () => Promise<HardcoverMatchState | null>;
   retry: () => Promise<void>;
   search: (title: string, author: string) => Promise<HardcoverCandidate[]>;
   accept: (hardcoverBookId: number) => Promise<void>;
@@ -54,13 +54,14 @@ export function useHardcoverMatch(book: Book, show: boolean): HardcoverMatchCont
   const current = loaded !== null && loaded.bookUid === bookUid ? loaded.state : null;
   const currentAttempt = attempt !== null && attempt.bookUid === bookUid ? attempt : null;
 
-  const refresh = useCallback(async () => {
-    if (bookUid === null) return;
+  const refresh = useCallback(async (): Promise<HardcoverMatchState | null> => {
+    if (bookUid === null) return null;
     const state = await getProviderMatchState(bookUid);
     setLoaded({ bookUid, state });
     if (!state.match) {
       setAttempt({ bookUid, phase: "done", outcome: null, error: null });
     }
+    return state;
   }, [bookUid]);
 
   const retry = useCallback(async () => {
@@ -85,26 +86,9 @@ export function useHardcoverMatch(book: Book, show: boolean): HardcoverMatchCont
     let cancelled = false;
     void (async () => {
       try {
-        const state = await getProviderMatchState(bookUid);
-        if (cancelled) return;
-        setLoaded({ bookUid, state });
-        if (state.match) {
-          setAttempt({ bookUid, phase: "done", outcome: null, error: null });
-          return;
-        }
-        setAttempt({ bookUid, phase: "matching", outcome: null, error: null });
-        const outcome = await hardcoverMatchBook({
-          bookUid,
-          isbn: book.isbn,
-          title: book.title,
-          author: book.author,
-        });
-        if (cancelled) return;
-        setAttempt({ bookUid, phase: "done", outcome, error: null });
-        if (outcome.outcome === "linked") {
-          const next = await getProviderMatchState(bookUid);
-          if (!cancelled) setLoaded({ bookUid, state: next });
-        }
+        const state = await refresh();
+        if (cancelled || state === null || state.match) return;
+        await retry();
       } catch (err) {
         if (!cancelled) {
           setAttempt({ bookUid, phase: "done", outcome: null, error: toMessage(err) });
@@ -114,7 +98,7 @@ export function useHardcoverMatch(book: Book, show: boolean): HardcoverMatchCont
     return () => {
       cancelled = true;
     };
-  }, [show, bookUid, book.isbn, book.title, book.author]);
+  }, [show, bookUid, refresh, retry]);
 
   useEffect(() => {
     if (!show || bookUid === null) return;
@@ -168,7 +152,6 @@ export function useHardcoverMatch(book: Book, show: boolean): HardcoverMatchCont
       !state?.match &&
       currentAttempt?.phase !== "done",
     outcome,
-    candidates: outcome?.outcome === "suggestions" ? outcome.candidates : [],
     error,
     refresh,
     retry,

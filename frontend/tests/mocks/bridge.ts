@@ -11,7 +11,7 @@ import type {
   HardcoverCandidate,
   HardcoverMatchOutcome,
   HardcoverUserBook,
-} from "@/types/hardcover";
+} from "../../../electron/shared/hardcoverMatch";
 import type { HardcoverStatus, StorageReport, StorageRootId } from "@/lib/bridge";
 
 /**

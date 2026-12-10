@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
-import type { HardcoverFacts } from "@/types/hardcover";
+import type { HardcoverFacts } from "../../../electron/shared/hardcoverMatch";
 import { UID_A, UID_B, graphqlRequests, harness, seed, type Harness } from "./matchingHarness";
 
 describe("HardcoverMatcher manual matching", () => {
@@ -88,7 +88,7 @@ describe("HardcoverMatcher manual matching", () => {
     expect(JSON.parse(searchRequest!).variables.q).toBe("Alpha Ada Author");
   });
 
-  it("reads the reader's own user book and stores it beside the match", async () => {
+  it("reads the reader's own user book from the list-shaped me and stores it", async () => {
     current = await harness({ library: { 42: [{ rating: 4.5, status: "Currently Reading" }] } });
 
     const userBook = await current.matcher.readUserBook({ bookUid: UID_A, hardcoverBookId: 42 });
@@ -105,12 +105,31 @@ describe("HardcoverMatcher manual matching", () => {
     });
   });
 
-  it("returns null for a book that is not in the reader's library", async () => {
+  it("tolerates an object-shaped me from an older answer", async () => {
+    current = await harness({
+      library: { 42: [{ rating: 3, status: "Read" }] },
+      userBookShape: "object",
+    });
+
+    const userBook = await current.matcher.readUserBook({ bookUid: UID_A, hardcoverBookId: 42 });
+
+    expect(userBook).toEqual({ rating: 3, status: "Read" });
+  });
+
+  it("clears the cached user book for a book outside the reader's library", async () => {
     current = await harness({ library: {} });
 
     const userBook = await current.matcher.readUserBook({ bookUid: UID_A, hardcoverBookId: 42 });
 
     expect(userBook).toBeNull();
-    expect(current.sidecar.methods()).toEqual([]);
+    expect(
+      current.sidecar.calls.find((entry) => entry.method === "set_provider_match_user_book")
+        ?.params,
+    ).toEqual({
+      bookUid: UID_A,
+      provider: "hardcover",
+      rating: null,
+      status: null,
+    });
   });
 });
