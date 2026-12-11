@@ -3,6 +3,7 @@ import {
   clearBookCoverOverride,
   embedBookMetadata,
   getBookMetadata,
+  hardcoverApplyMetadata,
   resetBookMetadata,
   setBookCover,
 } from "@/lib/bridge";
@@ -101,8 +102,8 @@ export function useBookMetadata(bookId: number | null) {
    * message.
    */
   const embed = useCallback(
-    async (form: MetadataFields) => {
-      if (bookId === null) return;
+    async (form: MetadataFields): Promise<boolean> => {
+      if (bookId === null) return false;
       setEmbedding(true);
       setEmbedFailure(null);
       setEmbedDone(null);
@@ -110,10 +111,31 @@ export function useBookMetadata(bookId: number | null) {
         const view = await embedBookMetadata(bookId, form);
         setLoaded({ bookId, metadata: view, error: null });
         setEmbedDone({ bookId });
+        return true;
       } catch (err) {
         setEmbedFailure({ bookId, error: toMessage(err) });
+        return false;
       } finally {
         setEmbedding(false);
+      }
+    },
+    [bookId],
+  );
+
+  const applyOverrides = useCallback(
+    async (bookUid: string, form: MetadataFields, applyCover: boolean) => {
+      if (bookId === null) return;
+      setSaving(true);
+      setEmbedFailure(null);
+      setEmbedDone(null);
+      try {
+        const view = await hardcoverApplyMetadata({ bookId, bookUid, form, applyCover });
+        setLoaded({ bookId, metadata: view, error: null });
+      } catch (err) {
+        setEmbedFailure({ bookId, error: toMessage(err) });
+        throw err;
+      } finally {
+        setSaving(false);
       }
     },
     [bookId],
@@ -135,6 +157,7 @@ export function useBookMetadata(bookId: number | null) {
     changeCover,
     restoreCover,
     embed,
+    applyOverrides,
   };
 }
 

@@ -18,6 +18,34 @@ pub async fn load_book_file(pool: &SqlitePool, book_id: i64) -> Result<Vec<u8>, 
     Ok(bytes)
 }
 
+/// The bounded page count of a durable book's local PDF, or `None` when the
+/// book has no file, the file is not a PDF, or the parser rejects it. The
+/// count runs in the sandboxed document worker under the same quotas a parse
+/// enforces (R-2), like every other `pdf/` entry point (W-1); the renderer
+/// memoizes the number per mount.
+pub async fn count_book_pages(
+    pool: &SqlitePool,
+    book_uid: &str,
+) -> Result<Option<usize>, AppError> {
+    let mut conn = pool.acquire().await?;
+    let Some(path) = books::active_path_for_uid(&mut conn, book_uid).await? else {
+        return Ok(None);
+    };
+    drop(conn);
+    if BookFormat::from_path(&path) != Some(BookFormat::Pdf) {
+        return Ok(None);
+    }
+    let Ok(client) = crate::worker::WorkerClient::locate() else {
+        return Ok(None);
+    };
+    Ok(client
+        .pdf_page_count(
+            std::path::Path::new(&path),
+            &crate::limits::ResourceLimits::DEFAULTS,
+        )
+        .ok())
+}
+
 /// Build the EPUB reading session (Readium manifest + positions list) for a
 /// stored book. Called when the reader opens an EPUB; the renderer consumes
 /// the two documents over the `exoshelf://` protocol like any Readium webpub.

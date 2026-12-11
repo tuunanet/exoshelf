@@ -308,7 +308,17 @@ export const SIDECAR_METHODS: ReadonlySet<string> = new Set([
   "sync_set_device_name",
   "sync_set_auto_retry",
   "sync_diagnostics",
+  "hardcover_set_enabled",
+  "get_provider_match_state",
+  "set_provider_match_edition",
+  "move_to_provider_position",
+  "count_book_pages",
 ]);
+
+/** The durable book uid a book-keyed call carries: 32 lowercase hex chars. */
+export function isBookUid(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{32}$/.test(value);
+}
 
 /** Stable ids for the two app-owned storage roots. */
 export type StorageRootId = "app-data" | "app-config";
@@ -336,6 +346,17 @@ export const IPC_CHANNELS = {
   copyLibraryLocationPath: "exoshelf:copy-library-location-path",
   copyText: "exoshelf:copy-text",
   clearCache: "exoshelf:clear-cache",
+  hardcoverSignIn: "exoshelf:hardcover-sign-in",
+  hardcoverSignOut: "exoshelf:hardcover-sign-out",
+  hardcoverStatus: "exoshelf:hardcover-status",
+  hardcoverMatchBook: "exoshelf:hardcover-match-book",
+  hardcoverSearchBooks: "exoshelf:hardcover-search-books",
+  hardcoverAcceptMatch: "exoshelf:hardcover-accept-match",
+  hardcoverPasteLink: "exoshelf:hardcover-paste-link",
+  hardcoverReadUserBook: "exoshelf:hardcover-read-user-book",
+  hardcoverSetRating: "exoshelf:hardcover-set-rating",
+  hardcoverReadComparison: "exoshelf:hardcover-read-comparison",
+  hardcoverApplyMetadata: "exoshelf:hardcover-apply-metadata",
   event: "exoshelf:event",
 } as const;
 

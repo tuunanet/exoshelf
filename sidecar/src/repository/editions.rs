@@ -157,26 +157,11 @@ pub async fn link_editions(
         .flatten();
         match source_percent {
             Some(percent) => {
-                sqlx::query(
-                    "INSERT INTO reading_progress (book_uid, progress_percent) VALUES (?1, ?2) \
-                     ON CONFLICT(book_uid) DO UPDATE SET \
-                         chapter_href = NULL, \
-                         cfi = NULL, \
-                         character_offset = NULL, \
-                         page_number = NULL, \
-                         scroll_offset = NULL, \
-                         progress_percent = excluded.progress_percent, \
-                         locator = NULL, \
-                         progression = NULL, \
-                         locations = NULL, \
-                         engine = NULL, \
-                         schema_version = NULL, \
-                         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
-                )
-                .bind(&target.uid)
-                .bind(percent)
-                .execute(&mut *tx)
-                .await?;
+                sqlx::query(crate::repository::reading_progress::UPSERT_PERCENT_CLEARING_PLACE)
+                    .bind(&target.uid)
+                    .bind(percent)
+                    .execute(&mut *tx)
+                    .await?;
                 sqlx::query("UPDATE book_records SET progress_percent = ?2 WHERE uid = ?1")
                     .bind(&target.uid)
                     .bind(percent)

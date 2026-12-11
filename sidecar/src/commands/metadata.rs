@@ -1,8 +1,12 @@
+use base64::engine::general_purpose::STANDARD as BASE64;
+use base64::Engine;
+
 use crate::commands::emit_book_changed;
 use crate::domain::{Book, BookMetadata, MetadataFields};
 use crate::error::AppError;
 use crate::rpc::EventEmitter;
 use crate::services::metadata as service;
+use crate::services::metadata_apply;
 use crate::AppState;
 
 /// The full curation view of a book: effective metadata (what every reader
@@ -65,6 +69,37 @@ pub async fn clear_book_cover_override(
     book_id: i64,
 ) -> Result<Book, AppError> {
     let book = service::clear_book_cover_override(&state.db, book_id).await?;
+    emit_book_changed(state, events, book_id).await?;
+    Ok(book)
+}
+
+/// Apply the Hardcover comparison dialog's picks as metadata overrides only:
+/// the source file is never rewritten (no embed). Emits `library-changed`.
+pub async fn apply_book_metadata(
+    state: &AppState,
+    events: &EventEmitter,
+    book_id: i64,
+    form: MetadataFields,
+) -> Result<BookMetadata, AppError> {
+    let view = metadata_apply::apply_form_overrides(&state.db, book_id, &form).await?;
+    emit_book_changed(state, events, book_id).await?;
+    Ok(view)
+}
+
+/// Replace a cover with image bytes downloaded by the Hardcover adapter. The
+/// bytes are sniffed and copied into the artwork cache. Emits
+/// `library-changed`.
+pub async fn set_book_cover_bytes(
+    state: &AppState,
+    events: &EventEmitter,
+    book_id: i64,
+    bytes: String,
+) -> Result<Book, AppError> {
+    let data = BASE64
+        .decode(&bytes)
+        .map_err(|err| AppError::InvalidInput(format!("bytes is not base64: {err}")))?;
+    let covers = crate::covers_dir(&state.db_path);
+    let book = metadata_apply::set_cover_bytes(&state.db, book_id, &data, &covers).await?;
     emit_book_changed(state, events, book_id).await?;
     Ok(book)
 }

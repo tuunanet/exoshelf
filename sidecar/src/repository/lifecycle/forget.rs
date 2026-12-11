@@ -12,8 +12,8 @@ use super::{expires_at, now};
 
 /// Clear the user-owned state while keeping the durable identity and the
 /// current file. Progress, annotations, collection membership, metadata
-/// overrides (and the customized lists), and provider links go; the effective
-/// metadata falls back to the source file.
+/// overrides (and the customized lists), provider links, and the cached
+/// match/miss go; the effective metadata falls back to the source file.
 pub async fn reset(pool: &SqlitePool, book_id: i64) -> Result<(), AppError> {
     let uid = metadata::book_uid_for_id(pool, book_id)
         .await?
@@ -29,6 +29,8 @@ pub async fn reset(pool: &SqlitePool, book_id: i64) -> Result<(), AppError> {
         "book_authors",
         "book_subjects",
         "book_provider_links",
+        "provider_match_cache",
+        "provider_match_miss",
     ] {
         sqlx::query(&format!("DELETE FROM {table} WHERE book_uid = ?1"))
             .bind(&uid)

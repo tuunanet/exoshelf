@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,17 +10,20 @@ import { BookFileLocations } from "./BookFileLocations";
 import { BookReadingActions } from "./BookReadingActions";
 import { ForgetBookDialog } from "./ForgetBookDialog";
 import { BookHighlightsPanel } from "./BookHighlightsPanel";
+import { HardcoverMatchPanel } from "./hardcover/HardcoverMatchPanel";
+import { HardcoverSection } from "./hardcover/HardcoverSection";
 import { MetadataPanel } from "./MetadataPanel";
 import { ResetBookDialog } from "./ResetBookDialog";
 import { ValueChip } from "./metadata/ValueChip";
 import { useBookActions, userFacing } from "@/hooks/useBookActions";
 import { useBookFiles } from "@/hooks/useBookFiles";
 import { useBookMetadata } from "@/hooks/useBookMetadata";
+import { useHardcoverMatch } from "@/hooks/useHardcoverMatch";
 import { useLibrary } from "@/hooks/useLibrary";
 import { sectionTitle } from "@/components/library/sections";
 import { useAppDispatch, useAppState, type DetailTab } from "@/state/appState";
-import { providerLinkLabel } from "@/lib/providers";
-import { linkBookEdition } from "@/lib/bridge";
+import { showsHardcoverSurfaces, useHardcover } from "@/state/hardcoverState";
+import { hardcoverReadUserBook, linkBookEdition } from "@/lib/bridge";
 import type { Book, BookFile, CollectionSummary } from "@/lib/bridge";
 import type { LocateResult } from "@/types/domain";
 import { LocateConflictDialog } from "./LocateConflictDialog";
@@ -335,6 +338,24 @@ function BookOverviewTab({
   onReset,
   onForget,
 }: BookOverviewTabProps) {
+  const hardcover = useHardcover();
+  const showHardcover = showsHardcoverSurfaces(hardcover?.status ?? null);
+  const match = useHardcoverMatch(book, showHardcover);
+  const [changing, setChanging] = useState(false);
+  const matchBookId = match.state?.match?.facts.hardcoverBookId ?? null;
+  const readRef = useRef(new Set<string>());
+
+  useEffect(() => {
+    if (!showHardcover || matchBookId === null || !book.bookUid) return;
+    const key = `${book.bookUid}:${matchBookId}`;
+    if (readRef.current.has(key)) return;
+    readRef.current.add(key);
+    // A failed display read leaves the cached user book in place; the next match does not poll.
+    void hardcoverReadUserBook({ bookUid: book.bookUid, hardcoverBookId: matchBookId }).catch(
+      () => {},
+    );
+  }, [showHardcover, book.bookUid, matchBookId]);
+
   return (
     <>
       {book.description && (
@@ -389,21 +410,6 @@ function BookOverviewTab({
         </div>
       </div>
 
-      <div className="mt-8">
-        <h3 className="text-sm font-medium text-muted-foreground">Provider links</h3>
-        <div data-testid="detail-providers" className="mt-2 flex flex-wrap gap-1.5">
-          {(book.providerLinks ?? []).length === 0 ? (
-            <p className="text-sm text-muted-foreground">Not linked to a reading service.</p>
-          ) : (
-            (book.providerLinks ?? []).map((link) => (
-              <Badge key={`${link.provider}:${link.remoteId}`} variant="secondary">
-                {providerLinkLabel(link)}
-              </Badge>
-            ))
-          )}
-        </div>
-      </div>
-
       <BookEditions book={book} />
 
       <div className="mt-8 rounded-md border p-4">
@@ -422,6 +428,27 @@ function BookOverviewTab({
           </Button>
         </div>
       </div>
+
+      {showHardcover && (
+        <div data-testid="hardcover-surface" className="mt-8">
+          {match.state?.match && !changing ? (
+            <HardcoverSection
+              book={book}
+              state={match.state}
+              onChangeMatch={() => setChanging(true)}
+            />
+          ) : (
+            <HardcoverMatchPanel
+              key={book.id}
+              book={book}
+              match={match}
+              changing={changing && Boolean(match.state?.match)}
+              onCancelChange={() => setChanging(false)}
+              onAccepted={() => setChanging(false)}
+            />
+          )}
+        </div>
+      )}
     </>
   );
 }

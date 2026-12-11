@@ -1,6 +1,26 @@
 import { vi, type Mock } from "vite-plus/test";
 
-import type { StorageReport, StorageRootId } from "@/lib/bridge";
+import type {
+  HardcoverAcceptRequest,
+  HardcoverMatchRequest,
+  HardcoverPasteRequest,
+  HardcoverRatingRequest,
+  HardcoverSearchRequest,
+  HardcoverUserBookRequest,
+} from "../../../electron/shared/hardcoverRequests";
+import type {
+  HardcoverCandidate,
+  HardcoverMatchOutcome,
+  HardcoverUserBook,
+} from "../../../electron/shared/hardcoverMatch";
+import type {
+  HardcoverApplyMetadataRequest,
+  HardcoverBookMetadata,
+  HardcoverComparison,
+  HardcoverComparisonRequest,
+  HardcoverMetadataForm,
+} from "../../../electron/shared/hardcoverCompare";
+import type { HardcoverStatus, StorageReport, StorageRootId } from "@/lib/bridge";
 
 /**
  * Fake of the `window.exoshelf` preload bridge (electron/preload). App code
@@ -53,6 +73,87 @@ export const copyLibraryLocationPathMock: Mock<(locationId: number) => Promise<v
 );
 export const copyTextMock: Mock<(text: string) => Promise<void>> = vi.fn(async () => {});
 export const clearCacheMock: Mock<() => Promise<number>> = vi.fn(async () => 0);
+export const hardcoverStatusMock: Mock<() => Promise<HardcoverStatus>> = vi.fn(async () => ({
+  enabled: false,
+  signedIn: false,
+  username: null,
+  error: null,
+}));
+export const hardcoverSignInMock: Mock<() => Promise<HardcoverStatus>> = vi.fn(async () => ({
+  enabled: true,
+  signedIn: true,
+  username: "Reader",
+  error: null,
+}));
+export const hardcoverSignOutMock: Mock<() => Promise<HardcoverStatus>> = vi.fn(async () => ({
+  enabled: true,
+  signedIn: false,
+  username: null,
+  error: null,
+}));
+export const hardcoverMatchBookMock: Mock<
+  (request: HardcoverMatchRequest) => Promise<HardcoverMatchOutcome>
+> = vi.fn(async () => ({ outcome: "not-found" }));
+export const hardcoverSearchBooksMock: Mock<
+  (request: HardcoverSearchRequest) => Promise<{ candidates: HardcoverCandidate[] }>
+> = vi.fn(async () => ({ candidates: [] }));
+export const hardcoverAcceptMatchMock: Mock<
+  (request: HardcoverAcceptRequest) => Promise<Record<string, never>>
+> = vi.fn(async () => ({}));
+export const hardcoverPasteLinkMock: Mock<
+  (request: HardcoverPasteRequest) => Promise<Record<string, never>>
+> = vi.fn(async () => ({}));
+export const hardcoverReadUserBookMock: Mock<
+  (request: HardcoverUserBookRequest) => Promise<HardcoverUserBook | null>
+> = vi.fn(async () => null);
+export const hardcoverSetRatingMock: Mock<
+  (request: HardcoverRatingRequest) => Promise<HardcoverUserBook>
+> = vi.fn(async () => ({ rating: null, status: null }));
+
+const EMPTY_METADATA_FORM: HardcoverMetadataForm = {
+  title: "",
+  subtitle: null,
+  publisher: null,
+  language: null,
+  isbn: null,
+  description: null,
+  publicationDate: null,
+  series: null,
+  seriesIndex: null,
+  authors: [],
+  subjects: [],
+};
+
+export const hardcoverReadComparisonMock: Mock<
+  (request: HardcoverComparisonRequest) => Promise<HardcoverComparison>
+> = vi.fn(async () => ({
+  hardcoverBookId: 1,
+  coverPath: null,
+  fields: { ...EMPTY_METADATA_FORM },
+}));
+
+export const hardcoverApplyMetadataMock: Mock<
+  (request: HardcoverApplyMetadataRequest) => Promise<HardcoverBookMetadata>
+> = vi.fn(async (request) => ({
+  bookId: request.bookId,
+  effective: request.form,
+  source: { ...EMPTY_METADATA_FORM },
+  overridden: {
+    title: false,
+    subtitle: false,
+    publisher: false,
+    language: false,
+    isbn: false,
+    description: false,
+    publicationDate: false,
+    series: false,
+    cover: false,
+    authors: false,
+    subjects: false,
+  },
+  coverPath: null,
+  sourceCoverPath: null,
+}));
 export const fetchBookBytesMock: Mock<(bookId: number, format: string) => Promise<ArrayBuffer>> =
   vi.fn(async () => new ArrayBuffer(16));
 export const pathForFileMock: Mock<(file: File) => string> = vi.fn(
@@ -91,6 +192,20 @@ export function installExoShelfMock(): void {
     copyLibraryLocationPath: (locationId: number) => copyLibraryLocationPathMock(locationId),
     copyText: (text: string) => copyTextMock(text),
     clearCache: () => clearCacheMock(),
+    hardcoverStatus: () => hardcoverStatusMock(),
+    hardcoverSignIn: () => hardcoverSignInMock(),
+    hardcoverSignOut: () => hardcoverSignOutMock(),
+    hardcoverMatchBook: (request: HardcoverMatchRequest) => hardcoverMatchBookMock(request),
+    hardcoverSearchBooks: (request: HardcoverSearchRequest) => hardcoverSearchBooksMock(request),
+    hardcoverAcceptMatch: (request: HardcoverAcceptRequest) => hardcoverAcceptMatchMock(request),
+    hardcoverPasteLink: (request: HardcoverPasteRequest) => hardcoverPasteLinkMock(request),
+    hardcoverReadUserBook: (request: HardcoverUserBookRequest) =>
+      hardcoverReadUserBookMock(request),
+    hardcoverSetRating: (request: HardcoverRatingRequest) => hardcoverSetRatingMock(request),
+    hardcoverReadComparison: (request: HardcoverComparisonRequest) =>
+      hardcoverReadComparisonMock(request),
+    hardcoverApplyMetadata: (request: HardcoverApplyMetadataRequest) =>
+      hardcoverApplyMetadataMock(request),
     fetchBookBytes: (bookId: number, format: string) => fetchBookBytesMock(bookId, format),
     pathForFile: (file: File) => pathForFileMock(file),
   };

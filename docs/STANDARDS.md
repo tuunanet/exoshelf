@@ -98,8 +98,10 @@ Test changes are judged by `docs/TESTING.md` "Rules for agents": what makes a te
 - UI primitives come from shadcn/ui (`pnpm dlx shadcn add <component>`;
   config in `frontend/components.json`); icons come from `lucide-react`, so
   do not hand-roll SVG icons or primitive replacements.
-- Local-first desktop app, SQLite only: no network services, Docker,
-  PostgreSQL, Redis, or backend server.
+- Local-first desktop app, SQLite only: no backend network services, Docker,
+  PostgreSQL, Redis, or server. The one outbound HTTP client is the optional
+  Hardcover adapter in the Electron main process (ADR 0025); the renderer and
+  the Rust sidecar stay socket-free.
 
 ## User interface
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { beforeEach, describe, expect, it } from "vite-plus/test";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
@@ -6,17 +6,28 @@ import { BookDetail } from "@/components/books/BookDetail";
 import { AppShell } from "@/components/layout/AppShell";
 import { ThemeStateProvider } from "@/state/ThemeStateProvider";
 import { AppStateProvider } from "@/state/AppStateProvider";
+import { HardcoverProvider } from "@/state/HardcoverProvider";
 import { LibraryDataProvider } from "@/state/LibraryDataProvider";
 import type { AppState } from "@/state/appState";
-import { makeBook, makeBookFile, makeProviderLink } from "./factories";
-import { invokeMock, mockInvoke, pickBookFileMock } from "./mocks/bridge";
+import type { HardcoverStatus } from "@/lib/bridge";
+import { makeBook, makeBookFile } from "./factories";
+import { hardcoverStatusMock, invokeMock, mockInvoke, pickBookFileMock } from "./mocks/bridge";
+
+const OFF: HardcoverStatus = {
+  enabled: false,
+  signedIn: false,
+  username: null,
+  error: null,
+};
 
 function renderDetail(
   state: Partial<AppState> = {},
   books: ReturnType<typeof makeBook>[] = [makeBook()],
   files = [makeBookFile()],
   extraResponses: Record<string, unknown> = {},
+  hardcover: HardcoverStatus = OFF,
 ) {
+  hardcoverStatusMock.mockResolvedValue(hardcover);
   mockInvoke({
     get_library_stats: { bookCount: books.length, collectionCount: 0 },
     list_books: books,
@@ -34,14 +45,20 @@ function renderDetail(
         ...state,
       }}
     >
-      <LibraryDataProvider>
-        <BookDetail />
-      </LibraryDataProvider>
+      <HardcoverProvider>
+        <LibraryDataProvider>
+          <BookDetail />
+        </LibraryDataProvider>
+      </HardcoverProvider>
     </AppStateProvider>,
   );
 }
 
 describe("BookDetail", () => {
+  beforeEach(() => {
+    hardcoverStatusMock.mockResolvedValue(OFF);
+  });
+
   it("renders cover, title, author, and the facts table", async () => {
     renderDetail();
 
@@ -84,17 +101,6 @@ describe("BookDetail", () => {
       "/tmp/library/minimal.epub",
     );
     expect(screen.queryByTestId("detail-file-remove-1")).not.toBeInTheDocument();
-  });
-
-  it("shows a provider link that survived the file", async () => {
-    renderDetail({}, [
-      makeBook({
-        providerLinks: [makeProviderLink({ provider: "hardcover", status: "finished" })],
-      }),
-    ]);
-
-    await screen.findByTestId("detail-title");
-    expect(screen.getByTestId("detail-providers")).toHaveTextContent("Hardcover · Finished");
   });
 
   it("shows a PDF badge and em-dashes for missing fields", async () => {

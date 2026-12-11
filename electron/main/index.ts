@@ -9,6 +9,8 @@ import {
   session,
   shell,
   clipboard,
+  net,
+  safeStorage,
 } from "electron";
 import fs from "node:fs";
 import os from "node:os";
@@ -25,6 +27,10 @@ import { handleProtocolRequest } from "./protocolHandler";
 import { makeProtocolSources } from "./protocolSources";
 import { IssuedPaths } from "./ipcPolicy";
 import { registerIpcHandlers } from "./ipcHandlers";
+import { HardcoverAdapter, HardcoverMatcher, HardcoverProgressSync } from "./hardcover";
+import type { HardcoverStateStore, HardcoverStatus } from "./hardcover";
+import { createHardcoverSurface } from "./hardcoverSurface";
+import { createHardcoverSecretStore } from "./hardcoverSecrets";
 import {
   assertRendererIsolation,
   isAllowedAppNavigation,
@@ -35,8 +41,6 @@ import {
 import { APP_UI_CSP } from "../shared/appCsp";
 import { parseExternalHttpUrl } from "../shared/linkPolicy";
 import { APP_ORIGIN, PRIVILEGED_SCHEMES } from "../shared/pathSchema";
-
-/** Electron main process (docs/ARCHITECTURE.md): window lifecycle, dialogs, the scoped protocols, and the Rust sidecar. Plumbing only, no business logic. */
 
 const BOOT_START = performance.now();
 const bootElapsed = (label: string): void => {
@@ -108,7 +112,6 @@ let gpuCrashCount = 0;
 
 Menu.setApplicationMenu(null);
 
-// Registered before app ready; corsEnabled matters because the renderer fetches this scheme cross-origin.
 protocol.registerSchemesAsPrivileged([...PRIVILEGED_SCHEMES]);
 
 function appDataDir(): string {
@@ -232,7 +235,6 @@ function appIcon(): Electron.NativeImage | undefined {
 }
 
 function createWindow(forward: (name: string, payload: unknown) => void): BrowserWindow {
-  // X-1: isolation flags are explicit; the assertion fails startup if one drifts.
   const webPreferences: Electron.WebPreferences = {
     preload: path.join(__dirname, "preload.cjs"),
     ...RENDERER_ISOLATION,
@@ -276,7 +278,6 @@ function createWindow(forward: (name: string, payload: unknown) => void): Browse
     bootElapsed("window shown");
   });
 
-  // X-5/X-3: only canonical http(s) reach the browser; the top frame stays on the app origin.
   window.webContents.setWindowOpenHandler(({ url }) => {
     openExternalIfValid(url);
     return { action: "deny" };
@@ -286,7 +287,6 @@ function createWindow(forward: (name: string, payload: unknown) => void): Browse
     event.preventDefault();
     openExternalIfValid(url);
   });
-
   bootElapsed("browser window created");
   window.webContents.on("did-start-loading", () => bootElapsed("renderer did-start-loading"));
   window.webContents.on("dom-ready", () => bootElapsed("renderer dom-ready"));
@@ -305,7 +305,45 @@ function createWindow(forward: (name: string, payload: unknown) => void): Browse
   return window;
 }
 
-function registerIpc(sidecar: Sidecar, debugLog: (line: string) => void): void {
+function registerIpc(sidecar: Sidecar, debugLog: (line: string) => void): HardcoverProgressSync {
+  const state: HardcoverStateStore = {
+    read: async () => (await sidecar.call("hardcover_status")) as HardcoverStatus,
+    setEnabled: async (enabled) =>
+      (await sidecar.call("hardcover_set_enabled", { enabled })) as HardcoverStatus,
+    setSession: async (session) =>
+      (await sidecar.call("hardcover_set_session", {
+        signedIn: session.signedIn,
+        username: session.username,
+        error: session.error,
+      })) as HardcoverStatus,
+  };
+  const hardcover = new HardcoverAdapter({
+    fetch: (url, init) => net.fetch(url, init),
+    openExternal: (url) => {
+      const validated = parseExternalHttpUrl(url);
+      if (validated === null) throw new Error("Hardcover sign-in produced an invalid URL");
+      void shell.openExternal(validated);
+    },
+    state,
+    secrets: createHardcoverSecretStore({
+      safeStorage,
+      filePath: path.join(appDataDir(), "hardcover-tokens"),
+    }),
+    clearAccountCache: () =>
+      sidecar.call("clear_provider_match_account_cache", { provider: "hardcover" }),
+  });
+  const matcher = new HardcoverMatcher({
+    graphql: (query, variables) => hardcover.graphql(query, variables),
+    fetch: (url, init) => net.fetch(url, init),
+    sidecar: { call: (method, params) => sidecar.call(method, params) },
+  });
+  const progress = new HardcoverProgressSync({
+    graphql: (q, v) => hardcover.graphql(q, v),
+    sidecar: { call: (m, p) => sidecar.call(m, p) },
+  });
+  const hardcoverSurface = createHardcoverSurface(hardcover, matcher, sidecar, (url, init) =>
+    net.fetch(url, init),
+  );
   // Filesystem-acting IPC accepts back only paths issued through native dialogs (issue #84).
   registerIpcHandlers(
     (channel, handler) => {
@@ -317,11 +355,13 @@ function registerIpc(sidecar: Sidecar, debugLog: (line: string) => void): void {
       dialog,
       shell,
       clipboard,
+      hardcover: hardcoverSurface,
       storageDirs: appStorageDirs(),
       debugIpc: process.env.EXOSHELF_DEBUG_IPC === "1",
       debugLog,
     },
   );
+  return progress;
 }
 
 app.whenReady().then(() => {
@@ -341,7 +381,9 @@ app.whenReady().then(() => {
     } catch {}
   };
 
+  let progressSync: HardcoverProgressSync | null = null;
   const forward = (name: string, payload: unknown): void => {
+    progressSync?.handleEvent(name, payload);
     const windows = BrowserWindow.getAllWindows();
     debugLog(`forward ${name} windows=${windows.length}`);
     for (const window of windows) {
@@ -367,7 +409,7 @@ app.whenReady().then(() => {
   const sidecar = new Sidecar(locateSidecar(process.resourcesPath), forward);
   registerAppProtocol();
   registerProtocol(sidecar);
-  registerIpc(sidecar, debugLog);
+  progressSync = registerIpc(sidecar, debugLog);
   bootElapsed("sidecar start");
   debugLog("app starting sidecar");
   // The window opens only after the sidecar is healthy: first invokes assume its method table is live.
@@ -376,6 +418,7 @@ app.whenReady().then(() => {
     .then(async () => {
       bootElapsed("sidecar healthy");
       debugLog("sidecar healthy; creating window");
+      void progressSync?.start().catch(() => {});
       await surfaceStartupQuarantine({
         sidecar,
         dialog,

@@ -25,12 +25,14 @@ use crate::error::AppError;
 
 /// Every table carrying a `cover_path` column. `book_metadata_overrides`
 /// feeds `recompute_effective`, so a stale override would resurrect a stale
-/// path into the effective rows after healing.
-const COVER_PATH_TABLES: [&str; 4] = [
+/// path into the effective rows after healing; `provider_match_cache` holds a
+/// stored match's cover, which no book row references.
+const COVER_PATH_TABLES: [&str; 5] = [
     "books",
     "book_records",
     "book_source_metadata",
     "book_metadata_overrides",
+    "provider_match_cache",
 ];
 
 /// True when `stored` points into a `covers` directory — this module's rows.

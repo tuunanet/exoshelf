@@ -7,6 +7,47 @@
 
 import type { StorageReport } from "../../../electron/shared/storageReport";
 import type { StorageRootId } from "../../../electron/shared/pathSchema";
+import type { HardcoverStatus } from "../../../electron/shared/hardcoverStatus";
+import type {
+  HardcoverAcceptRequest,
+  HardcoverMatchRequest,
+  HardcoverPasteRequest,
+  HardcoverRatingRequest,
+  HardcoverSearchRequest,
+  HardcoverUserBookRequest,
+} from "../../../electron/shared/hardcoverRequests";
+import type {
+  HardcoverCandidate,
+  HardcoverMatchOutcome,
+  HardcoverMatchState,
+  HardcoverUserBook,
+} from "../../../electron/shared/hardcoverMatch";
+import type {
+  HardcoverApplyMetadataRequest,
+  HardcoverBookMetadata,
+  HardcoverComparison,
+  HardcoverComparisonRequest,
+  HardcoverMetadataForm,
+} from "../../../electron/shared/hardcoverCompare";
+
+export type {
+  HardcoverAcceptRequest,
+  HardcoverMatchRequest,
+  HardcoverPasteRequest,
+  HardcoverRatingRequest,
+  HardcoverSearchRequest,
+  HardcoverUserBookRequest,
+};
+export type { HardcoverCandidate, HardcoverMatchOutcome, HardcoverMatchState, HardcoverUserBook };
+export type {
+  HardcoverApplyMetadataRequest,
+  HardcoverBookMetadata,
+  HardcoverComparison,
+  HardcoverComparisonRequest,
+  HardcoverMetadataForm,
+};
+
+export type { HardcoverStatus } from "../../../electron/shared/hardcoverStatus";
 
 export type {
   Book,
@@ -193,6 +234,19 @@ export interface ExoShelfApi {
   copyLibraryLocationPath(locationId: number): Promise<void>;
   copyText(text: string): Promise<void>;
   clearCache(): Promise<number>;
+  hardcoverStatus(): Promise<HardcoverStatus>;
+  hardcoverSignIn(): Promise<HardcoverStatus>;
+  hardcoverSignOut(): Promise<HardcoverStatus>;
+  hardcoverMatchBook(request: HardcoverMatchRequest): Promise<HardcoverMatchOutcome>;
+  hardcoverSearchBooks(
+    request: HardcoverSearchRequest,
+  ): Promise<{ candidates: HardcoverCandidate[] }>;
+  hardcoverAcceptMatch(request: HardcoverAcceptRequest): Promise<Record<string, never>>;
+  hardcoverPasteLink(request: HardcoverPasteRequest): Promise<Record<string, never>>;
+  hardcoverReadUserBook(request: HardcoverUserBookRequest): Promise<HardcoverUserBook | null>;
+  hardcoverSetRating(request: HardcoverRatingRequest): Promise<HardcoverUserBook>;
+  hardcoverReadComparison(request: HardcoverComparisonRequest): Promise<HardcoverComparison>;
+  hardcoverApplyMetadata(request: HardcoverApplyMetadataRequest): Promise<HardcoverBookMetadata>;
   fetchBookBytes(bookId: number, format: string): Promise<ArrayBuffer>;
   pathForFile(file: File): string;
 }

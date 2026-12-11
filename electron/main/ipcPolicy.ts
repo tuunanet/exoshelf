@@ -3,6 +3,7 @@ import {
   MAX_IMPORT_PATHS,
   MAX_IPC_PARAM_BYTES,
   SIDECAR_METHODS,
+  isBookUid,
   isValidBookId,
   isValidLibraryPath,
   parseMemberPath,
@@ -295,6 +296,12 @@ function validateSyncDeviceName(record: Record<string, unknown>): void {
   }
 }
 
+function validateHardcoverEnabled(record: Record<string, unknown>): void {
+  if (typeof record.enabled !== "boolean") {
+    throw policyError("invalid enabled");
+  }
+}
+
 function validateBookFile(record: Record<string, unknown>): void {
   requireBookId(record);
   requirePositiveId(record.fileId, "fileId");
@@ -311,13 +318,10 @@ function validateEditionLink(record: Record<string, unknown>): void {
   }
 }
 
-const BOOK_UID_RE = /^[0-9a-f]{32}$/;
 const PROVIDER_STATUSES = new Set(["want_to_read", "reading", "paused", "finished", "dropped"]);
 
 function requireBookUid(value: unknown): void {
-  if (typeof value !== "string" || !BOOK_UID_RE.test(value)) {
-    throw policyError("invalid bookUid");
-  }
+  if (!isBookUid(value)) throw policyError("invalid bookUid");
 }
 
 function requireNonEmptyString(value: unknown, label: string, maxLength: number): void {
@@ -362,6 +366,31 @@ function validateProviderUpdate(record: Record<string, unknown>): void {
   }
 }
 
+function validateMoveProviderPosition(record: Record<string, unknown>): void {
+  requireBookUid(record.bookUid);
+  requireNonEmptyString(record.provider, "provider", 64);
+  const progress = record.progressPercent;
+  if (
+    typeof progress !== "number" ||
+    !Number.isFinite(progress) ||
+    progress < 0 ||
+    progress > 100
+  ) {
+    throw policyError("invalid progressPercent");
+  }
+}
+
+function validateProviderMatchState(record: Record<string, unknown>): void {
+  requireBookUid(record.bookUid);
+  requireNonEmptyString(record.provider, "provider", 64);
+}
+
+function validateProviderMatchEdition(record: Record<string, unknown>): void {
+  requireBookUid(record.bookUid);
+  requireNonEmptyString(record.provider, "provider", 64);
+  requirePositiveId(record.editionId, "editionId");
+}
+
 function validateBookResource(record: Record<string, unknown>): void {
   requireBookId(record);
   requireResourcePath(record);
@@ -387,6 +416,7 @@ const METHOD_SHAPES = new Map<string, ShapeCheck>([
   ["sync_retry_issue", validateSyncId],
   ["sync_restore", validateSyncId],
   ["sync_set_device_name", validateSyncDeviceName],
+  ["hardcover_set_enabled", validateHardcoverEnabled],
   ["remove_book_file", validateBookFile],
   ["link_book_edition", validateEditionLink],
   ["forget_waiting_book", validateBookUidRecord],
@@ -394,6 +424,10 @@ const METHOD_SHAPES = new Map<string, ShapeCheck>([
   ["link_provider_book", validateProviderLink],
   ["unlink_provider_book", validateProviderUnlink],
   ["apply_provider_reading_update", validateProviderUpdate],
+  ["get_provider_match_state", validateProviderMatchState],
+  ["set_provider_match_edition", validateProviderMatchEdition],
+  ["move_to_provider_position", validateMoveProviderPosition],
+  ["count_book_pages", validateBookUidRecord],
   ["get_book_resource", validateBookResource],
   ["get_book_bytes", validateBookBytes],
 ]);

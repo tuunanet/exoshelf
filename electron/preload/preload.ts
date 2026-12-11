@@ -8,6 +8,26 @@ import {
   isValidLibraryLocationId,
   isValidTrashId,
 } from "../shared/pathSchema";
+import type {
+  HardcoverAcceptRequest,
+  HardcoverMatchRequest,
+  HardcoverPasteRequest,
+  HardcoverRatingRequest,
+  HardcoverSearchRequest,
+  HardcoverUserBookRequest,
+} from "../shared/hardcoverRequests";
+import type {
+  HardcoverCandidate,
+  HardcoverMatchOutcome,
+  HardcoverUserBook,
+} from "../shared/hardcoverMatch";
+import type { HardcoverStatus } from "../shared/hardcoverStatus";
+import type {
+  HardcoverApplyMetadataRequest,
+  HardcoverBookMetadata,
+  HardcoverComparison,
+  HardcoverComparisonRequest,
+} from "../shared/hardcoverCompare";
 import type { StorageReport } from "../shared/storageReport";
 
 /**
@@ -136,6 +156,84 @@ const api = {
   /** Remove the regenerable browser caches and GPU marker; resolves bytes freed. */
   clearCache(): Promise<number> {
     return ipcRenderer.invoke(IPC_CHANNELS.clearCache) as Promise<number>;
+  },
+
+  /** Per-device Hardcover switch, sign-in state, and the last connection error. */
+  hardcoverStatus(): Promise<HardcoverStatus> {
+    return ipcRenderer.invoke(IPC_CHANNELS.hardcoverStatus) as Promise<HardcoverStatus>;
+  },
+
+  /** Open the system browser for Hardcover Authorization Code + PKCE. */
+  hardcoverSignIn(): Promise<HardcoverStatus> {
+    return ipcRenderer.invoke(IPC_CHANNELS.hardcoverSignIn) as Promise<HardcoverStatus>;
+  },
+
+  /** Forget the Hardcover token and account name on this device. */
+  hardcoverSignOut(): Promise<HardcoverStatus> {
+    return ipcRenderer.invoke(IPC_CHANNELS.hardcoverSignOut) as Promise<HardcoverStatus>;
+  },
+
+  /** One match attempt against the Hardcover catalog; network stays in main. */
+  hardcoverMatchBook(request: HardcoverMatchRequest): Promise<HardcoverMatchOutcome> {
+    return ipcRenderer.invoke(
+      IPC_CHANNELS.hardcoverMatchBook,
+      request,
+    ) as Promise<HardcoverMatchOutcome>;
+  },
+
+  /** Manual catalog search by title and author. */
+  hardcoverSearchBooks(
+    request: HardcoverSearchRequest,
+  ): Promise<{ candidates: HardcoverCandidate[] }> {
+    return ipcRenderer.invoke(IPC_CHANNELS.hardcoverSearchBooks, request) as Promise<{
+      candidates: HardcoverCandidate[];
+    }>;
+  },
+
+  /** Accept one picked Hardcover book: link it and cache its facts. */
+  hardcoverAcceptMatch(request: HardcoverAcceptRequest): Promise<Record<string, never>> {
+    return ipcRenderer.invoke(IPC_CHANNELS.hardcoverAcceptMatch, request) as Promise<
+      Record<string, never>
+    >;
+  },
+
+  /** Resolve a pasted Hardcover URL and accept the book it names. */
+  hardcoverPasteLink(request: HardcoverPasteRequest): Promise<Record<string, never>> {
+    return ipcRenderer.invoke(IPC_CHANNELS.hardcoverPasteLink, request) as Promise<
+      Record<string, never>
+    >;
+  },
+
+  /** The reader's own Hardcover library entry for one book, or null. */
+  hardcoverReadUserBook(request: HardcoverUserBookRequest): Promise<HardcoverUserBook | null> {
+    return ipcRenderer.invoke(
+      IPC_CHANNELS.hardcoverReadUserBook,
+      request,
+    ) as Promise<HardcoverUserBook | null>;
+  },
+
+  /** Write the reader's half-star rating; null clears it. */
+  hardcoverSetRating(request: HardcoverRatingRequest): Promise<HardcoverUserBook> {
+    return ipcRenderer.invoke(
+      IPC_CHANNELS.hardcoverSetRating,
+      request,
+    ) as Promise<HardcoverUserBook>;
+  },
+
+  /** Read the matched book's comparison values; the catalog call stays in main. */
+  hardcoverReadComparison(request: HardcoverComparisonRequest): Promise<HardcoverComparison> {
+    return ipcRenderer.invoke(
+      IPC_CHANNELS.hardcoverReadComparison,
+      request,
+    ) as Promise<HardcoverComparison>;
+  },
+
+  /** Apply picked comparison values over library overrides; cover bytes stay in main. */
+  hardcoverApplyMetadata(request: HardcoverApplyMetadataRequest): Promise<HardcoverBookMetadata> {
+    return ipcRenderer.invoke(
+      IPC_CHANNELS.hardcoverApplyMetadata,
+      request,
+    ) as Promise<HardcoverBookMetadata>;
   },
 
   /**

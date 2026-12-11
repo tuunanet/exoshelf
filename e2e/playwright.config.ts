@@ -44,6 +44,7 @@ const SEEDED_EXCLUDE = [
   "library-grid.e2e.ts",
   "settings-data.e2e.ts",
   "settings-sync.e2e.ts",
+  "settings-hardcover.e2e.ts",
   "desktop-shell.e2e.ts",
   "gpu-fallback.e2e.ts",
   "collections-journey.e2e.ts",
@@ -101,7 +102,12 @@ export default defineConfig({
   projects: [
     {
       name: "empty",
-      ...project(["library.e2e.ts", "settings-data.e2e.ts", "settings-sync.e2e.ts"]),
+      ...project([
+        "library.e2e.ts",
+        "settings-data.e2e.ts",
+        "settings-sync.e2e.ts",
+        "settings-hardcover.e2e.ts",
+      ]),
     },
     { name: "shell", ...project(["desktop-shell.e2e.ts"]) },
     { name: "gpu", ...project(["gpu-fallback.e2e.ts"]) },

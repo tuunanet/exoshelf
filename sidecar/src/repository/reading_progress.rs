@@ -102,6 +102,51 @@ pub async fn mark_finished(pool: &SqlitePool, book_id: i64) -> Result<(), AppErr
     Ok(())
 }
 
+/// Percent-only upsert that nulls every saved-place column. Shared with the
+/// edition-relink copy so the two writers cannot drift.
+pub(crate) const UPSERT_PERCENT_CLEARING_PLACE: &str = r#"
+        INSERT INTO reading_progress (book_uid, progress_percent) VALUES (?1, ?2)
+        ON CONFLICT(book_uid) DO UPDATE SET
+            chapter_href = NULL,
+            cfi = NULL,
+            character_offset = NULL,
+            page_number = NULL,
+            scroll_offset = NULL,
+            progress_percent = excluded.progress_percent,
+            locator = NULL,
+            progression = NULL,
+            locations = NULL,
+            engine = NULL,
+            schema_version = NULL,
+            updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        "#;
+
+/// Write a percent and clear every saved-place column, the same shape an
+/// edition relink copies. Used by the explicit "Go there" click: the reader
+/// resumes from the percent, never from the old locator.
+pub async fn write_percent_clearing_place(
+    pool: &SqlitePool,
+    book_uid: &str,
+    progress_percent: f64,
+) -> Result<(), AppError> {
+    if !(0.0..=100.0).contains(&progress_percent) {
+        return Err(AppError::InvalidInput(format!(
+            "progress_percent {progress_percent} outside 0..=100"
+        )));
+    }
+    sqlx::query(UPSERT_PERCENT_CLEARING_PLACE)
+        .bind(book_uid)
+        .bind(progress_percent)
+        .execute(pool)
+        .await?;
+    sqlx::query("UPDATE book_records SET progress_percent = ?2 WHERE uid = ?1")
+        .bind(book_uid)
+        .bind(progress_percent)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

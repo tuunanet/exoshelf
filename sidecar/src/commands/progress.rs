@@ -51,6 +51,9 @@ impl From<ProgressInput> for ProgressUpdate {
 /// `library-changed` so the grid and list progress bars reflect the save
 /// immediately — reading progress is exposed on the book row itself, so
 /// without the event the UI stays stale until the next restart.
+/// A local page turn is the only thing that queues a provider update; an
+/// absent book has no file row and the queue write is skipped. Each written
+/// queue row is announced so the adapter can drain it.
 pub async fn save_reading_progress(
     state: &AppState,
     events: &EventEmitter,
@@ -58,12 +61,38 @@ pub async fn save_reading_progress(
     progress: ProgressInput,
 ) -> Result<(), AppError> {
     let update: crate::domain::ProgressUpdate = progress.into();
+    let percent = update.progress_percent;
     upsert_progress(&state.db, book_id, &update).await?;
-    // A local page turn is the only thing that queues a provider update; an
-    // absent book has no file row and the queue write is skipped.
-    crate::services::providers::queue_page_turn(&state.db, book_id, update.progress_percent)
-        .await?;
+    let providers =
+        crate::services::providers::queue_page_turn(&state.db, book_id, percent).await?;
+    if !providers.is_empty() {
+        if let Some(book_uid) =
+            crate::repository::metadata::book_uid_for_id(&state.db, book_id).await?
+        {
+            emit_progress_queued(events, &book_uid, &providers, percent.unwrap_or(0.0), false);
+        }
+    }
     emit_book_changed(state, events, book_id).await
+}
+
+fn emit_progress_queued(
+    events: &EventEmitter,
+    book_uid: &str,
+    providers: &[String],
+    progress_percent: f64,
+    finished: bool,
+) {
+    for provider in providers {
+        events.emit(
+            "provider-progress-queued",
+            &serde_json::json!({
+                "bookUid": book_uid,
+                "provider": provider,
+                "progressPercent": progress_percent,
+                "finished": finished,
+            }),
+        );
+    }
 }
 
 /// Load the stored reading position for a book, if any.
@@ -76,14 +105,24 @@ pub async fn get_reading_progress(
 
 /// Flag a book as finished (milestone 10). Sets `progress_percent = 100`
 /// while preserving the stored position, so the book lands in the
-/// "Finished" section but still resumes where reading stopped. Emits
-/// `library-changed` so the section change is visible immediately.
+/// "Finished" section but still resumes where reading stopped. The local
+/// finish also queues a 100% page-turn, announced with `finished: true` so
+/// the adapter sends the last page and the Read status at once.
 pub async fn mark_book_finished(
     state: &AppState,
     events: &EventEmitter,
     book_id: i64,
 ) -> Result<(), AppError> {
     mark_finished(&state.db, book_id).await?;
+    let providers =
+        crate::services::providers::queue_page_turn(&state.db, book_id, Some(100.0)).await?;
+    if !providers.is_empty() {
+        if let Some(book_uid) =
+            crate::repository::metadata::book_uid_for_id(&state.db, book_id).await?
+        {
+            emit_progress_queued(events, &book_uid, &providers, 100.0, true);
+        }
+    }
     emit_book_changed(state, events, book_id).await
 }
 

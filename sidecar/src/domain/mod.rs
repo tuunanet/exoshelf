@@ -23,5 +23,8 @@ pub use lifecycle::{
     RestoreMode, RestoreOutcome, RestoreStatus,
 };
 pub use metadata::{BookMetadata, MetadataFields, MetadataOverridden};
-pub use provider::{ProviderLink, ProviderReadingStatus};
+pub use provider::{
+    ProviderLink, ProviderMatch, ProviderMatchState, ProviderPendingProgress,
+    ProviderReadingStatus, ProviderUserBook, ProviderUserBookPatch,
+};
 pub use reading_progress::{ProgressUpdate, ReadingProgress};
