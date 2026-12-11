@@ -434,6 +434,8 @@ describe("boundary configuration tables (T-5)", () => {
       hardcoverPasteLink: "exoshelf:hardcover-paste-link",
       hardcoverReadUserBook: "exoshelf:hardcover-read-user-book",
       hardcoverSetRating: "exoshelf:hardcover-set-rating",
+      hardcoverReadComparison: "exoshelf:hardcover-read-comparison",
+      hardcoverApplyMetadata: "exoshelf:hardcover-apply-metadata",
       event: "exoshelf:event",
     });
   });

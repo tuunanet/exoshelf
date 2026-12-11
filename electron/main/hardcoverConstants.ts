@@ -96,6 +96,36 @@ export const SLUG_BOOKS_QUERY = `query BooksBySlug($slug: String!) { books(where
 
 export const SEARCH_IDS_QUERY = `query SearchIds($q: String!, $limit: Int!, $page: Int!) { search(query: $q, query_type: "Book", per_page: $limit, page: $page) { ids } }`;
 
+/** One comparison read: book-level fields plus every edition's curated fields. */
+export const HARDCOVER_COMPARE_QUERY = `query HardcoverComparison($id: Int!) {
+  books(where: { id: { _eq: $id }, ${DEDUPE_WHERE} }, limit: 1) {
+    id
+    title
+    subtitle
+    description
+    release_date
+    release_year
+    cached_tags
+    contributions { contribution author { name } }
+    book_series { position series { name } }
+    featured_book_series { position series { name } }
+    editions {
+      id
+      edition_format
+      reading_format_id
+      audio_seconds
+      pages
+      release_year
+      isbn_10
+      isbn_13
+      subtitle
+      release_date
+      language { code2 language }
+      publisher { name }
+    }
+  }
+}`;
+
 export const READER_USER_BOOK_QUERY = `query ReaderUserBook($bookId: Int!) { me { user_books(where: { book_id: { _eq: $bookId } }, limit: 1) { id rating user_book_status { status slug } } } }`;
 
 export const INSERT_RATED_USER_BOOK_MUTATION = `mutation InsertRatedUserBook($object: UserBookCreateInput!) {

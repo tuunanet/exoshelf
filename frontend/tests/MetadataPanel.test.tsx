@@ -3,11 +3,18 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { BookDetail } from "@/components/books/BookDetail";
+import { HardcoverContext } from "@/state/hardcoverState";
 import { AppStateProvider } from "@/state/AppStateProvider";
 import { LibraryDataProvider } from "@/state/LibraryDataProvider";
+import type { HardcoverStatus } from "@/lib/bridge";
 import type { BookMetadata, MetadataFields } from "@/types/domain";
 import { makeBook } from "./factories";
-import { invokeMock, mockInvoke } from "./mocks/bridge";
+import {
+  hardcoverApplyMetadataMock,
+  hardcoverReadComparisonMock,
+  invokeMock,
+  mockInvoke,
+} from "./mocks/bridge";
 
 const effective = {
   title: "A Minimal Book",
@@ -55,6 +62,7 @@ const view: BookMetadata = {
 function renderPanel(
   overrides: Record<string, unknown> = {},
   book: ReturnType<typeof makeBook> = makeBook(),
+  hardcoverStatus?: HardcoverStatus,
 ) {
   invokeMock.mockClear();
   mockInvoke({
@@ -63,7 +71,7 @@ function renderPanel(
     get_book_metadata: view,
     ...overrides,
   });
-  render(
+  const detail = (
     <AppStateProvider
       initialState={{
         view: "detail",
@@ -76,7 +84,18 @@ function renderPanel(
       <LibraryDataProvider>
         <BookDetail />
       </LibraryDataProvider>
-    </AppStateProvider>,
+    </AppStateProvider>
+  );
+  render(
+    hardcoverStatus === undefined ? (
+      detail
+    ) : (
+      <HardcoverContext.Provider
+        value={{ status: hardcoverStatus, setStatus: () => {}, refresh: async () => {} }}
+      >
+        {detail}
+      </HardcoverContext.Provider>
+    ),
   );
 }
 
@@ -304,6 +323,86 @@ describe("MetadataPanel", () => {
 
     expect(await screen.findByTestId("metadata-panel-error")).toHaveTextContent(
       /database unavailable/i,
+    );
+  });
+
+  it("hides the update action when Hardcover surfaces are off", async () => {
+    renderPanel();
+
+    await screen.findByTestId("metadata-title");
+    expect(screen.queryByTestId("metadata-panel-hardcover")).not.toBeInTheDocument();
+  });
+
+  it("hides the update action when the book is not matched", async () => {
+    renderPanel(
+      {
+        get_provider_match_state: { match: null, missCheckedAt: null, userBook: null },
+      },
+      makeBook(),
+      { enabled: true, signedIn: true, username: "Reader", error: null },
+    );
+
+    await screen.findByTestId("metadata-title");
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith("get_provider_match_state", {
+        bookUid: "0123456789abcdef0123456789abcdef",
+        provider: "hardcover",
+      }),
+    );
+    expect(screen.queryByTestId("metadata-panel-hardcover")).not.toBeInTheDocument();
+  });
+
+  it("offers the update action for a matched book and disables it while dirty", async () => {
+    renderPanel(
+      {
+        get_provider_match_state: {
+          match: { editionId: 1, facts: { hardcoverBookId: 42 }, coverPath: null },
+          missCheckedAt: null,
+          userBook: null,
+        },
+      },
+      makeBook(),
+      { enabled: true, signedIn: true, username: "Reader", error: null },
+    );
+
+    const action = await screen.findByTestId("metadata-panel-hardcover");
+    expect(action).toBeEnabled();
+    await userEvent.type(screen.getByTestId("metadata-title"), "!");
+    expect(action).toBeDisabled();
+  });
+
+  it("applies picked Hardcover fields through the curation hook", async () => {
+    hardcoverReadComparisonMock.mockClear();
+    hardcoverApplyMetadataMock.mockClear();
+    hardcoverReadComparisonMock.mockResolvedValue({
+      hardcoverBookId: 42,
+      coverPath: null,
+      fields: { ...effective, title: "Remote Title" },
+    });
+    hardcoverApplyMetadataMock.mockResolvedValue(view);
+    renderPanel(
+      {
+        get_provider_match_state: {
+          match: { editionId: 1, facts: { hardcoverBookId: 42 }, coverPath: null },
+          missCheckedAt: null,
+          userBook: null,
+        },
+      },
+      makeBook(),
+      { enabled: true, signedIn: true, username: "Reader", error: null },
+    );
+
+    await userEvent.click(await screen.findByTestId("metadata-panel-hardcover"));
+    await userEvent.click(await screen.findByTestId("hardcover-compare-check-title"));
+    await userEvent.click(screen.getByTestId("hardcover-compare-apply"));
+
+    await waitFor(() =>
+      expect(hardcoverApplyMetadataMock).toHaveBeenCalledWith({
+        bookId: 1,
+        bookUid: "0123456789abcdef0123456789abcdef",
+        applyCover: false,
+        form: expect.objectContaining({ title: "Remote Title" }),
+      }),
     );
   });
 });

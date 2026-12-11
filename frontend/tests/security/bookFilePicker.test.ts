@@ -50,6 +50,8 @@ function harness(): {
       pasteLink: vi.fn(),
       readUserBook: vi.fn(),
       setRating: vi.fn(),
+      readComparison: vi.fn(),
+      applyMetadata: vi.fn(),
     },
     storageDirs: { dataDir: "/data", configDir: "/config" },
     debugIpc: false,

@@ -27,7 +27,7 @@ import { handleProtocolRequest } from "./protocolHandler";
 import { makeProtocolSources } from "./protocolSources";
 import { IssuedPaths } from "./ipcPolicy";
 import { registerIpcHandlers, type HardcoverSurface } from "./ipcHandlers";
-import { HardcoverAdapter, HardcoverMatcher } from "./hardcover";
+import { HardcoverAdapter, HardcoverCompare, HardcoverMatcher } from "./hardcover";
 import type { HardcoverStateStore, HardcoverStatus } from "./hardcover";
 import { createHardcoverSecretStore } from "./hardcoverSecrets";
 import {
@@ -113,7 +113,6 @@ let gpuCrashCount = 0;
 
 Menu.setApplicationMenu(null);
 
-// Registered before app ready; corsEnabled matters because the renderer fetches this scheme cross-origin.
 protocol.registerSchemesAsPrivileged([...PRIVILEGED_SCHEMES]);
 
 function appDataDir(): string {
@@ -195,7 +194,6 @@ function registerAppProtocol(): void {
         headers: {
           "content-type": mime,
           "content-length": String(body.length),
-          // X-2: the app UI's CSP rides on every app:// response.
           "content-security-policy": APP_UI_CSP,
         },
       });
@@ -237,7 +235,6 @@ function appIcon(): Electron.NativeImage | undefined {
 }
 
 function createWindow(forward: (name: string, payload: unknown) => void): BrowserWindow {
-  // X-1: isolation flags are explicit; the assertion fails startup if one drifts.
   const webPreferences: Electron.WebPreferences = {
     preload: path.join(__dirname, "preload.cjs"),
     ...RENDERER_ISOLATION,
@@ -302,8 +299,7 @@ function createWindow(forward: (name: string, payload: unknown) => void): Browse
     void window.loadURL(`${APP_ORIGIN}/index.html`);
   }
 
-  // The boot probe logs the [boot] markers the packaging gates grep and quits
-  // the process once they are out (see bootProbe.ts).
+  // The boot probe logs the [boot] markers the packaging gates grep and quits the process once they are out (see bootProbe.ts).
   runBootProbe(window, bootElapsed);
 
   return window;
@@ -341,6 +337,10 @@ function registerIpc(sidecar: Sidecar, debugLog: (line: string) => void): void {
     fetch: (url, init) => net.fetch(url, init),
     sidecar: { call: (method, params) => sidecar.call(method, params) },
   });
+  const compare = new HardcoverCompare({
+    graphql: (query, variables) => hardcover.graphql(query, variables),
+    sidecar: { call: (method, params) => sidecar.call(method, params) },
+  });
   const hardcoverSurface: HardcoverSurface = {
     status: () => hardcover.status(),
     signIn: () => hardcover.signIn(),
@@ -351,6 +351,8 @@ function registerIpc(sidecar: Sidecar, debugLog: (line: string) => void): void {
     pasteLink: (request) => matcher.pasteLink(request),
     readUserBook: (request) => matcher.readUserBook(request),
     setRating: (request) => matcher.setRating(request),
+    readComparison: (request) => compare.readComparison(request),
+    applyMetadata: (request) => compare.applyMetadata(request),
   };
   // Filesystem-acting IPC accepts back only paths issued through native dialogs (issue #84).
   registerIpcHandlers(
@@ -399,7 +401,6 @@ app.whenReady().then(() => {
     }
   };
   const devServerUrl = process.env.VITE_DEV_SERVER_URL;
-  // X-4: permissions are denied by default; only fullscreen from the app origin is granted.
   session.defaultSession.setPermissionRequestHandler(
     (_webContents, permission, callback, details) => {
       callback(
@@ -417,7 +418,6 @@ app.whenReady().then(() => {
   registerIpc(sidecar, debugLog);
   bootElapsed("sidecar start");
   debugLog("app starting sidecar");
-  // The window opens only after the sidecar is healthy: first invokes assume its method table is live.
   sidecar
     .start()
     .then(async () => {

@@ -13,7 +13,6 @@ import type { StorageReport } from "../../../electron/shared/storageReport";
 
 const ALLOWED = "app://bundle/index.html";
 const HOSTILE = "app://evil/index.html";
-
 const STORAGE_DIRS: StorageDirs = {
   dataDir: path.join(os.tmpdir(), `ipc-handlers-missing-data-${process.pid}`),
   configDir: path.join(os.tmpdir(), `ipc-handlers-missing-config-${process.pid}`),
@@ -56,10 +55,11 @@ const ALL_CHANNELS = [
   IPC_CHANNELS.hardcoverPasteLink,
   IPC_CHANNELS.hardcoverReadUserBook,
   IPC_CHANNELS.hardcoverSetRating,
+  IPC_CHANNELS.hardcoverReadComparison,
+  IPC_CHANNELS.hardcoverApplyMetadata,
 ];
 
 const BOOK_UID = "a".repeat(32);
-
 const MATCHING_METHODS: Record<
   string,
   "matchBook" | "searchBooks" | "acceptMatch" | "pasteLink" | "readUserBook" | "setRating"
@@ -107,6 +107,10 @@ function argsFor(channel: string): unknown[] {
   if (channel === IPC_CHANNELS.hardcoverSetRating) {
     return [{ bookUid: BOOK_UID, rating: 4.5 }];
   }
+  if (channel === IPC_CHANNELS.hardcoverReadComparison)
+    return [{ bookUid: BOOK_UID, hardcoverBookId: 42 }];
+  if (channel === IPC_CHANNELS.hardcoverApplyMetadata)
+    return [{ bookId: 3, bookUid: BOOK_UID, form: { title: "T" }, applyCover: false }];
   return [3];
 }
 
@@ -135,6 +139,8 @@ function harness(storageDirs: StorageDirs = STORAGE_DIRS) {
     pasteLink: vi.fn(async () => ({})),
     readUserBook: vi.fn(async () => null),
     setRating: vi.fn(async () => ({ rating: null, status: null })),
+    readComparison: vi.fn(async () => ({}) as never),
+    applyMetadata: vi.fn(async () => ({}) as never),
   };
   registerIpcHandlers((channel, handler) => handlers.set(channel, handler), {
     sidecar,
@@ -328,6 +334,8 @@ describe("open sync folder channel (data-management spec)", () => {
         pasteLink: vi.fn(),
         readUserBook: vi.fn(),
         setRating: vi.fn(),
+        readComparison: vi.fn(),
+        applyMetadata: vi.fn(),
       },
       storageDirs: STORAGE_DIRS,
       debugIpc: false,

@@ -22,6 +22,13 @@ import type {
   HardcoverMatchState,
   HardcoverUserBook,
 } from "../../../electron/shared/hardcoverMatch";
+import type {
+  HardcoverApplyMetadataRequest,
+  HardcoverBookMetadata,
+  HardcoverComparison,
+  HardcoverComparisonRequest,
+  HardcoverMetadataForm,
+} from "../../../electron/shared/hardcoverCompare";
 
 export type {
   HardcoverAcceptRequest,
@@ -32,6 +39,13 @@ export type {
   HardcoverUserBookRequest,
 };
 export type { HardcoverCandidate, HardcoverMatchOutcome, HardcoverMatchState, HardcoverUserBook };
+export type {
+  HardcoverApplyMetadataRequest,
+  HardcoverBookMetadata,
+  HardcoverComparison,
+  HardcoverComparisonRequest,
+  HardcoverMetadataForm,
+};
 
 export type { HardcoverStatus } from "../../../electron/shared/hardcoverStatus";
 
@@ -231,6 +245,8 @@ export interface ExoShelfApi {
   hardcoverPasteLink(request: HardcoverPasteRequest): Promise<Record<string, never>>;
   hardcoverReadUserBook(request: HardcoverUserBookRequest): Promise<HardcoverUserBook | null>;
   hardcoverSetRating(request: HardcoverRatingRequest): Promise<HardcoverUserBook>;
+  hardcoverReadComparison(request: HardcoverComparisonRequest): Promise<HardcoverComparison>;
+  hardcoverApplyMetadata(request: HardcoverApplyMetadataRequest): Promise<HardcoverBookMetadata>;
   fetchBookBytes(bookId: number, format: string): Promise<ArrayBuffer>;
   pathForFile(file: File): string;
 }
