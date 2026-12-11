@@ -139,9 +139,9 @@ export const HARDCOVER_COMPARE_QUERY = `query HardcoverComparison($id: Int!) {
   }
 }`;
 
-export const READER_USER_BOOK_QUERY = `query ReaderUserBook($bookId: Int!) { me { user_books(where: { book_id: { _eq: $bookId } }, limit: 1) { id edition_id rating user_book_status { status slug } user_book_reads(order_by: { id: desc }, limit: 1) { progress progress_pages edition_id edition { id pages edition_format reading_format_id audio_seconds } } } } }`;
+export const READER_USER_BOOK_QUERY = `query ReaderUserBook($bookId: Int!) { me { user_books(where: { book_id: { _eq: $bookId } }, limit: 1) { id edition_id rating user_book_status { status slug } user_book_reads(where: { finished_at: { _is_null: true } }, order_by: { id: desc }, limit: 1) { id progress progress_pages edition_id started_at edition { id pages edition_format reading_format_id audio_seconds } } } } }`;
 
-/** Read display read with the latest read row, used by the section and progress sync. */
+/** Read display read with the open read row, used by the section and progress sync. */
 export const READER_PROGRESS_QUERY = `query ReaderProgress($bookId: Int!) {
   me {
     user_books(where: { book_id: { _eq: $bookId } }, limit: 1) {
@@ -149,11 +149,12 @@ export const READER_PROGRESS_QUERY = `query ReaderProgress($bookId: Int!) {
       edition_id
       rating
       user_book_status { status slug }
-      user_book_reads(order_by: { id: desc }, limit: 1) {
+      user_book_reads(where: { finished_at: { _is_null: true } }, order_by: { id: desc }, limit: 1) {
         id
         progress
         progress_pages
         edition_id
+        started_at
         edition { id pages edition_format reading_format_id audio_seconds }
       }
     }
@@ -168,8 +169,20 @@ export const UPDATE_USER_BOOK_STATUS_MUTATION = `mutation UpdateUserBookStatus($
   update_user_book(id: $id, object: $object) { error id }
 }`;
 
-export const UPSERT_USER_BOOK_READ_MUTATION = `mutation UpsertUserBookRead($userBookId: Int!, $datesRead: [DatesReadInput]!) {
-  upsert_user_book_reads(user_book_id: $userBookId, datesRead: $datesRead) { error user_book_id }
+export const INSERT_USER_BOOK_READ_MUTATION = `mutation InsertUserBookRead($userBookId: Int!, $userBookRead: DatesReadInput!) {
+  insert_user_book_read(user_book_id: $userBookId, user_book_read: $userBookRead) {
+    error
+    id
+    user_book_read { id progress_pages finished_at }
+  }
+}`;
+
+export const UPDATE_USER_BOOK_READ_MUTATION = `mutation UpdateUserBookRead($id: Int!, $object: DatesReadInput!) {
+  update_user_book_read(id: $id, object: $object) {
+    error
+    id
+    user_book_read { id progress_pages finished_at }
+  }
 }`;
 
 export const INSERT_RATED_USER_BOOK_MUTATION = `mutation InsertRatedUserBook($object: UserBookCreateInput!) {

@@ -168,11 +168,12 @@ Outside this module, the Hardcover adapter owns:
 8. Calling `clear_provider_match_account_cache` on sign-out: it forgets the
    account-specific match cache while keeping the provider links and cached
    catalog facts.
-9. Writing the read through `upsert_user_book_reads` with `progress_pages` and
-   the read's edition. A missing library entry is inserted with
-   `insert_user_book` at Currently Reading (or Read on finish); an existing
-   entry's status is updated only when it changes. A rating or the first push
-   adds the entry.
+9. Writing the open read through `update_user_book_read` with `progress_pages`
+   and the read's edition, or `insert_user_book_read` when the entry has no
+   open read. Both responses are checked for `error` and for the saved page.
+   A missing library entry is inserted with `insert_user_book` at Currently
+   Reading (or Read on finish); an existing entry's status is set on progress
+   and on finish.
 
 Cross-device provider links and full sync durability are ticket
 tuxbooks-ip6.9. Cross-edition relink is ticket tuxbooks-ip6.8: a confirmed

@@ -1,71 +1,36 @@
 import { HardcoverRequestError } from "./hardcoverClient";
 import { firstMe, numberOrNull } from "./hardcoverFacts";
 import {
-  AUDIOBOOK_READING_FORMAT_ID,
-  DROPPED_STATUS_ID,
   HARDCOVER_PROVIDER,
   INSERT_PROGRESS_USER_BOOK_MUTATION,
-  PAUSED_STATUS_ID,
+  INSERT_USER_BOOK_READ_MUTATION,
   READER_PROGRESS_QUERY,
   READING_LABEL,
   READING_STATUS_ID,
   READ_LABEL,
   READ_STATUS_ID,
+  UPDATE_USER_BOOK_READ_MUTATION,
   UPDATE_USER_BOOK_STATUS_MUTATION,
-  UPSERT_USER_BOOK_READ_MUTATION,
-  WANT_TO_READ_STATUS_ID,
 } from "./hardcoverConstants";
+import {
+  isAudiobook,
+  isoDate,
+  mutationError,
+  statusIdOf,
+  statusLabelOf,
+  type Me,
+  type PendingProgress,
+  type ReadState,
+  type StoredMatchState,
+  type UserBookRow,
+} from "./hardcoverProgressRows";
 import { findEdition, pageForPercent } from "../shared/hardcoverPosition";
-import type {
-  HardcoverEditionFacts,
-  HardcoverFacts,
-  HardcoverUserBook,
-} from "../shared/hardcoverMatch";
+import type { HardcoverFacts } from "../shared/hardcoverMatch";
 
 export const PROGRESS_QUIET_MS = 60_000;
 export const PROGRESS_CAP_MS = 300_000;
 export const PROGRESS_FLOOR_MS = 15_000;
 export const PROGRESS_RETRY_MS = [60_000, 300_000, 900_000, 3_600_000, 21_600_000, 86_400_000];
-
-interface PendingProgress {
-  bookUid: string;
-  provider: string;
-  progressPercent: number;
-  queuedAt: string;
-}
-
-interface StoredMatchState {
-  match: { editionId: number | null; facts: HardcoverFacts } | null;
-  userBook: HardcoverUserBook | null;
-}
-
-interface EditionRow {
-  id?: number | null;
-  pages?: number | null;
-  edition_format?: string | null;
-  reading_format_id?: number | null;
-  audio_seconds?: number | null;
-}
-
-interface ReadRow {
-  id?: number | null;
-  progress?: number | null;
-  progress_pages?: number | null;
-  edition_id?: number | null;
-  edition?: EditionRow | null;
-}
-
-interface UserBookRow {
-  id?: number | null;
-  edition_id?: number | null;
-  rating?: number | null;
-  user_book_status?: { status?: string | null; slug?: string | null } | null;
-  user_book_reads?: ReadRow[] | null;
-}
-
-interface Me {
-  user_books?: UserBookRow[] | null;
-}
 
 export interface HardcoverProgressDeps {
   graphql<T>(query: string, variables?: Record<string, unknown>): Promise<T>;
@@ -89,57 +54,12 @@ interface BookState {
   readState: ReadState | null;
 }
 
-interface ReadState {
-  userBookId: number | null;
-  statusLabel: string | null;
-  editionId: number | null;
-  pages: number | null;
-}
-
 interface SendResult {
   sent: boolean;
   unchanged: boolean;
   deferred: boolean;
   page: number | null;
   finished: boolean;
-}
-
-function statusLabelOf(row: UserBookRow | null): string | null {
-  if (row === null) return null;
-  return row.user_book_status?.status ?? row.user_book_status?.slug ?? null;
-}
-
-function statusIdOf(label: string | null): number | null {
-  const normalized = (label ?? "").toLowerCase();
-  if (normalized === "read" || normalized === "finished") return READ_STATUS_ID;
-  if (normalized === "currently reading" || normalized === "reading") return READING_STATUS_ID;
-  if (normalized === "want to read") return WANT_TO_READ_STATUS_ID;
-  if (normalized === "paused") return PAUSED_STATUS_ID;
-  if (normalized === "dnf" || normalized === "dropped") return DROPPED_STATUS_ID;
-  return null;
-}
-
-function isAudiobook(edition: EditionRow | HardcoverEditionFacts | null | undefined): boolean {
-  if (edition === null || edition === undefined) return false;
-  const format =
-    "edition_format" in edition
-      ? (edition.edition_format ?? "")
-      : ((edition as HardcoverEditionFacts).format ?? "");
-  if (format.toLowerCase() === "audiobook") return true;
-  const readingFormat = "reading_format_id" in edition ? edition.reading_format_id : null;
-  if (readingFormat === AUDIOBOOK_READING_FORMAT_ID) return true;
-  const audio = "audio_seconds" in edition ? edition.audio_seconds : null;
-  return typeof audio === "number" && audio > 0;
-}
-
-function isoDate(now: number): string {
-  return new Date(now).toISOString().slice(0, 10);
-}
-
-function mutationError(payload: unknown): string | null {
-  if (payload === null || typeof payload !== "object") return "no response from Hardcover";
-  const error = (payload as { error?: unknown }).error;
-  return typeof error === "string" && error.trim() !== "" ? error : null;
 }
 
 export class HardcoverProgressSync {
@@ -379,7 +299,14 @@ export class HardcoverProgressSync {
       return { sent: false, unchanged: true, deferred: false, page, finished };
     }
 
-    const pushed = await this.push(bookUid, stored.match.facts, percent, finished, readState);
+    const pushed = await this.push(
+      bookUid,
+      stored.match.facts,
+      percent,
+      finished,
+      readState,
+      state,
+    );
     return { sent: true, unchanged: false, deferred: false, page: pushed.page, finished };
   }
 
@@ -397,13 +324,20 @@ export class HardcoverProgressSync {
         facts.edition?.pages ??
         null);
     const readState: ReadState = {
+      readId: numberOrNull(read?.id),
       userBookId: numberOrNull(row?.id),
       statusLabel: statusLabelOf(row),
       editionId,
       pages,
+      startedAt: typeof read?.started_at === "string" ? read.started_at : null,
     };
     state.readState = readState;
     return readState;
+  }
+
+  private async reloadReadState(facts: HardcoverFacts, state: BookState): Promise<ReadState> {
+    state.readState = null;
+    return this.ensureReadState(facts, state);
   }
 
   private async push(
@@ -412,10 +346,12 @@ export class HardcoverProgressSync {
     percent: number,
     finished: boolean,
     readState: ReadState,
+    state: BookState,
   ): Promise<{ page: number | null }> {
     const bookId = facts.hardcoverBookId;
     let userBookId = readState.userBookId;
     let statusLabel = readState.statusLabel;
+    let statusChanged = false;
 
     if (userBookId === null) {
       const editionId = readState.editionId ?? facts.edition?.id ?? null;
@@ -436,6 +372,7 @@ export class HardcoverProgressSync {
       readState.userBookId = userBookId;
       statusLabel = finished ? READ_LABEL : READING_LABEL;
       readState.statusLabel = statusLabel;
+      statusChanged = true;
     } else {
       const target = finished ? READ_STATUS_ID : READING_STATUS_ID;
       if (statusIdOf(statusLabel) !== target) {
@@ -449,20 +386,53 @@ export class HardcoverProgressSync {
         if (error !== null) throw new Error(`Hardcover could not update the status: ${error}`);
         statusLabel = finished ? READ_LABEL : READING_LABEL;
         readState.statusLabel = statusLabel;
+        statusChanged = true;
       }
+    }
+
+    if (statusChanged) {
+      readState = await this.reloadReadState(facts, state);
     }
 
     const page = pageForPercent(percent, readState.pages, finished);
     if (page !== null) {
-      const datesRead: Record<string, unknown> = { progress_pages: page };
-      if (readState.editionId !== null) datesRead.edition_id = readState.editionId;
-      if (finished) datesRead.finished_at = isoDate(this.now());
-      const data = await this.deps.graphql<Record<string, unknown>>(
-        UPSERT_USER_BOOK_READ_MUTATION,
-        { userBookId, datesRead: [datesRead] },
-      );
-      const error = mutationError(data.upsert_user_book_reads);
-      if (error !== null) throw new Error(`Hardcover could not save the position: ${error}`);
+      const object: Record<string, unknown> = { progress_pages: page };
+      if (readState.editionId !== null) object.edition_id = readState.editionId;
+      if (finished) object.finished_at = isoDate(this.now());
+      if (readState.readId === null) {
+        const userBookRead = {
+          ...object,
+          started_at: readState.startedAt ?? isoDate(this.now()),
+        };
+        const data = await this.deps.graphql<Record<string, unknown>>(
+          INSERT_USER_BOOK_READ_MUTATION,
+          { userBookId, userBookRead },
+        );
+        const payload = data.insert_user_book_read;
+        const error = mutationError(payload);
+        if (error !== null) throw new Error(`Hardcover could not save the position: ${error}`);
+        const saved = (
+          payload as { user_book_read?: { id?: unknown; progress_pages?: unknown } } | null
+        )?.user_book_read;
+        if (numberOrNull(saved?.progress_pages) !== page) {
+          throw new Error("Hardcover did not save the position.");
+        }
+        readState.readId = numberOrNull(saved?.id);
+        readState.startedAt ??= userBookRead.started_at;
+      } else {
+        const data = await this.deps.graphql<Record<string, unknown>>(
+          UPDATE_USER_BOOK_READ_MUTATION,
+          { id: readState.readId, object },
+        );
+        const payload = data.update_user_book_read;
+        const error = mutationError(payload);
+        if (error !== null) throw new Error(`Hardcover could not save the position: ${error}`);
+        const saved = (payload as { user_book_read?: { progress_pages?: unknown } } | null)
+          ?.user_book_read;
+        if (numberOrNull(saved?.progress_pages) !== page) {
+          throw new Error("Hardcover did not save the position.");
+        }
+      }
     }
 
     await this.deps.sidecar.call("set_provider_match_user_book", {
