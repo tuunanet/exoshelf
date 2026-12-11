@@ -46,6 +46,10 @@ export const BAD_LINK_MESSAGE = "That doesn't look like a Hardcover link.";
 /** A well-formed link whose book no longer exists. */
 export const NO_BOOK_AT_LINK_MESSAGE = "No book was found at that Hardcover link.";
 
+/** The status a rating-only insert starts in. */
+export const WANT_TO_READ_STATUS_ID = 1;
+export const WANT_TO_READ_LABEL = "Want to Read";
+
 /**
  * The dedupe filter every catalog read applies (research §4): merged,
  * partial, and unhealthy records never reach matching. One top-level
@@ -92,4 +96,20 @@ export const SLUG_BOOKS_QUERY = `query BooksBySlug($slug: String!) { books(where
 
 export const SEARCH_IDS_QUERY = `query SearchIds($q: String!, $limit: Int!, $page: Int!) { search(query: $q, query_type: "Book", per_page: $limit, page: $page) { ids } }`;
 
-export const READER_USER_BOOK_QUERY = `query ReaderUserBook($bookId: Int!) { me { user_books(where: { book_id: { _eq: $bookId } }, limit: 1) { rating user_book_status { status slug } } } }`;
+export const READER_USER_BOOK_QUERY = `query ReaderUserBook($bookId: Int!) { me { user_books(where: { book_id: { _eq: $bookId } }, limit: 1) { id rating user_book_status { status slug } } } }`;
+
+export const INSERT_RATED_USER_BOOK_MUTATION = `mutation InsertRatedUserBook($object: UserBookCreateInput!) {
+  insert_user_book(object: $object) {
+    error
+    id
+    user_book { rating user_book_status { status slug } }
+  }
+}`;
+
+export const UPDATE_USER_BOOK_RATING_MUTATION = `mutation UpdateUserBookRating($id: Int!, $object: UserBookUpdateInput!) {
+  update_user_book(id: $id, object: $object) {
+    error
+    id
+    user_book { rating user_book_status { status slug } }
+  }
+}`;

@@ -12,6 +12,7 @@ import type {
   HardcoverAcceptRequest,
   HardcoverMatchRequest,
   HardcoverPasteRequest,
+  HardcoverRatingRequest,
   HardcoverSearchRequest,
   HardcoverUserBookRequest,
 } from "../shared/hardcoverRequests";
@@ -203,6 +204,14 @@ const api = {
       IPC_CHANNELS.hardcoverReadUserBook,
       request,
     ) as Promise<HardcoverUserBook | null>;
+  },
+
+  /** Write the reader's half-star rating; null clears it. */
+  hardcoverSetRating(request: HardcoverRatingRequest): Promise<HardcoverUserBook> {
+    return ipcRenderer.invoke(
+      IPC_CHANNELS.hardcoverSetRating,
+      request,
+    ) as Promise<HardcoverUserBook>;
   },
 
   /**

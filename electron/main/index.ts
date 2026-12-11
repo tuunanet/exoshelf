@@ -291,7 +291,6 @@ function createWindow(forward: (name: string, payload: unknown) => void): Browse
     event.preventDefault();
     openExternalIfValid(url);
   });
-
   bootElapsed("browser window created");
   window.webContents.on("did-start-loading", () => bootElapsed("renderer did-start-loading"));
   window.webContents.on("dom-ready", () => bootElapsed("renderer dom-ready"));
@@ -351,6 +350,7 @@ function registerIpc(sidecar: Sidecar, debugLog: (line: string) => void): void {
     acceptMatch: (request) => matcher.acceptMatch(request),
     pasteLink: (request) => matcher.pasteLink(request),
     readUserBook: (request) => matcher.readUserBook(request),
+    setRating: (request) => matcher.setRating(request),
   };
   // Filesystem-acting IPC accepts back only paths issued through native dialogs (issue #84).
   registerIpcHandlers(

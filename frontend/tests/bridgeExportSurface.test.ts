@@ -51,6 +51,7 @@ const EXPORT_SURFACE = [
   "hardcoverPasteLink",
   "hardcoverReadUserBook",
   "hardcoverSearchBooks",
+  "hardcoverSetRating",
   "importPaths",
   "linkBookEdition",
   "listAnnotations",

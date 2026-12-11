@@ -55,19 +55,21 @@ const ALL_CHANNELS = [
   IPC_CHANNELS.hardcoverAcceptMatch,
   IPC_CHANNELS.hardcoverPasteLink,
   IPC_CHANNELS.hardcoverReadUserBook,
+  IPC_CHANNELS.hardcoverSetRating,
 ];
 
 const BOOK_UID = "a".repeat(32);
 
 const MATCHING_METHODS: Record<
   string,
-  "matchBook" | "searchBooks" | "acceptMatch" | "pasteLink" | "readUserBook"
+  "matchBook" | "searchBooks" | "acceptMatch" | "pasteLink" | "readUserBook" | "setRating"
 > = {
   [IPC_CHANNELS.hardcoverMatchBook]: "matchBook",
   [IPC_CHANNELS.hardcoverSearchBooks]: "searchBooks",
   [IPC_CHANNELS.hardcoverAcceptMatch]: "acceptMatch",
   [IPC_CHANNELS.hardcoverPasteLink]: "pasteLink",
   [IPC_CHANNELS.hardcoverReadUserBook]: "readUserBook",
+  [IPC_CHANNELS.hardcoverSetRating]: "setRating",
 };
 
 function senderEvent(url: string): { senderFrame: { url: string } } {
@@ -102,6 +104,9 @@ function argsFor(channel: string): unknown[] {
   if (channel === IPC_CHANNELS.hardcoverReadUserBook) {
     return [{ bookUid: BOOK_UID, hardcoverBookId: 42 }];
   }
+  if (channel === IPC_CHANNELS.hardcoverSetRating) {
+    return [{ bookUid: BOOK_UID, rating: 4.5 }];
+  }
   return [3];
 }
 
@@ -129,6 +134,7 @@ function harness(storageDirs: StorageDirs = STORAGE_DIRS) {
     acceptMatch: vi.fn(async () => ({})),
     pasteLink: vi.fn(async () => ({})),
     readUserBook: vi.fn(async () => null),
+    setRating: vi.fn(async () => ({ rating: null, status: null })),
   };
   registerIpcHandlers((channel, handler) => handlers.set(channel, handler), {
     sidecar,
@@ -321,6 +327,7 @@ describe("open sync folder channel (data-management spec)", () => {
         acceptMatch: vi.fn(),
         pasteLink: vi.fn(),
         readUserBook: vi.fn(),
+        setRating: vi.fn(),
       },
       storageDirs: STORAGE_DIRS,
       debugIpc: false,

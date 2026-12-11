@@ -353,6 +353,7 @@ export const IPC_CHANNELS = {
   hardcoverAcceptMatch: "exoshelf:hardcover-accept-match",
   hardcoverPasteLink: "exoshelf:hardcover-paste-link",
   hardcoverReadUserBook: "exoshelf:hardcover-read-user-book",
+  hardcoverSetRating: "exoshelf:hardcover-set-rating",
   event: "exoshelf:event",
 } as const;
 

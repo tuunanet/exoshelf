@@ -5,6 +5,7 @@ import {
   type HardcoverStateStore,
   type HardcoverStatus,
 } from "../../../electron/main/hardcover";
+import { WANT_TO_READ_LABEL } from "../../../electron/main/hardcoverConstants";
 import { HardcoverMatcher } from "../../../electron/main/hardcoverMatching";
 import { FakeHardcoverServer, type GraphqlResponder } from "./fakeHardcoverServer";
 
@@ -51,13 +52,19 @@ interface SidecarOptions {
 export interface HarnessOptions {
   sidecar?: SidecarOptions;
   /** Reader library rows the `ReaderUserBook` query answers with, by book id. */
-  library?: Record<number, Array<{ rating?: number | null; status?: string | null }>>;
+  library?: Record<number, Array<{ id?: number; rating?: number | null; status?: string | null }>>;
   /** Fixed rank order the fake search answers with, ignoring catalog order. */
   searchIds?: number[];
   /** Delay inside the fake GraphQL handler; exposes parallel match attempts. */
   graphqlDelayMs?: number;
   /** `me` shape the reader-library query answers with; default matches the schema. */
   userBookShape?: "list" | "object";
+  /** Mutation payload `error` the fake user-book mutations answer with. */
+  mutationError?: unknown;
+  /** Omits `user_book` from the mutation payload to exercise the missing-book error. */
+  mutationSelection?: "echo" | "absent";
+  /** Answers the mutation with a null top-level `data` envelope. */
+  mutationData?: "object" | "null";
 }
 
 function sleep(ms: number): Promise<void> {
@@ -194,8 +201,10 @@ function operationOf(query: string): string {
     "BookById",
     "BooksBySlug",
     "ReaderUserBook",
+    "InsertRatedUserBook",
+    "UpdateUserBookRating",
   ]) {
-    if (query.includes(`query ${name}(`)) return name;
+    if (query.includes(`query ${name}(`) || query.includes(`mutation ${name}(`)) return name;
   }
   return "unknown";
 }
@@ -259,10 +268,13 @@ async function answerCatalog(
     case "BooksBySlug":
       return { body: { data: { books: catalog.filter((book) => book.slug === variables?.slug) } } };
     case "ReaderUserBook": {
-      const userBooks = (options.library?.[Number(variables?.bookId)] ?? []).map((entry) => ({
-        rating: entry.rating ?? null,
-        user_book_status: { status: entry.status ?? "Want to Read", slug: "want_to_read" },
-      }));
+      const userBooks = (options.library?.[Number(variables?.bookId)] ?? []).map(
+        (entry, index) => ({
+          id: entry.id ?? 5000 + index,
+          rating: entry.rating ?? null,
+          user_book_status: { status: entry.status ?? WANT_TO_READ_LABEL, slug: "want_to_read" },
+        }),
+      );
       // Hardcover's schema declares `me(...): [users!]!`; the object form is
       // only tolerated for older answers.
       const me =
@@ -271,9 +283,60 @@ async function answerCatalog(
           : [{ user_books: userBooks }];
       return { body: { data: { me } } };
     }
+    case "InsertRatedUserBook": {
+      const object = (variables?.object ?? {}) as Record<string, unknown>;
+      return {
+        body: {
+          data:
+            options.mutationData === "null"
+              ? null
+              : { insert_user_book: mutationPayload(options, object, WANT_TO_READ_LABEL) },
+        },
+      };
+    }
+    case "UpdateUserBookRating": {
+      const object = (variables?.object ?? {}) as Record<string, unknown>;
+      const existing = Object.values(options.library ?? {})
+        .flat()
+        .find((entry) => entry.id === variables?.id);
+      return {
+        body: {
+          data:
+            options.mutationData === "null"
+              ? null
+              : {
+                  update_user_book: mutationPayload(
+                    options,
+                    object,
+                    existing?.status ?? WANT_TO_READ_LABEL,
+                    variables?.id,
+                  ),
+                },
+        },
+      };
+    }
     default:
       return undefined;
   }
+}
+
+function mutationPayload(
+  options: HarnessOptions,
+  object: Record<string, unknown>,
+  status: string,
+  id: unknown = 7001,
+): Record<string, unknown> {
+  return {
+    error: options.mutationError ?? null,
+    id,
+    user_book:
+      options.mutationSelection === "absent"
+        ? null
+        : {
+            rating: object.rating ?? null,
+            user_book_status: { status, slug: status.toLowerCase().replace(/\s+/g, "_") },
+          },
+  };
 }
 
 function authorOf(book: BookRow): string {
@@ -330,9 +393,28 @@ export function coverRequests(current: Harness): string[] {
     .map((request) => request.path);
 }
 
-export function graphqlRequests(current: Harness, operation: string): string[] {
+function graphqlBodies(current: Harness, operation: string): string[] {
   return current.server
     .requestsFor("/v1/graphql")
-    .filter((request) => request.body.includes(`query ${operation}(`))
-    .map((request) => request.body);
+    .map((request) => request.body)
+    .filter((body) => requestBody(body)?.query?.includes(`${operation}(`));
+}
+
+export function graphqlRequests(current: Harness, operation: string): string[] {
+  return graphqlBodies(current, operation);
+}
+
+export function graphqlVariables(
+  current: Harness,
+  operation: string,
+): Array<Record<string, unknown> | undefined> {
+  return graphqlBodies(current, operation).map((body) => requestBody(body)?.variables);
+}
+
+function requestBody(body: string): { query?: string; variables?: Record<string, unknown> } | null {
+  try {
+    return JSON.parse(body) as { query?: string; variables?: Record<string, unknown> };
+  } catch {
+    return null;
+  }
 }

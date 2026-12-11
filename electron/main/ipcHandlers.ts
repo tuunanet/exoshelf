@@ -18,6 +18,7 @@ import type {
   HardcoverAcceptRequest,
   HardcoverMatchRequest,
   HardcoverPasteRequest,
+  HardcoverRatingRequest,
   HardcoverSearchRequest,
   HardcoverUserBookRequest,
 } from "../shared/hardcoverRequests";
@@ -69,6 +70,7 @@ export interface HardcoverSurface {
   acceptMatch(request: HardcoverAcceptRequest): Promise<Record<string, never>>;
   pasteLink(request: HardcoverPasteRequest): Promise<Record<string, never>>;
   readUserBook(request: HardcoverUserBookRequest): Promise<HardcoverUserBook | null>;
+  setRating(request: HardcoverRatingRequest): Promise<HardcoverUserBook>;
 }
 
 /** Minimal sender view of the Electron IPC event. */
@@ -130,6 +132,21 @@ function matchNullableText(value: unknown, label: string, maxLength: number): st
 function hardcoverBookId(value: unknown): number {
   if (!isValidBookId(value)) throw new SidecarError("invalid hardcoverBookId");
   return value;
+}
+
+/** A half-star 0–5; 0 and omitted both mean "clear". */
+function matchRating(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  if (
+    typeof value !== "number" ||
+    !Number.isFinite(value) ||
+    value < 0 ||
+    value > 5 ||
+    !Number.isInteger(value * 2)
+  ) {
+    throw new SidecarError("invalid rating");
+  }
+  return value === 0 ? null : value;
 }
 
 /**
@@ -363,6 +380,15 @@ export function registerIpcHandlers(
       bookUid: matchBookUid(params.bookUid),
       hardcoverBookId: hardcoverBookId(params.hardcoverBookId),
     } satisfies HardcoverUserBookRequest);
+  });
+
+  register(IPC_CHANNELS.hardcoverSetRating, async (event, request: unknown) => {
+    requireAppSender(event);
+    const params = matchParams(request);
+    return hardcover.setRating({
+      bookUid: matchBookUid(params.bookUid),
+      rating: matchRating(params.rating),
+    } satisfies HardcoverRatingRequest);
   });
 
   register(IPC_CHANNELS.copyDataPath, async (event, rootId: unknown) => {
