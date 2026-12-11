@@ -8,6 +8,7 @@ pub mod library_scanner;
 pub mod library_watcher;
 pub mod locate_file;
 pub mod metadata;
+pub mod metadata_apply;
 pub mod provider_match;
 pub mod providers;
 pub mod reader;
