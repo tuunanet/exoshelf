@@ -16,6 +16,13 @@ struct CoverArgs {
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct CoverBytesArgs {
+    book_id: i64,
+    bytes: String,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct NameArgs {
     name: String,
 }
@@ -72,6 +79,24 @@ pub(super) async fn dispatch(
             let p: BookIdArgs = parse_params(params)?;
             Ok(Some(call!(commands::metadata::clear_book_cover_override(
                 state, events, p.book_id
+            ))))
+        }
+        "apply_book_metadata" => {
+            #[derive(serde::Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Args {
+                book_id: i64,
+                form: crate::domain::MetadataFields,
+            }
+            let p: Args = parse_params(params)?;
+            Ok(Some(call!(commands::metadata::apply_book_metadata(
+                state, events, p.book_id, p.form
+            ))))
+        }
+        "set_book_cover_bytes" => {
+            let p: CoverBytesArgs = parse_params(params)?;
+            Ok(Some(call!(commands::metadata::set_book_cover_bytes(
+                state, events, p.book_id, p.bytes
             ))))
         }
         "embed_book_metadata" => {
