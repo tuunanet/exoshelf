@@ -252,7 +252,7 @@ describe("BookDetail Hardcover matching", () => {
   it("shows the section when matched and reads the reader's user book once", async () => {
     renderDetail(SIGNED_IN, MATCHED);
 
-    expect(await screen.findByTestId("hardcover-surface")).toBeInTheDocument();
+    expect(await screen.findByTestId("hardcover-section")).toBeInTheDocument();
     expect(screen.queryByTestId("hardcover-match-panel")).not.toBeInTheDocument();
     await waitFor(() => {
       expect(hardcoverReadUserBookMock).toHaveBeenCalledWith({
