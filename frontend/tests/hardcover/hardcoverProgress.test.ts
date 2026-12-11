@@ -444,6 +444,52 @@ describe("Hardcover progress sync", () => {
     expect(graphqlRequests(current, "UpsertUserBookRead")).toHaveLength(1);
   });
 
+  it("keeps a turn queued while the match is missing and drains it after the match arrives", async () => {
+    current = await harness({
+      sidecar: {
+        match: null,
+        pending: [
+          {
+            bookUid: UID_A,
+            provider: "hardcover",
+            progressPercent: 25,
+            queuedAt: "2026-01-01T00:00:00.000Z",
+          },
+        ],
+      },
+      library: { [BOOK_ID]: [{ id: 5000, rating: null, status: "Currently Reading" }] },
+      reads: {
+        [BOOK_ID]: { id: 6000, edition_id: EDITION.id, edition: EDITION },
+      },
+    });
+    sync = makeSync(current, clock);
+    sync.handleEvent("provider-progress-queued", {
+      bookUid: UID_A,
+      provider: "hardcover",
+      progressPercent: 25,
+      finished: false,
+    });
+    await settle();
+    await clock.advance(60_000);
+
+    expect(current.sidecar.pending.has(UID_A)).toBe(true);
+    expect(graphqlRequests(current, "UpsertUserBookRead")).toHaveLength(0);
+
+    await current.sidecar.call("set_provider_match", {
+      bookUid: UID_A,
+      provider: "hardcover",
+      editionId: EDITION.id,
+      facts: MATCH.facts,
+    });
+    sync.handleEvent("hardcover-changed", { bookUid: UID_A });
+    await settle();
+    expect(clock.nextDelay()).toBe(0);
+
+    await clock.advance(0);
+    expect(current.sidecar.pending.has(UID_A)).toBe(false);
+    expect(graphqlRequests(current, "UpsertUserBookRead")).toHaveLength(1);
+  });
+
   it("drains a turn left queued by a previous run on start", async () => {
     await sync.start();
     await settle();

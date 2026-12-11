@@ -99,6 +99,7 @@ interface ReadState {
 interface SendResult {
   sent: boolean;
   unchanged: boolean;
+  deferred: boolean;
   page: number | null;
   finished: boolean;
 }
@@ -188,6 +189,13 @@ export class HardcoverProgressSync {
       const state = this.stateFor(bookUid);
       state.immediateUntil = this.now() + 10_000;
       if (!state.sending) this.schedule(bookUid, true);
+      return;
+    }
+    if (name === "hardcover-changed") {
+      const bookUid = (payload as { bookUid?: unknown } | null)?.bookUid;
+      if (typeof bookUid !== "string") return;
+      const state = this.stateFor(bookUid);
+      if (!state.sending) this.schedule(bookUid, state.immediate);
     }
   }
 
@@ -288,6 +296,12 @@ export class HardcoverProgressSync {
       return;
     }
     if (result === null) return;
+    if (result.deferred) {
+      state.attempt += 1;
+      const index = Math.min(state.attempt, PROGRESS_RETRY_MS.length - 1);
+      this.scheduleAt(bookUid, PROGRESS_RETRY_MS[index] ?? 60_000);
+      return;
+    }
 
     if (result.sent || result.unchanged) {
       try {
@@ -355,18 +369,18 @@ export class HardcoverProgressSync {
   ): Promise<SendResult> {
     const stored = await this.storedState(bookUid);
     if (stored.match === null) {
-      return { sent: false, unchanged: true, page: null, finished: false };
+      return { sent: false, unchanged: false, deferred: true, page: null, finished: false };
     }
     const percent = pending.progressPercent;
     const finished = percent >= 100;
     const readState = await this.ensureReadState(stored.match.facts, state);
     const page = pageForPercent(percent, readState.pages, finished);
     if (page !== null && page === state.lastSentPage && finished === state.lastSentFinished) {
-      return { sent: false, unchanged: true, page, finished };
+      return { sent: false, unchanged: true, deferred: false, page, finished };
     }
 
     const pushed = await this.push(bookUid, stored.match.facts, percent, finished, readState);
-    return { sent: true, unchanged: false, page: pushed.page, finished };
+    return { sent: true, unchanged: false, deferred: false, page: pushed.page, finished };
   }
 
   private async ensureReadState(facts: HardcoverFacts, state: BookState): Promise<ReadState> {
