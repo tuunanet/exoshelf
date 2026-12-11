@@ -95,8 +95,17 @@ describe("HardcoverCompareDialog", () => {
 
     renderDialog({ coverPath: "/covers/mine.jpg" });
     const checks = screen.getAllByTestId("hardcover-compare-cover-check");
-    expect(checks[1]).toBeDisabled();
+    expect(checks[1]).toBeEnabled();
     expect(checks[1]).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("lets the reader replace an existing cover", async () => {
+    const { onApply } = renderDialog({ coverPath: "/covers/mine.jpg" });
+
+    await userEvent.click(screen.getByTestId("hardcover-compare-cover-check"));
+    await userEvent.click(screen.getByTestId("hardcover-compare-apply"));
+
+    expect(onApply).toHaveBeenCalledWith(expect.any(Object), true);
   });
 
   it("builds the exact form from the draft plus the selected rows", async () => {

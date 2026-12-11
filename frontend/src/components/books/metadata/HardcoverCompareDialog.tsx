@@ -175,6 +175,7 @@ export function HardcoverCompareDialog({
   const coverAvailable = comparison.coverPath !== null;
   const [cover, setCover] = useState(coverAvailable && metadata.coverPath === null);
   const [applying, setApplying] = useState(false);
+  const anySelected = Object.values(selected).some(Boolean) || cover;
 
   const toggle = (key: RowKey, value: boolean) => {
     setSelected((state) => ({ ...state, [key]: value }));
@@ -257,7 +258,7 @@ export function HardcoverCompareDialog({
             <Checkbox
               data-testid="hardcover-compare-cover-check"
               checked={cover}
-              disabled={!coverAvailable || metadata.coverPath !== null}
+              disabled={!coverAvailable}
               aria-label="Copy the cover from Hardcover"
               onCheckedChange={(value) => setCover(value === true)}
             />
@@ -310,7 +311,7 @@ export function HardcoverCompareDialog({
             type="button"
             size="sm"
             data-testid="hardcover-compare-apply"
-            disabled={applying}
+            disabled={applying || !anySelected}
             onClick={() => void apply()}
           >
             Apply
