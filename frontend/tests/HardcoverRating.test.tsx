@@ -72,6 +72,16 @@ afterEach(() => {
 });
 
 describe("HardcoverRating", () => {
+  it("draws five star slots, each split into two half-star radios", () => {
+    renderSection(makeState(4.5));
+
+    expect(screen.getAllByTestId("hardcover-rating-star")).toHaveLength(5);
+    expect(screen.getAllByRole("radio")).toHaveLength(10);
+    expect(
+      screen.getAllByTestId("hardcover-rating-star-fill").map((fill) => fill.style.width),
+    ).toEqual(["100%", "100%", "100%", "100%", "50%"]);
+  });
+
   it("renders the cached value as text and marks the exact radio", () => {
     renderSection(makeState(4.5));
 
