@@ -22,12 +22,21 @@ pub async fn link_provider_book(
 }
 
 /// Remove one provider link. The remote provider's own history is untouched.
+/// The stored match goes with the link, and a fresh "nothing found" stamp
+/// keeps auto-match quiet for the TTL after a manual unlink.
 pub async fn unlink_provider_book(
     state: &AppState,
     book_uid: String,
     provider: String,
 ) -> Result<bool, AppError> {
-    providers::unlink_book(&state.db, &book_uid, &provider).await
+    let removed = providers::unlink_book(&state.db, &book_uid, &provider).await?;
+    crate::services::provider_match::clear_match_and_record_miss(
+        &state.db,
+        &book_uid,
+        provider.trim(),
+    )
+    .await?;
+    Ok(removed)
 }
 
 /// Accept a provider-side reading status and/or progress update for a book

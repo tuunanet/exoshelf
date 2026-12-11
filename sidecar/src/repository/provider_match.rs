@@ -1,0 +1,226 @@
+//! Matched-edition and "nothing found" storage beside the provider links
+//! (`provider_match_cache`, `provider_match_miss`; migration 0034).
+
+use sqlx::SqlitePool;
+
+use crate::domain::{ProviderMatch, ProviderUserBook};
+use crate::error::AppError;
+
+/// The stored match row for one book and provider, or `None` when the book
+/// has no match yet. `facts` is the JSON text the adapter stored.
+pub async fn get_match(
+    pool: &SqlitePool,
+    book_uid: &str,
+    provider: &str,
+) -> Result<Option<ProviderMatch>, AppError> {
+    let row: Option<(Option<i64>, String, Option<String>)> = sqlx::query_as(
+        "SELECT edition_id, facts, cover_path FROM provider_match_cache \
+         WHERE book_uid = ?1 AND provider = ?2",
+    )
+    .bind(book_uid)
+    .bind(provider)
+    .fetch_optional(pool)
+    .await?;
+    let Some((edition_id, facts, cover_path)) = row else {
+        return Ok(None);
+    };
+    let facts: serde_json::Value = serde_json::from_str(&facts)
+        .map_err(|err| AppError::InvalidInput(format!("stored match facts are not JSON: {err}")))?;
+    Ok(Some(ProviderMatch {
+        edition_id,
+        facts,
+        cover_path,
+    }))
+}
+
+/// The reader's cached rating/status for one book and provider.
+pub async fn get_user_book(
+    pool: &SqlitePool,
+    book_uid: &str,
+    provider: &str,
+) -> Result<Option<ProviderUserBook>, AppError> {
+    let raw: Option<Option<String>> = sqlx::query_scalar(
+        "SELECT user_book FROM provider_match_cache \
+         WHERE book_uid = ?1 AND provider = ?2",
+    )
+    .bind(book_uid)
+    .bind(provider)
+    .fetch_optional(pool)
+    .await?;
+    let Some(Some(raw)) = raw else {
+        return Ok(None);
+    };
+    let user_book: ProviderUserBook = serde_json::from_str(&raw)
+        .map_err(|err| AppError::InvalidInput(format!("stored user book is not JSON: {err}")))?;
+    Ok(Some(user_book))
+}
+
+/// When the last "nothing found" answer was recorded (sidecar clock, RFC
+/// 3339), or `None` when no miss is cached.
+pub async fn get_miss_checked_at(
+    pool: &SqlitePool,
+    book_uid: &str,
+    provider: &str,
+) -> Result<Option<String>, AppError> {
+    let checked_at: Option<String> = sqlx::query_scalar(
+        "SELECT checked_at FROM provider_match_miss \
+         WHERE book_uid = ?1 AND provider = ?2",
+    )
+    .bind(book_uid)
+    .bind(provider)
+    .fetch_optional(pool)
+    .await?;
+    Ok(checked_at)
+}
+
+/// Insert or replace the whole match snapshot. `cover_path` replaces any
+/// previous cover: an accepted match carries its own artwork, and a failed
+/// download means no cover rather than the old book's. Returns `false` when
+/// the durable book is gone (the row is never created without it).
+pub async fn upsert_match(
+    pool: &SqlitePool,
+    book_uid: &str,
+    provider: &str,
+    edition_id: Option<i64>,
+    facts: &str,
+    cover_path: Option<&str>,
+) -> Result<bool, AppError> {
+    let result = sqlx::query(
+        r#"
+        INSERT INTO provider_match_cache (book_uid, provider, edition_id, facts, cover_path)
+        SELECT uid, ?2, ?3, ?4, ?5 FROM book_records WHERE uid = ?1
+        ON CONFLICT(book_uid, provider) DO UPDATE SET
+            edition_id = excluded.edition_id,
+            facts = excluded.facts,
+            cover_path = excluded.cover_path,
+            updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        "#,
+    )
+    .bind(book_uid)
+    .bind(provider)
+    .bind(edition_id)
+    .bind(facts)
+    .bind(cover_path)
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+/// Move the match to another edition and store the facts snapshot with the
+/// selected entry in `edition`, so every reader sees the new printing. The
+/// remote book id and the rest of the cached facts stay as they are. Returns
+/// `false` when there is no match row.
+pub async fn update_edition(
+    pool: &SqlitePool,
+    book_uid: &str,
+    provider: &str,
+    edition_id: i64,
+    facts: &str,
+) -> Result<bool, AppError> {
+    let result = sqlx::query(
+        "UPDATE provider_match_cache \
+         SET edition_id = ?3, facts = ?4, \
+             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \
+         WHERE book_uid = ?1 AND provider = ?2",
+    )
+    .bind(book_uid)
+    .bind(provider)
+    .bind(edition_id)
+    .bind(facts)
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+/// Store the reader's merged rating/status with the match. Returns `false`
+/// when there is no match row to attach it to.
+pub async fn update_user_book(
+    pool: &SqlitePool,
+    book_uid: &str,
+    provider: &str,
+    user_book: &str,
+) -> Result<bool, AppError> {
+    let result = sqlx::query(
+        "UPDATE provider_match_cache \
+         SET user_book = ?3, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \
+         WHERE book_uid = ?1 AND provider = ?2",
+    )
+    .bind(book_uid)
+    .bind(provider)
+    .bind(user_book)
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+/// Forget every cached user book for one provider, leaving the matches, the
+/// cached catalog facts, and the provider links in place. Sign-out uses this:
+/// the account-specific state goes, the local catalog does not.
+pub async fn clear_user_book_for_provider(
+    pool: &SqlitePool,
+    provider: &str,
+) -> Result<bool, AppError> {
+    let result = sqlx::query(
+        "UPDATE provider_match_cache SET user_book = NULL, \
+         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \
+         WHERE provider = ?1",
+    )
+    .bind(provider)
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+/// Drop the stored match (and with it the cached cover reference and rating).
+pub async fn delete_match(
+    pool: &SqlitePool,
+    book_uid: &str,
+    provider: &str,
+) -> Result<bool, AppError> {
+    let result =
+        sqlx::query("DELETE FROM provider_match_cache WHERE book_uid = ?1 AND provider = ?2")
+            .bind(book_uid)
+            .bind(provider)
+            .execute(pool)
+            .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+/// Record (or refresh) a "nothing found" answer with the sidecar clock.
+/// Returns `false` when the durable book is gone, so no orphan row appears.
+pub async fn upsert_miss(
+    pool: &SqlitePool,
+    book_uid: &str,
+    provider: &str,
+) -> Result<bool, AppError> {
+    let result = sqlx::query(
+        r#"
+        INSERT INTO provider_match_miss (book_uid, provider, checked_at)
+        SELECT uid, ?2, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        FROM book_records WHERE uid = ?1
+        ON CONFLICT(book_uid, provider) DO UPDATE SET
+            checked_at = excluded.checked_at
+        "#,
+    )
+    .bind(book_uid)
+    .bind(provider)
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+/// Forget the "nothing found" answer; an accepted match opens the book to
+/// matching again.
+pub async fn delete_miss(
+    pool: &SqlitePool,
+    book_uid: &str,
+    provider: &str,
+) -> Result<bool, AppError> {
+    let result =
+        sqlx::query("DELETE FROM provider_match_miss WHERE book_uid = ?1 AND provider = ?2")
+            .bind(book_uid)
+            .bind(provider)
+            .execute(pool)
+            .await?;
+    Ok(result.rows_affected() > 0)
+}

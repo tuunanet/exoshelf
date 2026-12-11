@@ -50,4 +50,9 @@ export interface HardcoverAdapterDeps {
   /** Test seam; production uses HARDCOVER_ENDPOINTS. */
   endpoints?: Partial<HardcoverEndpoints>;
   now?: () => number;
+  /**
+   * Forgets the account-specific match cache (sign-out, R4). Best effort: a
+   * failure there must not block the local sign-out.
+   */
+  clearAccountCache?: () => Promise<unknown>;
 }

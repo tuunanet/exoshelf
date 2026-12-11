@@ -494,3 +494,5 @@ export function coverFileUrl(coverPath: string): string {
   const lastSeparator = Math.max(coverPath.lastIndexOf("/"), coverPath.lastIndexOf("\\"));
   return `exoshelf://cover/${encodeURIComponent(coverPath.slice(lastSeparator + 1))}`;
 }
+
+export * from "./hardcoverBridge";

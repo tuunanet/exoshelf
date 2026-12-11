@@ -83,6 +83,8 @@ interface Harness {
   adapter: HardcoverAdapter;
   state: ReturnType<typeof memoryState>;
   secrets: ReturnType<typeof memorySecrets>;
+  /** Records the sidecar-backed account-cache forgets; `fail` simulates an error. */
+  cacheClear: { calls: number; fail: boolean };
 }
 
 async function harness(
@@ -93,6 +95,7 @@ async function harness(
   await server.listen();
   const state = memoryState(stateInit);
   const secrets = memorySecrets();
+  const cacheClear = { calls: 0, fail: false };
   const adapter = new HardcoverAdapter({
     fetch: (input, init) => fetch(input, init),
     openExternal: fakeBrowser(),
@@ -105,8 +108,12 @@ async function harness(
       graphqlUrl: `${server.baseUrl}/v1/graphql`,
       issuer: server.baseUrl,
     },
+    clearAccountCache: async () => {
+      cacheClear.calls += 1;
+      if (cacheClear.fail) throw new Error("sidecar unavailable");
+    },
   });
-  return { server, adapter, state, secrets };
+  return { server, adapter, state, secrets, cacheClear };
 }
 
 function meRequests(server: FakeHardcoverServer): number {
@@ -378,7 +385,7 @@ describe("HardcoverAdapter", () => {
     expect(status.error).toMatch(/not configured in this build/i);
   });
 
-  it("signs out without touching the switch", async () => {
+  it("signs out without touching the switch and forgets the account cache", async () => {
     current = await harness({}, { enabled: true });
     await current.adapter.signIn();
     const status = await current.adapter.signOut();
@@ -389,5 +396,55 @@ describe("HardcoverAdapter", () => {
       error: null,
     });
     expect(current.secrets.stored).toBeNull();
+    expect(current.cacheClear.calls).toBe(1);
+  });
+
+  it("completes the local sign-out when forgetting the cache fails", async () => {
+    current = await harness({}, { enabled: true });
+    await current.adapter.signIn();
+    current.cacheClear.fail = true;
+
+    const status = await current.adapter.signOut();
+
+    expect(status).toMatchObject({ enabled: true, signedIn: false, username: null });
+    expect(current.secrets.stored).toBeNull();
+  });
+
+  it("records the account when me answers with a list", async () => {
+    current = await harness({}, { enabled: true });
+    current.server.enqueueGraphql({
+      status: 200,
+      body: JSON.stringify({ data: { me: [{ username: "Reader" }] } }),
+    });
+
+    const status = await current.adapter.signIn();
+
+    expect(status).toEqual({ enabled: true, signedIn: true, username: "Reader", error: null });
+    expect(current.secrets.stored?.username).toBe("Reader");
+  });
+
+  it("adopts a renamed account from a list-shaped probe", async () => {
+    current = await harness({}, { enabled: true });
+    await current.adapter.signIn();
+    current.server.enqueueGraphql({
+      status: 200,
+      body: JSON.stringify({ data: { me: [{ username: "Renamed" }] } }),
+    });
+
+    const status = await current.adapter.status();
+
+    expect(status.username).toBe("Renamed");
+    expect(status.error).toBeNull();
+    expect(current.secrets.stored?.username).toBe("Renamed");
+  });
+
+  it("keeps the account name null when me comes back empty", async () => {
+    current = await harness({}, { enabled: true });
+    current.server.enqueueGraphql({ status: 200, body: JSON.stringify({ data: { me: [] } }) });
+
+    const status = await current.adapter.signIn();
+
+    expect(status).toEqual({ enabled: true, signedIn: true, username: null, error: null });
+    expect(current.secrets.stored?.username).toBeNull();
   });
 });

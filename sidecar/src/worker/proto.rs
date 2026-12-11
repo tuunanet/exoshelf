@@ -27,6 +27,7 @@ pub enum WorkerOp {
     EpubMember,
     EpubEmbed,
     PdfParse,
+    PdfPageCount,
     PdfCover,
     PdfEmbed,
     /// Diagnostic op: applies the sandbox and reports what it observes.
@@ -63,6 +64,13 @@ pub enum WorkerResponse {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         limit: Option<String>,
     },
+}
+
+/// The bounded page count for one PDF, returned by `PdfPageCount`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PdfPageCount {
+    pub page_count: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -148,6 +156,27 @@ mod tests {
             serde_json::from_str::<WorkerResponse>(&line).unwrap(),
             failed
         );
+    }
+
+    #[test]
+    fn pdf_page_count_job_round_trips_snake_case() {
+        let job = WorkerJob {
+            op: WorkerOp::PdfPageCount,
+            limits: crate::limits::ResourceLimits::DEFAULTS,
+            member: None,
+            metadata: None,
+            pdfium_dirs: Vec::new(),
+        };
+        let line = serde_json::to_string(&job).unwrap();
+        assert!(line.contains(r#""op":"pdf_page_count""#), "{line}");
+        let back: WorkerJob = serde_json::from_str(&line).unwrap();
+        assert_eq!(back, job);
+    }
+
+    #[test]
+    fn pdf_page_count_response_is_camel_case() {
+        let line = serde_json::to_string(&PdfPageCount { page_count: 3 }).unwrap();
+        assert_eq!(line, r#"{"pageCount":3}"#);
     }
 
     #[test]

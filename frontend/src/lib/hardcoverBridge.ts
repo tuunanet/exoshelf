@@ -1,0 +1,73 @@
+/**
+ * Hardcover bridge wrappers (slice 2). They live beside `bridge.ts` so that
+ * file stays at its pre-slice-2 size; `bridge.ts` re-exports this module.
+ */
+
+import { exoshelf } from "./bridge";
+import type {
+  HardcoverAcceptRequest,
+  HardcoverMatchOutcome,
+  HardcoverMatchRequest,
+  HardcoverMatchState,
+  HardcoverPasteRequest,
+  HardcoverSearchRequest,
+  HardcoverUserBookRequest,
+} from "./bridgeTypes";
+
+async function invoke<T>(method: string, params?: Record<string, unknown>): Promise<T> {
+  const bridge = exoshelf();
+  return bridge.invoke(method, params) as Promise<T>;
+}
+
+function onEvent<T>(name: string, callback: (payload: T) => void): () => void {
+  const bridge = exoshelf();
+  return bridge.onEvent(name, callback as (payload: unknown) => void);
+}
+
+export function getProviderMatchState(bookUid: string): Promise<HardcoverMatchState> {
+  return invoke("get_provider_match_state", { bookUid, provider: "hardcover" });
+}
+
+export function setProviderMatchEdition(
+  bookUid: string,
+  editionId: number,
+): Promise<HardcoverMatchState> {
+  return invoke("set_provider_match_edition", { bookUid, provider: "hardcover", editionId });
+}
+
+export function countBookPages(bookUid: string): Promise<{ pageCount: number } | null> {
+  return invoke("count_book_pages", { bookUid });
+}
+
+export function unlinkProviderBook(bookUid: string, provider: string): Promise<boolean> {
+  return invoke("unlink_provider_book", { bookUid, provider });
+}
+
+export function hardcoverMatchBook(request: HardcoverMatchRequest): Promise<HardcoverMatchOutcome> {
+  const bridge = exoshelf();
+  return bridge.hardcoverMatchBook(request);
+}
+
+export function hardcoverSearchBooks(request: HardcoverSearchRequest) {
+  const bridge = exoshelf();
+  return bridge.hardcoverSearchBooks(request);
+}
+
+export function hardcoverAcceptMatch(request: HardcoverAcceptRequest) {
+  const bridge = exoshelf();
+  return bridge.hardcoverAcceptMatch(request);
+}
+
+export function hardcoverPasteLink(request: HardcoverPasteRequest): Promise<Record<string, never>> {
+  const bridge = exoshelf();
+  return bridge.hardcoverPasteLink(request);
+}
+
+export function hardcoverReadUserBook(request: HardcoverUserBookRequest) {
+  const bridge = exoshelf();
+  return bridge.hardcoverReadUserBook(request);
+}
+
+export function onHardcoverChanged(callback: (payload: { bookUid: string }) => void) {
+  return Promise.resolve(onEvent<{ bookUid: string }>("hardcover-changed", callback));
+}

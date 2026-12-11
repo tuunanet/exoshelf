@@ -135,18 +135,28 @@ pub(super) async fn dispatch(
         }
         "link_provider_book" => {
             let p: ProviderLinkArgs = parse_params(params)?;
-            Ok(Some(call!(commands::providers::link_provider_book(
+            let link = call!(commands::providers::link_provider_book(
                 state,
-                p.book_uid,
-                p.provider,
+                p.book_uid.clone(),
+                p.provider.clone(),
                 p.remote_id
-            ))))
+            ));
+            if p.provider.trim() == "hardcover" {
+                super::hardcover::emit_hardcover_changed(events, &p.book_uid);
+            }
+            Ok(Some(link))
         }
         "unlink_provider_book" => {
             let p: ProviderUnlinkArgs = parse_params(params)?;
-            Ok(Some(call!(commands::providers::unlink_provider_book(
-                state, p.book_uid, p.provider
-            ))))
+            let removed = call!(commands::providers::unlink_provider_book(
+                state,
+                p.book_uid.clone(),
+                p.provider.clone()
+            ));
+            if p.provider.trim() == "hardcover" {
+                super::hardcover::emit_hardcover_changed(events, &p.book_uid);
+            }
+            Ok(Some(removed))
         }
         "apply_provider_reading_update" => {
             let p: ProviderUpdateArgs = parse_params(params)?;

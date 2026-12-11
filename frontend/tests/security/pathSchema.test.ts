@@ -38,16 +38,21 @@ import {
  * call site that hides its method behind a value this scan cannot read.
  */
 function bridgeInvokeSites(): { literals: string[]; dynamic: string[] } {
-  const source = fs.readFileSync(path.resolve(process.cwd(), "src/lib/bridge.ts"), "utf8");
-  // Cut only the private helper's own definition (declaration plus preload
-  // passthrough), so every other line stays in the scan: a call site hiding
-  // on a line that mentions `.invoke(` must land in `dynamic`, not vanish.
-  const body = source.replace(/async function invoke[\s\S]*?\n\}/, "");
+  // `bridge.ts` re-exports the hardcover wrappers from `hardcoverBridge.ts`,
+  // so the scan must read both to cover every literal invoke call site.
+  const files = ["src/lib/bridge.ts", "src/lib/hardcoverBridge.ts"];
   const literals: string[] = [];
   const dynamic: string[] = [];
-  for (const match of body.matchAll(/invoke(?:<[^>]*>)?\(\s*(?:"([^"]+)"|(\S+))/g)) {
-    if (match[1] !== undefined) literals.push(match[1]);
-    else dynamic.push(match[2] ?? "");
+  for (const file of files) {
+    const source = fs.readFileSync(path.resolve(process.cwd(), file), "utf8");
+    // Cut only the private helper's own definition (declaration plus preload
+    // passthrough), so every other line stays in the scan: a call site hiding
+    // on a line that mentions `.invoke(` must land in `dynamic`, not vanish.
+    const body = source.replace(/async function invoke[\s\S]*?\n\}/, "");
+    for (const match of body.matchAll(/invoke(?:<[^>]*>)?\(\s*(?:"([^"]+)"|(\S+))/g)) {
+      if (match[1] !== undefined) literals.push(match[1]);
+      else dynamic.push(match[2] ?? "");
+    }
   }
   return { literals, dynamic };
 }
@@ -381,11 +386,19 @@ describe("boundary configuration tables (T-5)", () => {
       "dismiss_all_sync_issues",
       "sync_retry_issue",
       "hardcover_set_enabled",
+      "get_provider_match_state",
+      "set_provider_match_edition",
+      "count_book_pages",
     ]) {
       expect(SIDECAR_METHODS.has(method), `missing method ${method}`).toBe(true);
     }
     expect(SIDECAR_METHODS.has("hardcover_status")).toBe(false);
     expect(SIDECAR_METHODS.has("hardcover_set_session")).toBe(false);
+    // Adapter-only writes never cross the renderer bridge.
+    expect(SIDECAR_METHODS.has("set_provider_match")).toBe(false);
+    expect(SIDECAR_METHODS.has("set_provider_match_user_book")).toBe(false);
+    expect(SIDECAR_METHODS.has("record_provider_match_miss")).toBe(false);
+    expect(SIDECAR_METHODS.has("cache_provider_cover")).toBe(false);
     expect(SIDECAR_METHODS.has("fs_read")).toBe(false);
     expect(SIDECAR_METHODS.has("__proto__")).toBe(false);
   });
@@ -415,6 +428,11 @@ describe("boundary configuration tables (T-5)", () => {
       hardcoverSignIn: "exoshelf:hardcover-sign-in",
       hardcoverSignOut: "exoshelf:hardcover-sign-out",
       hardcoverStatus: "exoshelf:hardcover-status",
+      hardcoverMatchBook: "exoshelf:hardcover-match-book",
+      hardcoverSearchBooks: "exoshelf:hardcover-search-books",
+      hardcoverAcceptMatch: "exoshelf:hardcover-accept-match",
+      hardcoverPasteLink: "exoshelf:hardcover-paste-link",
+      hardcoverReadUserBook: "exoshelf:hardcover-read-user-book",
       event: "exoshelf:event",
     });
   });

@@ -39,3 +39,39 @@ pub struct ProviderLink {
     pub linked_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
+
+/// The matched remote record cached beside a provider link
+/// (`provider_match_cache`): the edition the section shows, the facts JSON it
+/// renders from, and the cached cover path.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderMatch {
+    /// The matched edition; NULL when the match names the book but no
+    /// particular edition yet.
+    pub edition_id: Option<i64>,
+    /// The provider facts the section renders (JSON, camelCase).
+    pub facts: serde_json::Value,
+    /// Absolute path of the downloaded cover in the artwork cache.
+    pub cover_path: Option<String>,
+}
+
+/// The reader's rating and status on the provider, cached with the match
+/// (`provider_match_cache.user_book`).
+#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderUserBook {
+    pub rating: Option<f64>,
+    pub status: Option<String>,
+}
+
+/// The match answer for one book and provider: what to render, when "nothing
+/// found" was last checked (sidecar clock, RFC 3339), and the reader's
+/// remote-side state. Wire shape of `get_provider_match_state`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderMatchState {
+    #[serde(rename = "match")]
+    pub matched: Option<ProviderMatch>,
+    pub miss_checked_at: Option<String>,
+    pub user_book: Option<ProviderUserBook>,
+}

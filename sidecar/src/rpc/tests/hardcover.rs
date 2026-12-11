@@ -104,3 +104,40 @@ async fn hardcover_switch_and_session_persist_in_the_local_database() {
     .unwrap_err();
     assert_eq!(malformed.code, -32602, "enabled must be a boolean");
 }
+
+/// A match write answers with the stored state and pushes `hardcover-changed`
+/// through the dispatcher's emitter, the wiring the section refreshes on.
+#[tokio::test(flavor = "multi_thread")]
+async fn match_writes_emit_hardcover_changed_through_dispatch() {
+    let tmp = tempfile::tempdir().unwrap();
+    let state = test_state(tmp.path()).await;
+    let id = seed_book(&state, "Matched Book").await;
+    let uid: String = sqlx::query_scalar("SELECT uid FROM book_records WHERE id = ?1")
+        .bind(id)
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    let (events, fired) = capturing_events();
+
+    let stored = dispatch(
+        &state,
+        &events,
+        "set_provider_match",
+        json!({
+            "bookUid": uid,
+            "provider": "hardcover",
+            "editionId": 11,
+            "facts": {"hardcoverBookId": 777, "editions": []},
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(stored["match"]["editionId"], json!(11));
+
+    let fired = fired.lock().unwrap();
+    assert!(
+        fired.iter().any(|(name, payload)| *name == "hardcover-changed"
+            && payload["bookUid"] == json!(uid)),
+        "a hardcover-changed event carries the book uid"
+    );
+}

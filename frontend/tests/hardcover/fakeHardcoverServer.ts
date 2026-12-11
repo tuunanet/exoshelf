@@ -16,6 +16,19 @@ export interface RecordedRequest {
   body: string;
 }
 
+/** A GraphQL answer: a status plus a JSON body (object or pre-encoded string). */
+export interface GraphqlReply {
+  status?: number;
+  headers?: Record<string, string>;
+  body?: string | object;
+}
+
+/** Resolves one GraphQL request; undefined falls through to the defaults. */
+export type GraphqlResponder = (body: {
+  query: string;
+  variables?: Record<string, unknown>;
+}) => GraphqlReply | Promise<GraphqlReply | undefined> | undefined;
+
 export interface FakeHardcoverOptions {
   /** Value the authorize redirect puts in `iss`. */
   issuer?: string;
@@ -27,6 +40,8 @@ export interface FakeHardcoverOptions {
   expiresIn?: number;
   /** One-shot GraphQL responses, consumed in order before the default. */
   graphqlQueue?: Array<{ status: number; headers?: Record<string, string>; body?: string }>;
+  /** Catalog answers for matching queries, tried after the one-shot queue. */
+  graphqlResponder?: GraphqlResponder;
 }
 
 interface TokenState {
@@ -111,7 +126,13 @@ export class FakeHardcoverServer {
 
     if (url.pathname === "/oauth2/authorize") return this.authorize(url, res);
     if (url.pathname === "/oauth2/token") return this.token(body, res);
-    if (url.pathname === "/v1/graphql") return this.graphql(req, body, res);
+    if (url.pathname === "/v1/graphql") return await this.graphql(req, body, res);
+    if (url.pathname.startsWith("/covers/")) {
+      res
+        .writeHead(200, { "content-type": "image/jpeg" })
+        .end(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]));
+      return;
+    }
     res.writeHead(404).end("not found");
   }
 
@@ -186,7 +207,7 @@ export class FakeHardcoverServer {
     this.json(res, 400, { error: "unsupported_grant_type" });
   }
 
-  private graphql(req: IncomingMessage, body: string, res: ServerResponse): void {
+  private async graphql(req: IncomingMessage, body: string, res: ServerResponse): Promise<void> {
     const auth = req.headers.authorization ?? "";
     if (this.tokens === null || auth !== `Bearer ${this.tokens.access}`) {
       this.json(res, 401, { error: "unauthorized" });
@@ -197,7 +218,19 @@ export class FakeHardcoverServer {
       res.writeHead(queued.status, queued.headers ?? {}).end(queued.body ?? "");
       return;
     }
-    const parsed = JSON.parse(body) as { query?: string };
+    const parsed = JSON.parse(body) as { query?: string; variables?: Record<string, unknown> };
+    if (this.options.graphqlResponder) {
+      const reply = await this.options.graphqlResponder({
+        query: parsed.query ?? "",
+        variables: parsed.variables,
+      });
+      if (reply) {
+        res
+          .writeHead(reply.status ?? 200, { "content-type": "application/json", ...reply.headers })
+          .end(typeof reply.body === "string" ? reply.body : JSON.stringify(reply.body ?? {}));
+        return;
+      }
+    }
     if (parsed.query?.includes("me")) {
       this.json(res, 200, { data: { me: { username: "Reader" } } });
       return;

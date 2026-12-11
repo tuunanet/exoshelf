@@ -38,6 +38,17 @@ interface TokenPayload {
   expires_in?: unknown;
 }
 
+/**
+ * `me` is a list in Hardcover's schema (`[users!]!`), while older answers
+ * looked like an object: accept both and keep null on an empty result
+ * (tuxbooks-qcax.7).
+ */
+function readMeUsername(data: { me?: unknown }): string | null {
+  const me = Array.isArray(data.me) ? data.me[0] : data.me;
+  const username = (me as { username?: unknown } | null | undefined)?.username;
+  return typeof username === "string" && username.trim().length > 0 ? username : null;
+}
+
 export class HardcoverAdapter {
   private readonly deps: HardcoverAdapterDeps;
   private readonly clientId: string;
@@ -105,9 +116,18 @@ export class HardcoverAdapter {
     return this.signInInFlight;
   }
 
-  /** Forget the token and the account name; the switch and links stay. */
+  /**
+   * Forget the token and the account name; the switch and links stay. The
+   * account-specific match cache is forgotten too, but a failure there must
+   * not block the local sign-out.
+   */
   async signOut(): Promise<HardcoverStatus> {
     await this.deps.secrets.clear();
+    try {
+      await this.deps.clearAccountCache?.();
+    } catch {
+      // The token is already gone; the cached rating/status is cosmetic.
+    }
     return this.deps.state.setSession({ signedIn: false, username: null, error: null });
   }
 
@@ -163,12 +183,8 @@ export class HardcoverAdapter {
 
   private async fetchUsername(credentials: HardcoverCredentials): Promise<string | null> {
     try {
-      const data = await this.graphqlWithCredentials<{ me?: { username?: unknown } }>(
-        credentials,
-        ME_QUERY,
-      );
-      const username = data.me?.username;
-      return typeof username === "string" && username.trim().length > 0 ? username : null;
+      const data = await this.graphqlWithCredentials<{ me?: unknown }>(credentials, ME_QUERY);
+      return readMeUsername(data);
     } catch {
       return null;
     }
@@ -277,9 +293,8 @@ export class HardcoverAdapter {
     }
 
     try {
-      const data = await this.readData<{ me?: { username?: unknown } }>(response);
-      const raw = data.me?.username;
-      const username = typeof raw === "string" && raw.trim().length > 0 ? raw : current.username;
+      const data = await this.readData<{ me?: unknown }>(response);
+      const username = readMeUsername(data) ?? current.username;
       const state = await this.deps.state.read();
       if (username !== current.username) {
         await this.deps.secrets.save({ ...current, username });
