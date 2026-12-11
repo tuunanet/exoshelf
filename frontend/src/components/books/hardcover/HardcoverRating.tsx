@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Star } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -49,21 +49,25 @@ function StarShape({ filled }: { filled: boolean }) {
       aria-hidden="true"
       className="h-7 w-7"
       fill={filled ? "currentColor" : "none"}
-      strokeWidth={1.6}
+      strokeWidth={1.5}
     />
   );
 }
 
 /**
  * The half-star rating control: five star slots, each split into two radios.
- * The fill is clipped to the fit fraction (0, 0.5, or 1), and the exact value
- * is also announced as text.
+ * Hovering previews the half star under the pointer, and the selected rating's
+ * star carries a box. The exact value is also announced as text.
  */
 export function HardcoverRating({ value, disabled, onRatingChange }: HardcoverRatingProps) {
   const options = useRef<Array<HTMLButtonElement | null>>([]);
+  const [hovered, setHovered] = useState<number | null>(null);
   const tabStop = tabbableStep(value);
+  const display = disabled ? value : (hovered ?? value);
+  const selectedSlot = value === null ? null : Math.min(4, Math.max(0, Math.ceil(value) - 1));
 
   const select = (rating: number) => {
+    setHovered(null);
     onRatingChange(rating);
     options.current[Math.round(rating * 2) - 1]?.focus();
   };
@@ -86,6 +90,9 @@ export function HardcoverRating({ value, disabled, onRatingChange }: HardcoverRa
         className={`absolute inset-y-0 w-1/2 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed ${
           side === "left" ? "left-0" : "right-0"
         }`}
+        onPointerEnter={() => {
+          if (!disabled) setHovered(step);
+        }}
         onKeyDown={(event) => {
           const next = nextStep(value, event.key);
           if (next === null) return;
@@ -100,22 +107,31 @@ export function HardcoverRating({ value, disabled, onRatingChange }: HardcoverRa
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div role="radiogroup" aria-label="Your rating" className="flex items-center">
+      <div
+        role="radiogroup"
+        aria-label="Your rating"
+        className="flex items-center gap-1"
+        onPointerLeave={() => setHovered(null)}
+      >
         {SLOTS.map((slot) => {
-          const fill = fillFor(value, slot);
+          const fill = fillFor(display, slot);
+          const selected = selectedSlot === slot;
           return (
             <span
               key={slot}
               data-testid="hardcover-rating-star"
-              className="relative inline-flex h-7 w-7 shrink-0"
+              data-selected={selected ? "true" : undefined}
+              className={`relative inline-flex h-7 w-7 shrink-0 rounded-md ${
+                selected ? "ring-2 ring-yellow-400 ring-offset-2 ring-offset-background" : ""
+              }`}
             >
-              <span aria-hidden="true" className="absolute inset-0 text-muted-foreground">
+              <span aria-hidden="true" className="absolute inset-0 text-yellow-400">
                 <StarShape filled={false} />
               </span>
               <span
                 data-testid="hardcover-rating-star-fill"
                 aria-hidden="true"
-                className="absolute inset-y-0 left-0 overflow-hidden text-amber-500"
+                className="absolute inset-y-0 left-0 overflow-hidden text-yellow-400"
                 style={{ width: `${fill * 100}%` }}
               >
                 <span className="flex h-7 w-7 items-center justify-center">
@@ -129,7 +145,7 @@ export function HardcoverRating({ value, disabled, onRatingChange }: HardcoverRa
         })}
       </div>
       <span data-testid="hardcover-rating-value" aria-live="polite" className="text-sm">
-        {value === null ? "Not rated" : `${value} out of 5`}
+        {display === null ? "Not rated" : `${display} out of 5`}
       </span>
       <Button
         type="button"

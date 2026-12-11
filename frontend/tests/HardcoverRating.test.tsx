@@ -82,6 +82,30 @@ describe("HardcoverRating", () => {
     ).toEqual(["100%", "100%", "100%", "100%", "50%"]);
   });
 
+  it("previews half stars on hover and boxes the selected star", async () => {
+    const user = userEvent.setup();
+    renderSection(makeState(2));
+
+    const stars = screen.getAllByTestId("hardcover-rating-star");
+    expect(stars.filter((star) => star.getAttribute("data-selected") === "true")).toHaveLength(1);
+    expect(stars[1]).toHaveAttribute("data-selected", "true");
+
+    await user.hover(screen.getByTestId("hardcover-rating-4.5"));
+
+    expect(screen.getByTestId("hardcover-rating-value")).toHaveTextContent("4.5 out of 5");
+    expect(
+      screen.getAllByTestId("hardcover-rating-star-fill").map((fill) => fill.style.width),
+    ).toEqual(["100%", "100%", "100%", "100%", "50%"]);
+    expect(stars[1]).toHaveAttribute("data-selected", "true");
+
+    await user.unhover(screen.getByTestId("hardcover-rating-4.5"));
+
+    expect(screen.getByTestId("hardcover-rating-value")).toHaveTextContent("2 out of 5");
+    expect(
+      screen.getAllByTestId("hardcover-rating-star-fill").map((fill) => fill.style.width),
+    ).toEqual(["100%", "100%", "0%", "0%", "0%"]);
+  });
+
   it("makes the nearest half the tab stop for a non-half cached rating", () => {
     renderSection(makeState(3.7));
 
