@@ -3,6 +3,7 @@ import {
   BOOK_BY_ID_QUERY,
   BOOKS_BY_IDS_QUERY,
   HARDCOVER_PROVIDER,
+  INSERT_RATED_USER_BOOK_MUTATION,
   ISBN_BOOKS_QUERY,
   MATCH_MISS_TTL_MS,
   MATCH_SEARCH_PAGE_SIZE,
@@ -11,6 +12,7 @@ import {
   READER_USER_BOOK_QUERY,
   SEARCH_IDS_QUERY,
   SLUG_BOOKS_QUERY,
+  UPDATE_USER_BOOK_RATING_MUTATION,
 } from "./hardcoverConstants";
 import {
   buildFacts,
@@ -36,6 +38,7 @@ import type {
   HardcoverAcceptRequest,
   HardcoverMatchRequest,
   HardcoverPasteRequest,
+  HardcoverRatingRequest,
   HardcoverSearchRequest,
   HardcoverUserBookRequest,
 } from "../shared/hardcoverRequests";
@@ -67,11 +70,19 @@ interface StoredState {
   userBook: HardcoverUserBook | null;
 }
 
+interface ReaderUserBookRow {
+  id?: number | string | null;
+  rating?: number | string | null;
+  user_book_status?: { status?: string | null; slug?: string | null } | null;
+}
+
 interface ReaderMe {
-  user_books?: Array<{
-    rating?: number | string | null;
-    user_book_status?: { status?: string | null; slug?: string | null } | null;
-  }> | null;
+  user_books?: ReaderUserBookRow[] | null;
+}
+
+interface StoredEntry {
+  id: number | null;
+  userBook: HardcoverUserBook;
 }
 
 export class HardcoverMatcher {
@@ -126,32 +137,93 @@ export class HardcoverMatcher {
    */
   readUserBook(request: HardcoverUserBookRequest): Promise<HardcoverUserBook | null> {
     return this.enqueue(async () => {
-      const data = await this.deps.graphql<{ me?: ReaderMe | ReaderMe[] | null }>(
-        READER_USER_BOOK_QUERY,
-        { bookId: request.hardcoverBookId },
-      );
-      const me = Array.isArray(data.me) ? data.me[0] : data.me;
-      const entry = me?.user_books?.[0];
-      if (!entry) {
-        await this.deps.sidecar.call("set_provider_match_user_book", {
-          bookUid: request.bookUid,
-          provider: HARDCOVER_PROVIDER,
-          rating: null,
-          status: null,
-        });
-        return null;
-      }
-      const userBook: HardcoverUserBook = {
-        rating: numberOrNull(entry.rating),
-        status: entry.user_book_status?.status ?? entry.user_book_status?.slug ?? null,
-      };
-      await this.deps.sidecar.call("set_provider_match_user_book", {
-        bookUid: request.bookUid,
-        provider: HARDCOVER_PROVIDER,
-        rating: userBook.rating,
-        status: userBook.status,
-      });
+      const entry = await this.readEntry(request.hardcoverBookId);
+      const userBook = entry?.userBook ?? null;
+      await this.writeUserBook(request.bookUid, userBook);
       return userBook;
+    });
+  }
+
+  /**
+   * Write the reader's rating to Hardcover: update the library entry, insert
+   * one when the book is missing, or clear the rating. Queueing keeps this
+   * write behind any in-flight match for the same book.
+   */
+  setRating(request: HardcoverRatingRequest): Promise<HardcoverUserBook> {
+    return this.enqueue(async () => {
+      const state = await this.matchState(request.bookUid);
+      const match = state.match;
+      if (match === null) throw new Error("This book is not matched to Hardcover.");
+      const bookId = match.facts.hardcoverBookId;
+      const entry = await this.readEntry(bookId);
+      let userBook: HardcoverUserBook;
+      if (entry === null) {
+        userBook =
+          request.rating === null
+            ? { rating: null, status: null }
+            : await this.insertRated(bookId, match, request.rating);
+      } else {
+        userBook = await this.updateRated(entry, request.rating);
+      }
+      await this.writeUserBook(request.bookUid, userBook);
+      return userBook;
+    });
+  }
+
+  /** The reader's library row, or null when the book is not in their library. */
+  private async readEntry(bookId: number): Promise<StoredEntry | null> {
+    const data = await this.deps.graphql<{ me?: ReaderMe | ReaderMe[] | null }>(
+      READER_USER_BOOK_QUERY,
+      { bookId },
+    );
+    const me = Array.isArray(data.me) ? data.me[0] : data.me;
+    const row = me?.user_books?.[0];
+    if (row === undefined) return null;
+    return {
+      id: numberOrNull(row.id),
+      userBook: {
+        rating: numberOrNull(row.rating),
+        status: row.user_book_status?.status ?? row.user_book_status?.slug ?? null,
+      },
+    };
+  }
+
+  private async insertRated(
+    bookId: number,
+    match: NonNullable<StoredState["match"]>,
+    rating: number,
+  ): Promise<HardcoverUserBook> {
+    const editionId = match.editionId ?? match.facts.edition?.id ?? null;
+    const object: Record<string, unknown> = { book_id: bookId, status_id: 1, rating };
+    if (editionId !== null) object.edition_id = editionId;
+    const data = await this.deps.graphql<Record<string, unknown>>(INSERT_RATED_USER_BOOK_MUTATION, {
+      object,
+    });
+    const payload = mutationPayload(data, "insert_user_book");
+    return payloadUserBook(payload, rating, "Want to Read");
+  }
+
+  private async updateRated(entry: StoredEntry, rating: number | null): Promise<HardcoverUserBook> {
+    if (entry.id === null) {
+      throw new Error("Hardcover did not return the library entry id for this book.");
+    }
+    const data = await this.deps.graphql<Record<string, unknown>>(
+      UPDATE_USER_BOOK_RATING_MUTATION,
+      {
+        id: entry.id,
+        object: { rating },
+      },
+    );
+    const payload = mutationPayload(data, "update_user_book");
+    return payloadUserBook(payload, rating, entry.userBook.status);
+  }
+
+  private async writeUserBook(bookUid: string, userBook: HardcoverUserBook | null): Promise<void> {
+    await this.deps.sidecar.call("set_provider_match_user_book", {
+      bookUid,
+      provider: HARDCOVER_PROVIDER,
+      rating: userBook?.rating ?? null,
+      status: userBook?.status ?? null,
     });
   }
 
@@ -359,6 +431,39 @@ function coverPathOf(reply: unknown): string | null {
   if (reply === null || typeof reply !== "object") return null;
   const path = (reply as { path?: unknown }).path;
   return typeof path === "string" ? path : null;
+}
+
+interface MutationPayload {
+  error?: unknown;
+  user_book?: ReaderUserBookRow | null;
+}
+
+function mutationPayload(data: Record<string, unknown>, key: string): MutationPayload {
+  const payload = data[key];
+  if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new Error("Hardcover could not save your rating: no response from Hardcover.");
+  }
+  const typed = payload as MutationPayload;
+  if (typeof typed.error === "string" && typed.error.trim() !== "") {
+    throw new Error(`Hardcover could not save your rating: ${typed.error}`);
+  }
+  return typed;
+}
+
+/** The mutation's own answer wins; the fallback applies only when it is absent. */
+function payloadUserBook(
+  payload: MutationPayload,
+  fallbackRating: number | null,
+  fallbackStatus: string | null,
+): HardcoverUserBook {
+  const row = payload.user_book;
+  if (row === undefined || row === null) {
+    return { rating: fallbackRating, status: fallbackStatus };
+  }
+  return {
+    rating: numberOrNull(row.rating),
+    status: row.user_book_status?.status ?? row.user_book_status?.slug ?? null,
+  };
 }
 
 function storedState(reply: unknown): Partial<StoredState> | null {

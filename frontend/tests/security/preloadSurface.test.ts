@@ -81,6 +81,7 @@ describe("preload surface audit (T-5)", () => {
       "hardcoverAcceptMatch",
       "hardcoverPasteLink",
       "hardcoverReadUserBook",
+      "hardcoverSetRating",
       "fetchBookBytes",
       "pathForFile",
     ]);

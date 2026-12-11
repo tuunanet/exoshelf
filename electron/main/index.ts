@@ -351,8 +351,8 @@ function registerIpc(sidecar: Sidecar, debugLog: (line: string) => void): void {
     acceptMatch: (request) => matcher.acceptMatch(request),
     pasteLink: (request) => matcher.pasteLink(request),
     readUserBook: (request) => matcher.readUserBook(request),
+    setRating: (request) => matcher.setRating(request),
   };
-  // Filesystem-acting IPC accepts back only paths issued through native dialogs (issue #84).
   registerIpcHandlers(
     (channel, handler) => {
       ipcMain.handle(channel, (event, ...args) => handler(event, ...args));

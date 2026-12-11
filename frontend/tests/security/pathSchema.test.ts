@@ -433,6 +433,7 @@ describe("boundary configuration tables (T-5)", () => {
       hardcoverAcceptMatch: "exoshelf:hardcover-accept-match",
       hardcoverPasteLink: "exoshelf:hardcover-paste-link",
       hardcoverReadUserBook: "exoshelf:hardcover-read-user-book",
+      hardcoverSetRating: "exoshelf:hardcover-set-rating",
       event: "exoshelf:event",
     });
   });

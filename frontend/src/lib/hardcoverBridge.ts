@@ -10,7 +10,9 @@ import type {
   HardcoverMatchRequest,
   HardcoverMatchState,
   HardcoverPasteRequest,
+  HardcoverRatingRequest,
   HardcoverSearchRequest,
+  HardcoverUserBook,
   HardcoverUserBookRequest,
 } from "./bridgeTypes";
 
@@ -66,6 +68,11 @@ export function hardcoverPasteLink(request: HardcoverPasteRequest): Promise<Reco
 export function hardcoverReadUserBook(request: HardcoverUserBookRequest) {
   const bridge = exoshelf();
   return bridge.hardcoverReadUserBook(request);
+}
+
+export function hardcoverSetRating(request: HardcoverRatingRequest): Promise<HardcoverUserBook> {
+  const bridge = exoshelf();
+  return bridge.hardcoverSetRating(request);
 }
 
 export function onHardcoverChanged(callback: (payload: { bookUid: string }) => void) {

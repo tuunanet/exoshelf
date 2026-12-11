@@ -35,6 +35,7 @@ function matchingHandlers(): {
     acceptMatch: vi.fn(async () => ({})),
     pasteLink: vi.fn(async () => ({})),
     readUserBook: vi.fn(async () => null),
+    setRating: vi.fn(async () => ({ rating: null, status: null })),
   };
   registerIpcHandlers((channel, handler) => handlers.set(channel, handler), {
     sidecar: { call: vi.fn(async () => ({})) },
@@ -147,6 +148,15 @@ describe("Path-B matching channels (params checked in main, T-5)", () => {
       /bookUid/,
     );
     expect(hardcover.readUserBook).not.toHaveBeenCalled();
+
+    const setRating = handlers.get(IPC_CHANNELS.hardcoverSetRating)!;
+    await expect(setRating(senderEvent(), { bookUid: "x", rating: 4 })).rejects.toThrow(/bookUid/);
+    for (const rating of ["4.5", Number.NaN, 5.5, 0.3, -0.5]) {
+      await expect(setRating(senderEvent(), { bookUid: BOOK_UID, rating })).rejects.toThrow(
+        /rating/,
+      );
+    }
+    expect(hardcover.setRating).not.toHaveBeenCalled();
   });
 
   it("passes well-formed params straight through to the adapter", async () => {
@@ -170,5 +180,20 @@ describe("Path-B matching channels (params checked in main, T-5)", () => {
       author: "",
     });
     expect(hardcover.searchBooks).toHaveBeenCalledWith({ title: "A Title", author: "" });
+
+    await handlers.get(IPC_CHANNELS.hardcoverSetRating)!(senderEvent(), {
+      bookUid: BOOK_UID,
+      rating: 4.5,
+    });
+    expect(hardcover.setRating).toHaveBeenCalledWith({ bookUid: BOOK_UID, rating: 4.5 });
+
+    await handlers.get(IPC_CHANNELS.hardcoverSetRating)!(senderEvent(), {
+      bookUid: BOOK_UID,
+      rating: 0,
+    });
+    expect(hardcover.setRating).toHaveBeenCalledWith({ bookUid: BOOK_UID, rating: null });
+
+    await handlers.get(IPC_CHANNELS.hardcoverSetRating)!(senderEvent(), { bookUid: BOOK_UID });
+    expect(hardcover.setRating).toHaveBeenCalledWith({ bookUid: BOOK_UID, rating: null });
   });
 });

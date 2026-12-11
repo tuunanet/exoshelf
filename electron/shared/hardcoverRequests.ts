@@ -31,3 +31,8 @@ export interface HardcoverUserBookRequest {
   bookUid: string;
   hardcoverBookId: number;
 }
+
+export interface HardcoverRatingRequest {
+  bookUid: string;
+  rating: number | null; // null clears
+}

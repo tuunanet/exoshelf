@@ -92,4 +92,20 @@ export const SLUG_BOOKS_QUERY = `query BooksBySlug($slug: String!) { books(where
 
 export const SEARCH_IDS_QUERY = `query SearchIds($q: String!, $limit: Int!, $page: Int!) { search(query: $q, query_type: "Book", per_page: $limit, page: $page) { ids } }`;
 
-export const READER_USER_BOOK_QUERY = `query ReaderUserBook($bookId: Int!) { me { user_books(where: { book_id: { _eq: $bookId } }, limit: 1) { rating user_book_status { status slug } } } }`;
+export const READER_USER_BOOK_QUERY = `query ReaderUserBook($bookId: Int!) { me { user_books(where: { book_id: { _eq: $bookId } }, limit: 1) { id rating user_book_status { status slug } } } }`;
+
+export const INSERT_RATED_USER_BOOK_MUTATION = `mutation InsertRatedUserBook($object: UserBookCreateInput!) {
+  insert_user_book(object: $object) {
+    error
+    id
+    user_book { rating user_book_status { status slug } }
+  }
+}`;
+
+export const UPDATE_USER_BOOK_RATING_MUTATION = `mutation UpdateUserBookRating($id: Int!, $object: UserBookUpdateInput!) {
+  update_user_book(id: $id, object: $object) {
+    error
+    id
+    user_book { rating user_book_status { status slug } }
+  }
+}`;

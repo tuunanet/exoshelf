@@ -4,6 +4,7 @@ import type {
   HardcoverAcceptRequest,
   HardcoverMatchRequest,
   HardcoverPasteRequest,
+  HardcoverRatingRequest,
   HardcoverSearchRequest,
   HardcoverUserBookRequest,
 } from "../../../electron/shared/hardcoverRequests";
@@ -98,6 +99,9 @@ export const hardcoverPasteLinkMock: Mock<
 export const hardcoverReadUserBookMock: Mock<
   (request: HardcoverUserBookRequest) => Promise<HardcoverUserBook | null>
 > = vi.fn(async () => null);
+export const hardcoverSetRatingMock: Mock<
+  (request: HardcoverRatingRequest) => Promise<HardcoverUserBook>
+> = vi.fn(async () => ({ rating: null, status: null }));
 export const fetchBookBytesMock: Mock<(bookId: number, format: string) => Promise<ArrayBuffer>> =
   vi.fn(async () => new ArrayBuffer(16));
 export const pathForFileMock: Mock<(file: File) => string> = vi.fn(
@@ -145,6 +149,7 @@ export function installExoShelfMock(): void {
     hardcoverPasteLink: (request: HardcoverPasteRequest) => hardcoverPasteLinkMock(request),
     hardcoverReadUserBook: (request: HardcoverUserBookRequest) =>
       hardcoverReadUserBookMock(request),
+    hardcoverSetRating: (request: HardcoverRatingRequest) => hardcoverSetRatingMock(request),
     fetchBookBytes: (bookId: number, format: string) => fetchBookBytesMock(bookId, format),
     pathForFile: (file: File) => pathForFileMock(file),
   };

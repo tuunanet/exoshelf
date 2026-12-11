@@ -51,13 +51,17 @@ interface SidecarOptions {
 export interface HarnessOptions {
   sidecar?: SidecarOptions;
   /** Reader library rows the `ReaderUserBook` query answers with, by book id. */
-  library?: Record<number, Array<{ rating?: number | null; status?: string | null }>>;
+  library?: Record<number, Array<{ id?: number; rating?: number | null; status?: string | null }>>;
   /** Fixed rank order the fake search answers with, ignoring catalog order. */
   searchIds?: number[];
   /** Delay inside the fake GraphQL handler; exposes parallel match attempts. */
   graphqlDelayMs?: number;
   /** `me` shape the reader-library query answers with; default matches the schema. */
   userBookShape?: "list" | "object";
+  /** Mutation payload `error` the fake user-book mutations answer with. */
+  mutationError?: string;
+  /** Omits `user_book` from the mutation payload to exercise the fallback. */
+  mutationSelection?: "echo" | "absent";
 }
 
 function sleep(ms: number): Promise<void> {
@@ -194,8 +198,10 @@ function operationOf(query: string): string {
     "BookById",
     "BooksBySlug",
     "ReaderUserBook",
+    "InsertRatedUserBook",
+    "UpdateUserBookRating",
   ]) {
-    if (query.includes(`query ${name}(`)) return name;
+    if (query.includes(`query ${name}(`) || query.includes(`mutation ${name}(`)) return name;
   }
   return "unknown";
 }
@@ -259,10 +265,13 @@ async function answerCatalog(
     case "BooksBySlug":
       return { body: { data: { books: catalog.filter((book) => book.slug === variables?.slug) } } };
     case "ReaderUserBook": {
-      const userBooks = (options.library?.[Number(variables?.bookId)] ?? []).map((entry) => ({
-        rating: entry.rating ?? null,
-        user_book_status: { status: entry.status ?? "Want to Read", slug: "want_to_read" },
-      }));
+      const userBooks = (options.library?.[Number(variables?.bookId)] ?? []).map(
+        (entry, index) => ({
+          id: entry.id ?? 5000 + index,
+          rating: entry.rating ?? null,
+          user_book_status: { status: entry.status ?? "Want to Read", slug: "want_to_read" },
+        }),
+      );
       // Hardcover's schema declares `me(...): [users!]!`; the object form is
       // only tolerated for older answers.
       const me =
@@ -271,9 +280,52 @@ async function answerCatalog(
           : [{ user_books: userBooks }];
       return { body: { data: { me } } };
     }
+    case "InsertRatedUserBook": {
+      const object = (variables?.object ?? {}) as Record<string, unknown>;
+      return {
+        body: { data: { insert_user_book: mutationPayload(options, object, "Want to Read") } },
+      };
+    }
+    case "UpdateUserBookRating": {
+      const object = (variables?.object ?? {}) as Record<string, unknown>;
+      const existing = Object.values(options.library ?? {})
+        .flat()
+        .find((entry) => entry.id === variables?.id);
+      return {
+        body: {
+          data: {
+            update_user_book: mutationPayload(
+              options,
+              object,
+              existing?.status ?? "Want to Read",
+              variables?.id,
+            ),
+          },
+        },
+      };
+    }
     default:
       return undefined;
   }
+}
+
+function mutationPayload(
+  options: HarnessOptions,
+  object: Record<string, unknown>,
+  status: string,
+  id: unknown = 7001,
+): Record<string, unknown> {
+  return {
+    error: options.mutationError ?? null,
+    id,
+    user_book:
+      options.mutationSelection === "absent"
+        ? null
+        : {
+            rating: object.rating ?? null,
+            user_book_status: { status, slug: status.toLowerCase().replace(/\s+/g, "_") },
+          },
+  };
 }
 
 function authorOf(book: BookRow): string {
@@ -333,6 +385,24 @@ export function coverRequests(current: Harness): string[] {
 export function graphqlRequests(current: Harness, operation: string): string[] {
   return current.server
     .requestsFor("/v1/graphql")
-    .filter((request) => request.body.includes(`query ${operation}(`))
+    .filter((request) => requestBody(request.body)?.query?.includes(`${operation}(`))
     .map((request) => request.body);
+}
+
+export function graphqlVariables(
+  current: Harness,
+  operation: string,
+): Array<Record<string, unknown> | undefined> {
+  return current.server
+    .requestsFor("/v1/graphql")
+    .filter((request) => requestBody(request.body)?.query?.includes(`${operation}(`))
+    .map((request) => requestBody(request.body)?.variables);
+}
+
+function requestBody(body: string): { query?: string; variables?: Record<string, unknown> } | null {
+  try {
+    return JSON.parse(body) as { query?: string; variables?: Record<string, unknown> };
+  } catch {
+    return null;
+  }
 }

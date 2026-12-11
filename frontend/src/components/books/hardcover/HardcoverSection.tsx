@@ -8,13 +8,20 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { countBookPages, setProviderMatchEdition, unlinkProviderBook } from "@/lib/bridge";
+import {
+  countBookPages,
+  hardcoverSetRating,
+  setProviderMatchEdition,
+  unlinkProviderBook,
+} from "@/lib/bridge";
+import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import type { Book } from "@/types/domain";
 import type {
   HardcoverEditionFacts,
   HardcoverMatchState,
 } from "../../../../../electron/shared/hardcoverMatch";
 import { BookCover } from "../BookCover";
+import { HardcoverRating } from "./HardcoverRating";
 
 /**
  * Props of the Hardcover section on the Overview tab. The parent (BookDetail)
@@ -59,6 +66,8 @@ export function HardcoverSection({ book, state, onChangeMatch }: HardcoverSectio
   const [filePages, setFilePages] = useState<{ bookUid: string; pageCount: number } | null>(null);
   const [unlinkOpen, setUnlinkOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [ratingPending, setRatingPending] = useState(false);
+  const online = useOnlineStatus();
   const bookUid = book.bookUid ?? null;
   const match = state.match;
 
@@ -107,11 +116,18 @@ export function HardcoverSection({ book, state, onChangeMatch }: HardcoverSectio
           ["ISBN", isbnFor(edition) ?? "—"],
         ];
   const currentEditionId = match.editionId ?? edition?.id ?? null;
-  const readerRating =
-    state.userBook?.rating == null ? "Not rated" : `${state.userBook.rating} out of 5`;
   const statusText = state.userBook?.status
     ? formatStatus(state.userBook.status)
     : "Not in your Hardcover library yet";
+
+  const changeRating = (rating: number | null) => {
+    if (bookUid === null) return;
+    setActionError(null);
+    setRatingPending(true);
+    void hardcoverSetRating({ bookUid, rating })
+      .catch((error) => setActionError(messageFor(error)))
+      .finally(() => setRatingPending(false));
+  };
 
   const confirmUnlink = () => {
     setUnlinkOpen(false);
@@ -220,10 +236,21 @@ export function HardcoverSection({ book, state, onChangeMatch }: HardcoverSectio
 
       <dl className="mt-4 grid grid-cols-[7rem_1fr] items-baseline gap-x-4 gap-y-1 text-sm">
         <dt className="text-muted-foreground">Your rating</dt>
-        <dd data-testid="hardcover-section-reader-rating">{readerRating}</dd>
+        <dd data-testid="hardcover-section-reader-rating">
+          <HardcoverRating
+            value={state.userBook?.rating ?? null}
+            disabled={ratingPending || bookUid === null || !online}
+            onRatingChange={changeRating}
+          />
+        </dd>
         <dt className="text-muted-foreground">Hardcover status</dt>
         <dd data-testid="hardcover-section-status">{statusText}</dd>
       </dl>
+      {!online && (
+        <p data-testid="hardcover-rating-offline" className="mt-1 text-sm text-muted-foreground">
+          Connect to the internet to change your rating.
+        </p>
+      )}
       <p data-testid="hardcover-section-sync" className="mt-1 text-sm text-muted-foreground">
         {SYNC_COPY}
       </p>

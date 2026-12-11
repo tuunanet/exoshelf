@@ -49,6 +49,7 @@ function harness(): {
       acceptMatch: vi.fn(),
       pasteLink: vi.fn(),
       readUserBook: vi.fn(),
+      setRating: vi.fn(),
     },
     storageDirs: { dataDir: "/data", configDir: "/config" },
     debugIpc: false,
