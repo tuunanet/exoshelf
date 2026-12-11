@@ -13,8 +13,8 @@ export function createHardcoverSurface(
   sidecar: Pick<Sidecar, "call">,
 ): HardcoverSurface {
   const compare = new HardcoverCompare({
-    graphql: (query, variables) => hardcover.graphql(query, variables),
-    sidecar: { call: (method, params) => sidecar.call(method, params) },
+    graphql: hardcover.graphql.bind(hardcover),
+    sidecar,
   });
   return {
     status: () => hardcover.status(),

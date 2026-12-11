@@ -17,16 +17,20 @@ function objectParams(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-function text(value: unknown, label: string, required: boolean): string | null {
-  if (value === null || value === undefined) {
-    if (required) throw new SidecarError(`invalid ${label}`);
-    return null;
-  }
+function text(value: unknown, label: string): string | null {
+  if (value === null || value === undefined) return null;
   if (typeof value !== "string" || value.length > MAX_TEXT) {
     throw new SidecarError(`invalid ${label}`);
   }
-  if (required && value.trim() === "") throw new SidecarError(`invalid ${label}`);
   return value;
+}
+
+function requiredText(value: unknown, label: string): string {
+  const parsed = text(value, label);
+  if (parsed === null || parsed.trim() === "") {
+    throw new SidecarError(`invalid ${label}`);
+  }
+  return parsed;
 }
 
 function list(value: unknown, label: string): string[] {
@@ -53,14 +57,14 @@ export function matchMetadataForm(value: unknown): HardcoverMetadataForm {
     throw new SidecarError("invalid seriesIndex");
   }
   return {
-    title: text(form.title, "title", true) as string,
-    subtitle: text(form.subtitle, "subtitle", false),
-    publisher: text(form.publisher, "publisher", false),
-    language: text(form.language, "language", false),
-    isbn: text(form.isbn, "isbn", false),
-    description: text(form.description, "description", false),
-    publicationDate: text(form.publicationDate, "publicationDate", false),
-    series: text(form.series, "series", false),
+    title: requiredText(form.title, "title"),
+    subtitle: text(form.subtitle, "subtitle"),
+    publisher: text(form.publisher, "publisher"),
+    language: text(form.language, "language"),
+    isbn: text(form.isbn, "isbn"),
+    description: text(form.description, "description"),
+    publicationDate: text(form.publicationDate, "publicationDate"),
+    series: text(form.series, "series"),
     seriesIndex: typeof seriesIndex === "number" ? seriesIndex : null,
     authors: list(form.authors, "authors"),
     subjects: list(form.subjects, "subjects"),

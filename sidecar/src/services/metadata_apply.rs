@@ -2,7 +2,8 @@
 //! (tuxbooks-qcax.5): persist picked fields and downloaded cover bytes without
 //! rewriting the source file. The existing `services::metadata` module is over
 //! the pre-push line cap, so the small override helpers are duplicated here;
-//! the JSON-RPC tests pin the behaviour.
+//! the JSON-RPC tests pin the behaviour. Splitting that module and sharing the
+//! rules is tracked in tuxbooks-yns6.
 
 use sqlx::SqlitePool;
 
