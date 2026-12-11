@@ -1,11 +1,9 @@
 import { useRef } from "react";
+import { Star } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
 const SLOTS = [0, 1, 2, 3, 4];
-
-const STAR_PATH =
-  "M12 2.6l2.86 5.8 6.4.93-4.63 4.5 1.1 6.37L12 17.2l-5.73 3 1.1-6.37-4.63-4.5 6.4-.93z";
 
 export interface HardcoverRatingProps {
   /** The cached rating, 0.5–5 in halves; null when unrated. */
@@ -20,14 +18,22 @@ function fillFor(value: number | null, slot: number): number {
   return Math.max(0, Math.min(1, value - slot));
 }
 
+/** The radio that holds the group's single tab stop: the nearest half star. */
+function tabbableStep(value: number | null): number {
+  if (value === null || !Number.isFinite(value)) return 0.5;
+  const clamped = Math.max(0.5, Math.min(5, value));
+  return Math.round(clamped * 2) / 2;
+}
+
 function nextStep(value: number | null, key: string): number | null {
+  const base = value === null ? 0 : tabbableStep(value);
   switch (key) {
     case "ArrowRight":
     case "ArrowUp":
-      return Math.min(5, (value ?? 0) + 0.5);
+      return Math.min(5, base + 0.5);
     case "ArrowLeft":
     case "ArrowDown":
-      return Math.max(0.5, (value ?? 0.5) - 0.5);
+      return Math.max(0.5, base - 0.5);
     case "Home":
       return 0.5;
     case "End":
@@ -39,15 +45,12 @@ function nextStep(value: number | null, key: string): number | null {
 
 function StarShape({ filled }: { filled: boolean }) {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-7 w-7">
-      <path
-        d={STAR_PATH}
-        fill={filled ? "currentColor" : "none"}
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinejoin="round"
-      />
-    </svg>
+    <Star
+      aria-hidden="true"
+      className="h-7 w-7"
+      fill={filled ? "currentColor" : "none"}
+      strokeWidth={1.6}
+    />
   );
 }
 
@@ -58,6 +61,7 @@ function StarShape({ filled }: { filled: boolean }) {
  */
 export function HardcoverRating({ value, disabled, onRatingChange }: HardcoverRatingProps) {
   const options = useRef<Array<HTMLButtonElement | null>>([]);
+  const tabStop = tabbableStep(value);
 
   const select = (rating: number) => {
     onRatingChange(rating);
@@ -66,7 +70,6 @@ export function HardcoverRating({ value, disabled, onRatingChange }: HardcoverRa
 
   const radio = (step: number, side: "left" | "right") => {
     const checked = value === step;
-    const tabbable = checked || (value === null && step === 0.5);
     return (
       <button
         key={step}
@@ -78,7 +81,7 @@ export function HardcoverRating({ value, disabled, onRatingChange }: HardcoverRa
         aria-checked={checked}
         aria-label={`Rate ${step} out of 5`}
         data-testid={`hardcover-rating-${step}`}
-        tabIndex={tabbable ? 0 : -1}
+        tabIndex={step === tabStop ? 0 : -1}
         disabled={disabled}
         className={`absolute inset-y-0 w-1/2 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed ${
           side === "left" ? "left-0" : "right-0"
@@ -87,6 +90,7 @@ export function HardcoverRating({ value, disabled, onRatingChange }: HardcoverRa
           const next = nextStep(value, event.key);
           if (next === null) return;
           event.preventDefault();
+          if (next === value) return;
           select(next);
         }}
         onClick={() => select(step)}

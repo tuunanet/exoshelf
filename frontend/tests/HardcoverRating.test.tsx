@@ -82,6 +82,14 @@ describe("HardcoverRating", () => {
     ).toEqual(["100%", "100%", "100%", "100%", "50%"]);
   });
 
+  it("makes the nearest half the tab stop for a non-half cached rating", () => {
+    renderSection(makeState(3.7));
+
+    const tabbable = screen.getAllByRole("radio").filter((radio) => radio.tabIndex === 0);
+    expect(tabbable).toHaveLength(1);
+    expect(tabbable[0]).toHaveAttribute("data-testid", "hardcover-rating-3.5");
+  });
+
   it("renders the cached value as text and marks the exact radio", () => {
     renderSection(makeState(4.5));
 
@@ -133,6 +141,31 @@ describe("HardcoverRating", () => {
       "Hardcover is unreachable.",
     );
     expect(screen.getByTestId("hardcover-section-reader-rating")).toHaveTextContent("2 out of 5");
+  });
+
+  it("does not write past either end of the scale", async () => {
+    const user = userEvent.setup();
+    const changes: Array<number | null> = [];
+    const { rerender } = render(
+      <HardcoverRating value={5} disabled={false} onRatingChange={(next) => changes.push(next)} />,
+    );
+
+    screen.getByTestId("hardcover-rating-5").focus();
+    await user.keyboard("{ArrowRight}");
+    await user.keyboard("{ArrowUp}");
+    expect(changes).toEqual([]);
+
+    rerender(
+      <HardcoverRating
+        value={0.5}
+        disabled={false}
+        onRatingChange={(next) => changes.push(next)}
+      />,
+    );
+    screen.getByTestId("hardcover-rating-0.5").focus();
+    await user.keyboard("{ArrowLeft}");
+    await user.keyboard("{ArrowDown}");
+    expect(changes).toEqual([]);
   });
 
   it("moves by half a star with the arrow keys", async () => {

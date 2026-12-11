@@ -46,6 +46,10 @@ export const BAD_LINK_MESSAGE = "That doesn't look like a Hardcover link.";
 /** A well-formed link whose book no longer exists. */
 export const NO_BOOK_AT_LINK_MESSAGE = "No book was found at that Hardcover link.";
 
+/** The status a rating-only insert starts in. */
+export const WANT_TO_READ_STATUS_ID = 1;
+export const WANT_TO_READ_LABEL = "Want to Read";
+
 /**
  * The dedupe filter every catalog read applies (research §4): merged,
  * partial, and unhealthy records never reach matching. One top-level

@@ -13,6 +13,7 @@ import {
   SEARCH_IDS_QUERY,
   SLUG_BOOKS_QUERY,
   UPDATE_USER_BOOK_RATING_MUTATION,
+  WANT_TO_READ_STATUS_ID,
 } from "./hardcoverConstants";
 import {
   buildFacts,
@@ -80,7 +81,7 @@ interface ReaderMe {
   user_books?: ReaderUserBookRow[] | null;
 }
 
-interface StoredEntry {
+interface HardcoverLibraryEntry {
   id: number | null;
   userBook: HardcoverUserBook;
 }
@@ -171,7 +172,7 @@ export class HardcoverMatcher {
   }
 
   /** The reader's library row, or null when the book is not in their library. */
-  private async readEntry(bookId: number): Promise<StoredEntry | null> {
+  private async readEntry(bookId: number): Promise<HardcoverLibraryEntry | null> {
     const data = await this.deps.graphql<{ me?: ReaderMe | ReaderMe[] | null }>(
       READER_USER_BOOK_QUERY,
       { bookId },
@@ -183,7 +184,7 @@ export class HardcoverMatcher {
       id: numberOrNull(row.id),
       userBook: {
         rating: numberOrNull(row.rating),
-        status: row.user_book_status?.status ?? row.user_book_status?.slug ?? null,
+        status: libraryStatus(row),
       },
     };
   }
@@ -194,16 +195,22 @@ export class HardcoverMatcher {
     rating: number,
   ): Promise<HardcoverUserBook> {
     const editionId = match.editionId ?? match.facts.edition?.id ?? null;
-    const object: Record<string, unknown> = { book_id: bookId, status_id: 1, rating };
+    const object: Record<string, unknown> = {
+      book_id: bookId,
+      status_id: WANT_TO_READ_STATUS_ID,
+      rating,
+    };
     if (editionId !== null) object.edition_id = editionId;
     const data = await this.deps.graphql<Record<string, unknown>>(INSERT_RATED_USER_BOOK_MUTATION, {
       object,
     });
-    const payload = mutationPayload(data, "insert_user_book");
-    return payloadUserBook(payload, rating, "Want to Read");
+    return payloadUserBook(mutationPayload(data, "insert_user_book"));
   }
 
-  private async updateRated(entry: StoredEntry, rating: number | null): Promise<HardcoverUserBook> {
+  private async updateRated(
+    entry: HardcoverLibraryEntry,
+    rating: number | null,
+  ): Promise<HardcoverUserBook> {
     if (entry.id === null) {
       throw new Error("Hardcover did not return the library entry id for this book.");
     }
@@ -214,8 +221,7 @@ export class HardcoverMatcher {
         object: { rating },
       },
     );
-    const payload = mutationPayload(data, "update_user_book");
-    return payloadUserBook(payload, rating, entry.userBook.status);
+    return payloadUserBook(mutationPayload(data, "update_user_book"));
   }
 
   private async writeUserBook(bookUid: string, userBook: HardcoverUserBook | null): Promise<void> {
@@ -438,31 +444,35 @@ interface MutationPayload {
   user_book?: ReaderUserBookRow | null;
 }
 
-function mutationPayload(data: Record<string, unknown>, key: string): MutationPayload {
-  const payload = data[key];
+function libraryStatus(row: ReaderUserBookRow): string | null {
+  return row.user_book_status?.status ?? row.user_book_status?.slug ?? null;
+}
+
+function mutationPayload(data: unknown, key: string): MutationPayload {
+  if (data === null || typeof data !== "object" || Array.isArray(data)) {
+    throw new Error("Hardcover could not save your rating: no response from Hardcover.");
+  }
+  const payload = (data as Record<string, unknown>)[key];
   if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
     throw new Error("Hardcover could not save your rating: no response from Hardcover.");
   }
   const typed = payload as MutationPayload;
-  if (typeof typed.error === "string" && typed.error.trim() !== "") {
-    throw new Error(`Hardcover could not save your rating: ${typed.error}`);
+  const error = typed.error;
+  if (error !== null && error !== undefined && String(error).trim() !== "") {
+    throw new Error(`Hardcover could not save your rating: ${String(error)}`);
   }
   return typed;
 }
 
-/** The mutation's own answer wins; the fallback applies only when it is absent. */
-function payloadUserBook(
-  payload: MutationPayload,
-  fallbackRating: number | null,
-  fallbackStatus: string | null,
-): HardcoverUserBook {
+/** The mutation always selects `user_book`; an empty selection is a failed write. */
+function payloadUserBook(payload: MutationPayload): HardcoverUserBook {
   const row = payload.user_book;
   if (row === undefined || row === null) {
-    return { rating: fallbackRating, status: fallbackStatus };
+    throw new Error("Hardcover could not save your rating: no user book in the response.");
   }
   return {
     rating: numberOrNull(row.rating),
-    status: row.user_book_status?.status ?? row.user_book_status?.slug ?? null,
+    status: libraryStatus(row),
   };
 }
 

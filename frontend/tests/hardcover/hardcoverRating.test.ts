@@ -143,17 +143,43 @@ describe("HardcoverMatcher ratings", () => {
     expect(userBookWrites(current)).toEqual([]);
   });
 
-  it("falls back to the requested rating and Want to Read when the selection is absent", async () => {
+  it("rejects a non-string mutation payload error without writing the cache", async () => {
+    current = await harness({
+      sidecar: { match: MATCH },
+      library: { 42: [{ id: 777, rating: 2, status: "Read" }] },
+      mutationError: 422,
+    });
+
+    await expect(current.matcher.setRating({ bookUid: UID_A, rating: 4.5 })).rejects.toThrow(
+      /could not save your rating: 422/,
+    );
+    expect(userBookWrites(current)).toEqual([]);
+  });
+
+  it("rejects a null mutation data envelope without writing the cache", async () => {
+    current = await harness({
+      sidecar: { match: MATCH },
+      library: { 42: [{ id: 777, rating: 2, status: "Read" }] },
+      mutationData: "null",
+    });
+
+    await expect(current.matcher.setRating({ bookUid: UID_A, rating: 4.5 })).rejects.toThrow(
+      /could not save your rating: no response from Hardcover/,
+    );
+    expect(userBookWrites(current)).toEqual([]);
+  });
+
+  it("rejects a mutation response with no user book without writing the cache", async () => {
     current = await harness({
       sidecar: { match: MATCH },
       library: {},
       mutationSelection: "absent",
     });
 
-    await expect(current.matcher.setRating({ bookUid: UID_A, rating: 4 })).resolves.toEqual({
-      rating: 4,
-      status: "Want to Read",
-    });
+    await expect(current.matcher.setRating({ bookUid: UID_A, rating: 4 })).rejects.toThrow(
+      /no user book in the response/,
+    );
+    expect(userBookWrites(current)).toEqual([]);
   });
 
   it("refuses to rate a book without a match before any GraphQL", async () => {
