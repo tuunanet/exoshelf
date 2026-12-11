@@ -55,13 +55,46 @@ pub struct ProviderMatch {
     pub cover_path: Option<String>,
 }
 
-/// The reader's rating and status on the provider, cached with the match
-/// (`provider_match_cache.user_book`).
+/// The reader's rating, status, and (read sync) latest position on the
+/// provider, cached with the match (`provider_match_cache.user_book`). The
+/// position fields default so cached rows written before slice 5 still parse.
 #[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderUserBook {
     pub rating: Option<f64>,
     pub status: Option<String>,
+    #[serde(default)]
+    pub user_book_id: Option<i64>,
+    #[serde(default)]
+    pub progress: Option<f64>,
+    #[serde(default)]
+    pub progress_pages: Option<i64>,
+    #[serde(default)]
+    pub edition_id: Option<i64>,
+}
+
+/// One merge into the cached user book. `None` keeps the stored value;
+/// `Some(None)` clears it; `Some(Some(v))` writes it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ProviderUserBookPatch {
+    pub rating: Option<Option<f64>>,
+    pub status: Option<Option<String>>,
+    pub user_book_id: Option<Option<i64>>,
+    pub progress: Option<Option<f64>>,
+    pub progress_pages: Option<Option<i64>>,
+    pub edition_id: Option<Option<i64>>,
+}
+
+/// One unsent local page-turn, as the adapter drains it. `queued_at` is the
+/// compare-and-delete version token: a newer turn overwrites it, and an ack
+/// for the old value must leave the newer row alone.
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderPendingProgress {
+    pub book_uid: String,
+    pub provider: String,
+    pub progress_percent: f64,
+    pub queued_at: String,
 }
 
 /// The match answer for one book and provider: what to render, when "nothing

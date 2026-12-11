@@ -96,14 +96,14 @@ pub async fn apply_remote_update(
 
 /// Record one local page-turn for every linked provider. A book with no file
 /// row is absent from the library, so there is nothing open to page through
-/// and no update is queued.
+/// and no update is queued. Returns the providers that were queued.
 pub async fn queue_page_turn(
     pool: &SqlitePool,
     book_id: i64,
     progress_percent: Option<f64>,
-) -> Result<u64, AppError> {
+) -> Result<Vec<String>, AppError> {
     let Some(progress_percent) = progress_percent else {
-        return Ok(0);
+        return Ok(Vec::new());
     };
     if !(0.0..=100.0).contains(&progress_percent) {
         return Err(AppError::InvalidInput(format!(
@@ -111,4 +111,30 @@ pub async fn queue_page_turn(
         )));
     }
     providers::queue_progress_for_book(pool, book_id, progress_percent).await
+}
+
+/// Apply an explicit "Go there": write the provider's percent locally and
+/// clear the saved place, exactly like an edition relink. This never queues a
+/// page-turn, so accepting a remote position does not echo back to the
+/// provider.
+pub async fn write_provider_position(
+    pool: &SqlitePool,
+    book_uid: &str,
+    progress_percent: f64,
+) -> Result<i64, AppError> {
+    if progress_percent >= 100.0 {
+        return Err(AppError::InvalidInput(
+            "a remote position cannot finish a book locally".into(),
+        ));
+    }
+    let book_id = providers::book_id_for_uid(pool, book_uid)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    crate::repository::reading_progress::write_percent_clearing_place(
+        pool,
+        book_uid,
+        progress_percent,
+    )
+    .await?;
+    Ok(book_id)
 }

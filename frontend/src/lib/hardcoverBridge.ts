@@ -49,6 +49,14 @@ export function unlinkProviderBook(bookUid: string, provider: string): Promise<b
   return invoke("unlink_provider_book", { bookUid, provider });
 }
 
+export function moveToProviderPosition(
+  bookUid: string,
+  provider: string,
+  progressPercent: number,
+): Promise<void> {
+  return invoke("move_to_provider_position", { bookUid, provider, progressPercent });
+}
+
 export function hardcoverMatchBook(request: HardcoverMatchRequest): Promise<HardcoverMatchOutcome> {
   const bridge = exoshelf();
   return bridge.hardcoverMatchBook(request);

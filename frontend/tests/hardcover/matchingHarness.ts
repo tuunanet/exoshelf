@@ -48,28 +48,37 @@ interface BookRow {
   editions?: EditionRow[];
 }
 
+interface ReadSeed {
+  id?: number;
+  progress?: number | null;
+  progress_pages?: number | null;
+  edition_id?: number | null;
+  edition?: EditionRow | null;
+}
+
 interface SidecarOptions {
   links?: Array<{ provider: string; remoteId: string }>;
   match?: unknown;
   missCheckedAt?: string | null;
   delayMs?: number;
+  /** Queued turns the progress adapter drains, keyed by book uid. */
+  pending?: Array<{
+    bookUid: string;
+    provider: string;
+    progressPercent: number;
+    queuedAt: string;
+  }>;
 }
 
 export interface HarnessOptions {
   sidecar?: SidecarOptions;
-  /** Reader library rows the `ReaderUserBook` query answers with, by book id. */
   library?: Record<number, Array<{ id?: number; rating?: number | null; status?: string | null }>>;
-  /** Fixed rank order the fake search answers with, ignoring catalog order. */
+  reads?: Record<number, ReadSeed>;
   searchIds?: number[];
-  /** Delay inside the fake GraphQL handler; exposes parallel match attempts. */
   graphqlDelayMs?: number;
-  /** `me` shape the reader-library query answers with; default matches the schema. */
   userBookShape?: "list" | "object";
-  /** Mutation payload `error` the fake user-book mutations answer with. */
   mutationError?: unknown;
-  /** Omits `user_book` from the mutation payload to exercise the missing-book error. */
   mutationSelection?: "echo" | "absent";
-  /** Answers the mutation with a null top-level `data` envelope. */
   mutationData?: "object" | "null";
 }
 
@@ -119,7 +128,6 @@ function memorySecrets(initial: HardcoverCredentials | null = null): HardcoverSe
   };
 }
 
-/** Drive the system-browser handoff the way a real browser would. */
 function fakeBrowser() {
   return (url: string): void => {
     void (async () => {
@@ -137,16 +145,25 @@ interface SidecarFake {
   methods(): string[];
 }
 
-function fakeSidecar(
-  options: SidecarOptions = {},
-): SidecarFake & { counters: { inFlight: number; maxInFlight: number } } {
+function fakeSidecar(options: SidecarOptions = {}): SidecarFake & {
+  counters: { inFlight: number; maxInFlight: number };
+  pending: Map<
+    string,
+    { bookUid: string; provider: string; progressPercent: number; queuedAt: string }
+  >;
+} {
   const calls: Array<{ method: string; params: Record<string, unknown> | undefined }> = [];
   const counters = { inFlight: 0, maxInFlight: 0 };
   let cachedCovers = 0;
   const links = options.links ?? [];
   const matches = new Map<string, unknown>();
   const misses = new Map<string, string | null>();
-  const userBooks = new Map<string, { rating: number | null; status: string | null }>();
+  const userBooks = new Map<string, Record<string, unknown>>();
+  const pending = new Map<
+    string,
+    { bookUid: string; provider: string; progressPercent: number; queuedAt: string }
+  >();
+  for (const row of options.pending ?? []) pending.set(row.bookUid, { ...row });
   const uid = (params?: Record<string, unknown>): string => String(params?.bookUid ?? "");
   const call = async (method: string, params?: Record<string, unknown>): Promise<unknown> => {
     counters.inFlight += 1;
@@ -182,12 +199,32 @@ function fakeSidecar(
           misses.set(uid(params), "2026-01-01T00:00:00.000Z");
           return null;
         case "set_provider_match_user_book": {
-          const entry = {
-            rating: (params?.rating as number) ?? null,
-            status: (params?.status as string) ?? null,
-          };
+          const current = userBooks.get(uid(params)) ?? { rating: null, status: null };
+          const entry: Record<string, unknown> = { ...current };
+          for (const key of [
+            "rating",
+            "status",
+            "userBookId",
+            "progress",
+            "progressPages",
+            "editionId",
+          ]) {
+            if (params && key in params) entry[key] = params[key];
+          }
           userBooks.set(uid(params), entry);
           return { match: null, missCheckedAt: null, userBook: entry };
+        }
+        case "get_pending_provider_progress":
+          return pending.get(uid(params)) ?? null;
+        case "list_pending_provider_progress":
+          return [...pending.values()];
+        case "ack_provider_progress": {
+          const row = pending.get(uid(params));
+          if (row !== undefined && row.queuedAt === params?.queuedAt) {
+            pending.delete(uid(params));
+            return true;
+          }
+          return false;
         }
         default:
           return null;
@@ -196,7 +233,7 @@ function fakeSidecar(
       counters.inFlight -= 1;
     }
   };
-  return { call, calls, methods: () => calls.map((entry) => entry.method), counters };
+  return { call, calls, methods: () => calls.map((entry) => entry.method), counters, pending };
 }
 
 function operationOf(query: string): string {
@@ -208,8 +245,12 @@ function operationOf(query: string): string {
     "BooksBySlug",
     "HardcoverComparison",
     "ReaderUserBook",
+    "ReaderProgress",
     "InsertRatedUserBook",
     "UpdateUserBookRating",
+    "InsertProgressUserBook",
+    "UpdateUserBookStatus",
+    "UpsertUserBookRead",
   ]) {
     if (query.includes(`query ${name}(`) || query.includes(`mutation ${name}(`)) return name;
   }
@@ -276,22 +317,51 @@ async function answerCatalog(
       return { body: { data: { books: catalog.filter((book) => book.slug === variables?.slug) } } };
     case "HardcoverComparison":
       return { body: { data: { books: catalog.filter((book) => book.id === variables?.id) } } };
-    case "ReaderUserBook": {
+    case "ReaderUserBook":
+    case "ReaderProgress": {
+      const read = options.reads?.[Number(variables?.bookId)] ?? null;
       const userBooks = (options.library?.[Number(variables?.bookId)] ?? []).map(
         (entry, index) => ({
           id: entry.id ?? 5000 + index,
+          edition_id: read?.edition_id ?? null,
           rating: entry.rating ?? null,
           user_book_status: { status: entry.status ?? WANT_TO_READ_LABEL, slug: "want_to_read" },
+          user_book_reads: read ? [read] : [],
         }),
       );
-      // Hardcover's schema declares `me(...): [users!]!`; the object form is
-      // only tolerated for older answers.
       const me =
         options.userBookShape === "object"
           ? { user_books: userBooks }
           : [{ user_books: userBooks }];
       return { body: { data: { me } } };
     }
+    case "InsertProgressUserBook":
+      return {
+        body: {
+          data: {
+            insert_user_book: { error: options.mutationError ?? null, id: 8100 },
+          },
+        },
+      };
+    case "UpdateUserBookStatus":
+      return {
+        body: {
+          data: {
+            update_user_book: { error: options.mutationError ?? null, id: variables?.id },
+          },
+        },
+      };
+    case "UpsertUserBookRead":
+      return {
+        body: {
+          data: {
+            upsert_user_book_reads: {
+              error: options.mutationError ?? null,
+              user_book_id: variables?.userBookId,
+            },
+          },
+        },
+      };
     case "InsertRatedUserBook": {
       const object = (variables?.object ?? {}) as Record<string, unknown>;
       return {

@@ -11,6 +11,7 @@ import {
 import {
   countBookPages,
   hardcoverSetRating,
+  moveToProviderPosition,
   setProviderMatchEdition,
   unlinkProviderBook,
 } from "@/lib/bridge";
@@ -20,6 +21,11 @@ import type {
   HardcoverEditionFacts,
   HardcoverMatchState,
 } from "../../../../../electron/shared/hardcoverMatch";
+import {
+  positionDiffers,
+  remotePercentFor,
+  remotePositionLabel,
+} from "../../../../../electron/shared/hardcoverPosition";
 import { BookCover } from "../BookCover";
 import { HardcoverRating } from "./HardcoverRating";
 
@@ -36,7 +42,7 @@ export interface HardcoverSectionProps {
   onChangeMatch: () => void;
 }
 
-const SYNC_COPY = "Reading progress is not synced yet.";
+const SYNC_COPY = "Reading progress syncs to Hardcover from this device.";
 
 function formatStatus(status: string): string {
   const words = status.replace(/[_-]+/g, " ").trim();
@@ -67,6 +73,7 @@ export function HardcoverSection({ book, state, onChangeMatch }: HardcoverSectio
   const [unlinkOpen, setUnlinkOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [ratingPending, setRatingPending] = useState(false);
+  const [positionPending, setPositionPending] = useState(false);
   const [pendingRating, setPendingRating] = useState<number | null | undefined>(undefined);
   const online = useOnlineStatus();
   const bookUid = book.bookUid ?? null;
@@ -128,6 +135,8 @@ export function HardcoverSection({ book, state, onChangeMatch }: HardcoverSectio
   const statusText = state.userBook?.status
     ? formatStatus(state.userBook.status)
     : "Not in your Hardcover library yet";
+  const remotePercent = remotePercentFor(state.userBook, facts);
+  const positionDiffersNow = positionDiffers(state.userBook, facts, book.progressPercent ?? null);
 
   const changeRating = (rating: number | null) => {
     if (bookUid === null) return;
@@ -141,6 +150,15 @@ export function HardcoverSection({ book, state, onChangeMatch }: HardcoverSectio
         setActionError(messageFor(error));
       })
       .finally(() => setRatingPending(false));
+  };
+
+  const goThere = () => {
+    if (bookUid === null || remotePercent === null) return;
+    setActionError(null);
+    setPositionPending(true);
+    void moveToProviderPosition(bookUid, "hardcover", remotePercent)
+      .catch((error) => setActionError(messageFor(error)))
+      .finally(() => setPositionPending(false));
   };
 
   const confirmUnlink = () => {
@@ -259,6 +277,10 @@ export function HardcoverSection({ book, state, onChangeMatch }: HardcoverSectio
         </dd>
         <dt className="text-muted-foreground">Hardcover status</dt>
         <dd data-testid="hardcover-section-status">{statusText}</dd>
+        <dt className="text-muted-foreground">Hardcover position</dt>
+        <dd data-testid="hardcover-section-position">
+          {remotePositionLabel(state.userBook, facts)}
+        </dd>
       </dl>
       {!online && (
         <p data-testid="hardcover-rating-offline" className="mt-1 text-sm text-muted-foreground">
@@ -268,6 +290,23 @@ export function HardcoverSection({ book, state, onChangeMatch }: HardcoverSectio
       <p data-testid="hardcover-section-sync" className="mt-1 text-sm text-muted-foreground">
         {SYNC_COPY}
       </p>
+      {positionDiffersNow && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-testid="hardcover-go-there"
+            disabled={positionPending || bookUid === null}
+            onClick={goThere}
+          >
+            Go there
+          </Button>
+          <span className="text-muted-foreground">
+            Jump to Hardcover&apos;s position and clear the saved place.
+          </span>
+        </div>
+      )}
 
       {actionError !== null && (
         <p

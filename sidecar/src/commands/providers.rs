@@ -1,5 +1,7 @@
-use crate::domain::{ProviderLink, ProviderReadingStatus};
+use crate::domain::{ProviderLink, ProviderPendingProgress, ProviderReadingStatus};
 use crate::error::AppError;
+use crate::repository::providers as provider_repo;
+use crate::rpc::EventEmitter;
 use crate::services::providers;
 use crate::AppState;
 
@@ -50,4 +52,55 @@ pub async fn apply_provider_reading_update(
     progress_percent: Option<f64>,
 ) -> Result<ProviderLink, AppError> {
     providers::apply_remote_update(&state.db, &book_uid, &provider, status, progress_percent).await
+}
+
+/// The explicit "Go there": write the provider's percent locally and clear
+/// the saved place, then tell both the library and the Hardcover section.
+/// This is the only path that applies a remote position, and it never queues
+/// a page-turn.
+pub async fn move_to_provider_position(
+    state: &AppState,
+    events: &EventEmitter,
+    book_uid: String,
+    provider: String,
+    progress_percent: f64,
+) -> Result<(), AppError> {
+    provider_repo::get_link(&state.db, &book_uid, provider.trim())
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let book_id =
+        providers::write_provider_position(&state.db, &book_uid, progress_percent).await?;
+    crate::commands::emit_book_changed(state, events, book_id).await?;
+    events.emit(
+        "hardcover-changed",
+        &serde_json::json!({ "bookUid": book_uid }),
+    );
+    Ok(())
+}
+
+/// One queued turn with its version token (internal command).
+pub async fn get_pending_provider_progress(
+    state: &AppState,
+    book_uid: String,
+    provider: String,
+) -> Result<Option<ProviderPendingProgress>, AppError> {
+    provider_repo::get_pending_progress(&state.db, &book_uid, &provider).await
+}
+
+/// Every queued turn, for the adapter's startup drain (internal command, not
+/// renderer-allowlisted).
+pub async fn list_pending_provider_progress(
+    state: &AppState,
+) -> Result<Vec<ProviderPendingProgress>, AppError> {
+    provider_repo::list_pending_progress(&state.db).await
+}
+
+/// Acknowledge one sent turn by its version token (internal command).
+pub async fn ack_provider_progress(
+    state: &AppState,
+    book_uid: String,
+    provider: String,
+    queued_at: String,
+) -> Result<bool, AppError> {
+    provider_repo::ack_progress(&state.db, &book_uid, &provider, &queued_at).await
 }

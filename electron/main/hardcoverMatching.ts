@@ -19,6 +19,7 @@ import {
   buildFacts,
   cleanIsbn,
   coverUrl,
+  firstMe,
   imageMediaType,
   numberId,
   numberOrNull,
@@ -44,14 +45,6 @@ import type {
   HardcoverUserBookRequest,
 } from "../shared/hardcoverRequests";
 
-/**
- * The matching engine (ADR 0025): catalog reads, cover downloads, and the
- * sidecar writes that turn a Hardcover book into a local match. Every
- * network byte leaves through the injected GraphQL client and fetch, and
- * every stored byte through the injected sidecar call, so tests drive the
- * whole flow against a local fake server. One match runs at a time.
- */
-
 export interface HardcoverMatchingDeps {
   graphql<T>(query: string, variables?: Record<string, unknown>): Promise<T>;
   fetch: HardcoverFetch;
@@ -73,8 +66,16 @@ interface StoredState {
 
 interface ReaderUserBookRow {
   id?: number | string | null;
+  edition_id?: number | string | null;
   rating?: number | string | null;
   user_book_status?: { status?: string | null; slug?: string | null } | null;
+  user_book_reads?: ReaderReadRow[] | null;
+}
+
+interface ReaderReadRow {
+  progress?: number | string | null;
+  progress_pages?: number | string | null;
+  edition_id?: number | string | null;
 }
 
 interface ReaderMe {
@@ -131,11 +132,7 @@ export class HardcoverMatcher {
     });
   }
 
-  /**
-   * The reader's own library entry for one Hardcover book, or null. `me` is a
-   * list in Hardcover's schema (`[users!]!`); an object shape is only tolerated
-   * for older answers. An absent entry clears the cached row.
-   */
+  /** The reader's own library entry for one Hardcover book, or null. */
   readUserBook(request: HardcoverUserBookRequest): Promise<HardcoverUserBook | null> {
     return this.enqueue(async () => {
       const entry = await this.readEntry(request.hardcoverBookId);
@@ -177,14 +174,19 @@ export class HardcoverMatcher {
       READER_USER_BOOK_QUERY,
       { bookId },
     );
-    const me = Array.isArray(data.me) ? data.me[0] : data.me;
+    const me = firstMe(data);
     const row = me?.user_books?.[0];
     if (row === undefined) return null;
+    const read = row.user_book_reads?.[0] ?? null;
     return {
       id: numberOrNull(row.id),
       userBook: {
         rating: numberOrNull(row.rating),
         status: libraryStatus(row),
+        userBookId: numberOrNull(row.id),
+        progress: numberOrNull(read?.progress),
+        progressPages: numberOrNull(read?.progress_pages),
+        editionId: numberOrNull(read?.edition_id) ?? numberOrNull(row.edition_id),
       },
     };
   }
@@ -225,12 +227,24 @@ export class HardcoverMatcher {
   }
 
   private async writeUserBook(bookUid: string, userBook: HardcoverUserBook | null): Promise<void> {
-    await this.deps.sidecar.call("set_provider_match_user_book", {
+    const params: Record<string, unknown> = {
       bookUid,
       provider: HARDCOVER_PROVIDER,
       rating: userBook?.rating ?? null,
       status: userBook?.status ?? null,
-    });
+    };
+    if (userBook === null) {
+      params.userBookId = null;
+      params.progress = null;
+      params.progressPages = null;
+      params.editionId = null;
+    } else {
+      if (userBook.userBookId !== undefined) params.userBookId = userBook.userBookId;
+      if (userBook.progress !== undefined) params.progress = userBook.progress;
+      if (userBook.progressPages !== undefined) params.progressPages = userBook.progressPages;
+      if (userBook.editionId !== undefined) params.editionId = userBook.editionId;
+    }
+    await this.deps.sidecar.call("set_provider_match_user_book", params);
   }
 
   private enqueue<T>(task: () => Promise<T>): Promise<T> {

@@ -27,7 +27,7 @@ import { handleProtocolRequest } from "./protocolHandler";
 import { makeProtocolSources } from "./protocolSources";
 import { IssuedPaths } from "./ipcPolicy";
 import { registerIpcHandlers } from "./ipcHandlers";
-import { HardcoverAdapter, HardcoverMatcher } from "./hardcover";
+import { HardcoverAdapter, HardcoverMatcher, HardcoverProgressSync } from "./hardcover";
 import type { HardcoverStateStore, HardcoverStatus } from "./hardcover";
 import { createHardcoverSurface } from "./hardcoverSurface";
 import { createHardcoverSecretStore } from "./hardcoverSecrets";
@@ -41,8 +41,6 @@ import {
 import { APP_UI_CSP } from "../shared/appCsp";
 import { parseExternalHttpUrl } from "../shared/linkPolicy";
 import { APP_ORIGIN, PRIVILEGED_SCHEMES } from "../shared/pathSchema";
-
-/** Electron main process (docs/ARCHITECTURE.md): window lifecycle, dialogs, the scoped protocols, and the Rust sidecar. Plumbing only, no business logic. */
 
 const BOOT_START = performance.now();
 const bootElapsed = (label: string): void => {
@@ -114,7 +112,6 @@ let gpuCrashCount = 0;
 
 Menu.setApplicationMenu(null);
 
-// Registered before app ready; corsEnabled matters because the renderer fetches this scheme cross-origin.
 protocol.registerSchemesAsPrivileged([...PRIVILEGED_SCHEMES]);
 
 function appDataDir(): string {
@@ -238,7 +235,6 @@ function appIcon(): Electron.NativeImage | undefined {
 }
 
 function createWindow(forward: (name: string, payload: unknown) => void): BrowserWindow {
-  // X-1: isolation flags are explicit; the assertion fails startup if one drifts.
   const webPreferences: Electron.WebPreferences = {
     preload: path.join(__dirname, "preload.cjs"),
     ...RENDERER_ISOLATION,
@@ -282,7 +278,6 @@ function createWindow(forward: (name: string, payload: unknown) => void): Browse
     bootElapsed("window shown");
   });
 
-  // X-5/X-3: only canonical http(s) reach the browser; the top frame stays on the app origin.
   window.webContents.setWindowOpenHandler(({ url }) => {
     openExternalIfValid(url);
     return { action: "deny" };
@@ -310,7 +305,7 @@ function createWindow(forward: (name: string, payload: unknown) => void): Browse
   return window;
 }
 
-function registerIpc(sidecar: Sidecar, debugLog: (line: string) => void): void {
+function registerIpc(sidecar: Sidecar, debugLog: (line: string) => void): HardcoverProgressSync {
   const state: HardcoverStateStore = {
     read: async () => (await sidecar.call("hardcover_status")) as HardcoverStatus,
     setEnabled: async (enabled) =>
@@ -342,6 +337,10 @@ function registerIpc(sidecar: Sidecar, debugLog: (line: string) => void): void {
     fetch: (url, init) => net.fetch(url, init),
     sidecar: { call: (method, params) => sidecar.call(method, params) },
   });
+  const progress = new HardcoverProgressSync({
+    graphql: (q, v) => hardcover.graphql(q, v),
+    sidecar: { call: (m, p) => sidecar.call(m, p) },
+  });
   const hardcoverSurface = createHardcoverSurface(hardcover, matcher, sidecar, (url, init) =>
     net.fetch(url, init),
   );
@@ -362,6 +361,7 @@ function registerIpc(sidecar: Sidecar, debugLog: (line: string) => void): void {
       debugLog,
     },
   );
+  return progress;
 }
 
 app.whenReady().then(() => {
@@ -381,7 +381,9 @@ app.whenReady().then(() => {
     } catch {}
   };
 
+  let progressSync: HardcoverProgressSync | null = null;
   const forward = (name: string, payload: unknown): void => {
+    progressSync?.handleEvent(name, payload);
     const windows = BrowserWindow.getAllWindows();
     debugLog(`forward ${name} windows=${windows.length}`);
     for (const window of windows) {
@@ -407,7 +409,7 @@ app.whenReady().then(() => {
   const sidecar = new Sidecar(locateSidecar(process.resourcesPath), forward);
   registerAppProtocol();
   registerProtocol(sidecar);
-  registerIpc(sidecar, debugLog);
+  progressSync = registerIpc(sidecar, debugLog);
   bootElapsed("sidecar start");
   debugLog("app starting sidecar");
   // The window opens only after the sidecar is healthy: first invokes assume its method table is live.
@@ -416,6 +418,7 @@ app.whenReady().then(() => {
     .then(async () => {
       bootElapsed("sidecar healthy");
       debugLog("sidecar healthy; creating window");
+      void progressSync?.start().catch(() => {});
       await surfaceStartupQuarantine({
         sidecar,
         dialog,

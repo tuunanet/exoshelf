@@ -193,9 +193,11 @@ async fn user_book_rating_and_status_merge_into_the_match_state() {
                     "rating": 4.5, "status": "reading" }),
         )
         .await;
-    assert_eq!(
-        first["userBook"],
-        json!({ "rating": 4.5, "status": "reading" })
+    assert_eq!(first["userBook"]["rating"], json!(4.5));
+    assert_eq!(first["userBook"]["status"], json!("reading"));
+    assert!(
+        first["userBook"]["progressPages"].is_null(),
+        "a rating-only write leaves the cached position untouched"
     );
 
     let cleared = env
@@ -205,9 +207,14 @@ async fn user_book_rating_and_status_merge_into_the_match_state() {
         )
         .await;
     assert_eq!(
-        cleared["userBook"],
-        json!({ "rating": null, "status": "reading" }),
-        "an explicit null clears the rating and keeps the status"
+        cleared["userBook"]["rating"],
+        json!(null),
+        "an explicit null clears the rating"
+    );
+    assert_eq!(
+        cleared["userBook"]["status"],
+        json!("reading"),
+        "the status is kept"
     );
 
     let moved = env
@@ -216,9 +223,24 @@ async fn user_book_rating_and_status_merge_into_the_match_state() {
             json!({ "bookUid": uid, "provider": PROVIDER, "status": "finished" }),
         )
         .await;
+    assert_eq!(moved["userBook"]["rating"], json!(null));
+    assert_eq!(moved["userBook"]["status"], json!("finished"));
+
+    let positioned = env
+        .call(
+            "set_provider_match_user_book",
+            json!({ "bookUid": uid, "provider": PROVIDER, "userBookId": 9,
+                    "progress": 0.5, "progressPages": 42, "editionId": 11 }),
+        )
+        .await;
+    assert_eq!(positioned["userBook"]["userBookId"], json!(9));
+    assert_eq!(positioned["userBook"]["progress"], json!(0.5));
+    assert_eq!(positioned["userBook"]["progressPages"], json!(42));
+    assert_eq!(positioned["userBook"]["editionId"], json!(11));
     assert_eq!(
-        moved["userBook"],
-        json!({ "rating": null, "status": "finished" })
+        positioned["userBook"]["status"],
+        json!("finished"),
+        "a position write leaves the cached status alone"
     );
     assert_eq!(
         env.changed_uid_set(),

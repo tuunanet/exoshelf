@@ -1,4 +1,5 @@
 import type { HardcoverEditionFacts, HardcoverFacts } from "../shared/hardcoverMatch";
+import { AUDIOBOOK_READING_FORMAT_ID } from "./hardcoverConstants";
 
 /**
  * Reading Hardcover's catalog rows: the GraphQL row shapes, the row-to-facts
@@ -115,12 +116,18 @@ export function numberOrNull(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+/** `me` is a list in Hardcover's schema; older answers used an object. */
+export function firstMe<T>(data: { me?: T | T[] | null }): T | null {
+  const me = Array.isArray(data.me) ? data.me[0] : data.me;
+  return me ?? null;
+}
+
 /** The matched edition skips audiobooks; the switch list never shows them. */
 function isAudiobook(edition: RawEdition): boolean {
   const format =
     typeof edition.edition_format === "string" ? edition.edition_format.toLowerCase() : "";
   if (format === "audiobook") return true;
-  if (edition.reading_format_id === 2) return true;
+  if (edition.reading_format_id === AUDIOBOOK_READING_FORMAT_ID) return true;
   return typeof edition.audio_seconds === "number" && edition.audio_seconds > 0;
 }
 

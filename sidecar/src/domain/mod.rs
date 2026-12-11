@@ -24,6 +24,7 @@ pub use lifecycle::{
 };
 pub use metadata::{BookMetadata, MetadataFields, MetadataOverridden};
 pub use provider::{
-    ProviderLink, ProviderMatch, ProviderMatchState, ProviderReadingStatus, ProviderUserBook,
+    ProviderLink, ProviderMatch, ProviderMatchState, ProviderPendingProgress,
+    ProviderReadingStatus, ProviderUserBook, ProviderUserBookPatch,
 };
 pub use reading_progress::{ProgressUpdate, ReadingProgress};

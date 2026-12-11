@@ -29,6 +29,7 @@ import {
   tocForBook,
 } from "./shell/reportedData";
 import { useBookModeShortcut } from "./shell/useBookModeShortcut";
+import { useHardcoverReaderSession } from "./shell/useHardcoverReaderSession";
 import { useInitialJump } from "./shell/useInitialJump";
 import { useMarkBookOpened } from "./shell/useMarkBookOpened";
 import { useReaderBookmarks } from "./shell/useReaderBookmarks";
@@ -165,6 +166,7 @@ export function ReaderShell() {
   useMarkBookOpened(bookId);
   // Sync must not swap this book's bytes while a reader session holds them (ADR 0018 D5).
   useReaderSessionRegistry(bookId);
+  useHardcoverReaderSession(book);
 
   const toggleBookMode = useCallback(
     () => setPreferences({ bookMode: !preferences.bookMode }),

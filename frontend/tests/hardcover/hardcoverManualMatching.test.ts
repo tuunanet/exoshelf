@@ -93,15 +93,16 @@ describe("HardcoverMatcher manual matching", () => {
 
     const userBook = await current.matcher.readUserBook({ bookUid: UID_A, hardcoverBookId: 42 });
 
-    expect(userBook).toEqual({ rating: 4.5, status: "Currently Reading" });
+    expect(userBook).toMatchObject({ rating: 4.5, status: "Currently Reading" });
     expect(
       current.sidecar.calls.find((entry) => entry.method === "set_provider_match_user_book")
         ?.params,
-    ).toEqual({
+    ).toMatchObject({
       bookUid: UID_A,
       provider: "hardcover",
       rating: 4.5,
       status: "Currently Reading",
+      userBookId: 5000,
     });
   });
 
@@ -113,7 +114,28 @@ describe("HardcoverMatcher manual matching", () => {
 
     const userBook = await current.matcher.readUserBook({ bookUid: UID_A, hardcoverBookId: 42 });
 
-    expect(userBook).toEqual({ rating: 3, status: "Read" });
+    expect(userBook).toMatchObject({ rating: 3, status: "Read" });
+  });
+
+  it("stores the latest read position with the user book", async () => {
+    current = await harness({
+      library: { 42: [{ rating: 4.5, status: "Currently Reading" }] },
+      reads: { 42: { progress: 0.5, progress_pages: 200, edition_id: 11 } },
+    });
+
+    const userBook = await current.matcher.readUserBook({ bookUid: UID_A, hardcoverBookId: 42 });
+
+    expect(userBook).toMatchObject({
+      rating: 4.5,
+      status: "Currently Reading",
+      progress: 0.5,
+      progressPages: 200,
+      editionId: 11,
+    });
+    expect(
+      current.sidecar.calls.find((entry) => entry.method === "set_provider_match_user_book")
+        ?.params,
+    ).toMatchObject({ progress: 0.5, progressPages: 200, editionId: 11 });
   });
 
   it("clears the cached user book for a book outside the reader's library", async () => {
@@ -125,7 +147,7 @@ describe("HardcoverMatcher manual matching", () => {
     expect(
       current.sidecar.calls.find((entry) => entry.method === "set_provider_match_user_book")
         ?.params,
-    ).toEqual({
+    ).toMatchObject({
       bookUid: UID_A,
       provider: "hardcover",
       rating: null,

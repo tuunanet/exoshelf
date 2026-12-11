@@ -1,6 +1,6 @@
 use sqlx::SqlitePool;
 
-use crate::domain::{ProviderLink, ProviderReadingStatus};
+use crate::domain::{ProviderLink, ProviderPendingProgress, ProviderReadingStatus};
 use crate::error::AppError;
 
 /// Every link, used to decorate book payloads with their provider rows. The
@@ -146,12 +146,14 @@ pub async fn update_status(
 /// write is skipped entirely when the book has no file row: with no file
 /// open there is no local page turn to send (ADR 0014 D11). A later page turn
 /// replaces the queued value, so the queue holds at most one row per link.
+/// Returns the providers whose queue row was written, so the caller can emit
+/// one notification per link.
 pub async fn queue_progress_for_book(
     pool: &SqlitePool,
     book_id: i64,
     progress_percent: f64,
-) -> Result<u64, AppError> {
-    let result = sqlx::query(
+) -> Result<Vec<String>, AppError> {
+    let providers = sqlx::query_scalar::<_, String>(
         r#"
         INSERT INTO book_provider_pending_progress
             (book_uid, provider, progress_percent)
@@ -162,13 +164,14 @@ pub async fn queue_progress_for_book(
         ON CONFLICT(book_uid, provider) DO UPDATE SET
             progress_percent = excluded.progress_percent,
             queued_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        RETURNING provider
         "#,
     )
     .bind(book_id)
     .bind(progress_percent)
-    .execute(pool)
+    .fetch_all(pool)
     .await?;
-    Ok(result.rows_affected())
+    Ok(providers)
 }
 
 pub async fn pending_progress(
@@ -185,6 +188,56 @@ pub async fn pending_progress(
     .fetch_optional(pool)
     .await?;
     Ok(progress)
+}
+
+/// One queued turn with the version token the adapter acknowledges.
+pub async fn get_pending_progress(
+    pool: &SqlitePool,
+    book_uid: &str,
+    provider: &str,
+) -> Result<Option<ProviderPendingProgress>, AppError> {
+    let pending = sqlx::query_as::<_, ProviderPendingProgress>(
+        "SELECT book_uid, provider, progress_percent, queued_at \
+         FROM book_provider_pending_progress WHERE book_uid = ?1 AND provider = ?2",
+    )
+    .bind(book_uid)
+    .bind(provider)
+    .fetch_optional(pool)
+    .await?;
+    Ok(pending)
+}
+
+/// Every queued turn, for the adapter's startup drain.
+pub async fn list_pending_progress(
+    pool: &SqlitePool,
+) -> Result<Vec<ProviderPendingProgress>, AppError> {
+    let pending = sqlx::query_as::<_, ProviderPendingProgress>(
+        "SELECT book_uid, provider, progress_percent, queued_at \
+         FROM book_provider_pending_progress ORDER BY queued_at, book_uid, provider",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(pending)
+}
+
+/// Acknowledge one sent turn. The delete is conditional on the version that
+/// was sent, so a turn queued during the in-flight request is not lost.
+pub async fn ack_progress(
+    pool: &SqlitePool,
+    book_uid: &str,
+    provider: &str,
+    queued_at: &str,
+) -> Result<bool, AppError> {
+    let result = sqlx::query(
+        "DELETE FROM book_provider_pending_progress \
+         WHERE book_uid = ?1 AND provider = ?2 AND queued_at = ?3",
+    )
+    .bind(book_uid)
+    .bind(provider)
+    .bind(queued_at)
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected() > 0)
 }
 
 /// Durable book id for a `book_uid`; the provider commands address books by
