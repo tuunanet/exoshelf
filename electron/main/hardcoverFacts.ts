@@ -16,6 +16,9 @@ export interface RawEdition {
   release_year?: number | null;
   isbn_10?: string | null;
   isbn_13?: string | null;
+  subtitle?: string | null;
+  release_date?: string | null;
+  language?: { code2?: string | null; language?: string | null } | null;
   users_read_count?: number;
   publisher?: { name?: string | null } | null;
 }
@@ -23,6 +26,9 @@ export interface RawEdition {
 export interface RawBook {
   id?: number;
   title?: string | null;
+  subtitle?: string | null;
+  description?: string | null;
+  release_date?: string | null;
   slug?: string | null;
   release_year?: number | null;
   rating?: number | string | null;
@@ -130,7 +136,7 @@ function editionFacts(edition: RawEdition): HardcoverEditionFacts {
   };
 }
 
-function authorNames(book: RawBook): string[] {
+export function authorNames(book: RawBook): string[] {
   const names: string[] = [];
   for (const contribution of book.contributions ?? []) {
     const role = contribution?.contribution;
@@ -143,7 +149,7 @@ function authorNames(book: RawBook): string[] {
 }
 
 /** `cached_tags` is jsonb: read the Genre key, whatever shape it carries. */
-function genreNames(cachedTags: unknown): string[] {
+export function genreNames(cachedTags: unknown): string[] {
   if (cachedTags === null || typeof cachedTags !== "object") return [];
   const genre = (cachedTags as Record<string, unknown>).Genre;
   const entries = Array.isArray(genre)
@@ -178,7 +184,7 @@ function positionText(position: number | null | undefined): string | null {
   return typeof position === "number" && Number.isFinite(position) ? String(position) : null;
 }
 
-function firstSeries(book: RawBook): { name: string; position: string | null } | null {
+export function firstSeries(book: RawBook): { name: string; position: string | null } | null {
   const featured = book.featured_book_series;
   const featuredName = featured?.series?.name;
   if (typeof featuredName === "string" && featuredName.trim() !== "") {

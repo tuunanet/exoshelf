@@ -26,9 +26,10 @@ import { runDryRun, runResetData, type ResetDataDeps } from "./resetData";
 import { handleProtocolRequest } from "./protocolHandler";
 import { makeProtocolSources } from "./protocolSources";
 import { IssuedPaths } from "./ipcPolicy";
-import { registerIpcHandlers, type HardcoverSurface } from "./ipcHandlers";
+import { registerIpcHandlers } from "./ipcHandlers";
 import { HardcoverAdapter, HardcoverMatcher } from "./hardcover";
 import type { HardcoverStateStore, HardcoverStatus } from "./hardcover";
+import { createHardcoverSurface } from "./hardcoverSurface";
 import { createHardcoverSecretStore } from "./hardcoverSecrets";
 import {
   assertRendererIsolation,
@@ -341,17 +342,9 @@ function registerIpc(sidecar: Sidecar, debugLog: (line: string) => void): void {
     fetch: (url, init) => net.fetch(url, init),
     sidecar: { call: (method, params) => sidecar.call(method, params) },
   });
-  const hardcoverSurface: HardcoverSurface = {
-    status: () => hardcover.status(),
-    signIn: () => hardcover.signIn(),
-    signOut: () => hardcover.signOut(),
-    matchBook: (request) => matcher.matchBook(request),
-    searchBooks: (request) => matcher.searchBooks(request),
-    acceptMatch: (request) => matcher.acceptMatch(request),
-    pasteLink: (request) => matcher.pasteLink(request),
-    readUserBook: (request) => matcher.readUserBook(request),
-    setRating: (request) => matcher.setRating(request),
-  };
+  const hardcoverSurface = createHardcoverSurface(hardcover, matcher, sidecar, (url, init) =>
+    net.fetch(url, init),
+  );
   // Filesystem-acting IPC accepts back only paths issued through native dialogs (issue #84).
   registerIpcHandlers(
     (channel, handler) => {

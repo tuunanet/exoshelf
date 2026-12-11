@@ -6,6 +6,10 @@
 import { exoshelf } from "./bridge";
 import type {
   HardcoverAcceptRequest,
+  HardcoverApplyMetadataRequest,
+  HardcoverBookMetadata,
+  HardcoverComparison,
+  HardcoverComparisonRequest,
   HardcoverMatchOutcome,
   HardcoverMatchRequest,
   HardcoverMatchState,
@@ -73,6 +77,20 @@ export function hardcoverReadUserBook(request: HardcoverUserBookRequest) {
 export function hardcoverSetRating(request: HardcoverRatingRequest): Promise<HardcoverUserBook> {
   const bridge = exoshelf();
   return bridge.hardcoverSetRating(request);
+}
+
+export function hardcoverReadComparison(
+  request: HardcoverComparisonRequest,
+): Promise<HardcoverComparison> {
+  const bridge = exoshelf();
+  return bridge.hardcoverReadComparison(request);
+}
+
+export function hardcoverApplyMetadata(
+  request: HardcoverApplyMetadataRequest,
+): Promise<HardcoverBookMetadata> {
+  const bridge = exoshelf();
+  return bridge.hardcoverApplyMetadata(request);
 }
 
 export function onHardcoverChanged(callback: (payload: { bookUid: string }) => void) {

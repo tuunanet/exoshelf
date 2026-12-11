@@ -36,6 +36,8 @@ function matchingHandlers(): {
     pasteLink: vi.fn(async () => ({})),
     readUserBook: vi.fn(async () => null),
     setRating: vi.fn(async () => ({ rating: null, status: null })),
+    readComparison: vi.fn(async () => ({}) as never),
+    applyMetadata: vi.fn(async () => ({}) as never),
   };
   registerIpcHandlers((channel, handler) => handlers.set(channel, handler), {
     sidecar: { call: vi.fn(async () => ({})) },
