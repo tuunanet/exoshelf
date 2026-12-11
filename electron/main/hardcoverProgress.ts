@@ -205,6 +205,7 @@ export class HardcoverProgressSync {
     try {
       result = await this.sendOne(bookUid, pending, state);
     } catch (error) {
+      console.error("[hardcover] progress send failed:", error);
       retry = this.retryPlan(error, state);
     } finally {
       state.sending = false;
@@ -230,7 +231,8 @@ export class HardcoverProgressSync {
           provider: HARDCOVER_PROVIDER,
           queuedAt: pending.queuedAt,
         });
-      } catch {
+      } catch (error) {
+        console.error("[hardcover] progress ack failed:", error);
         this.scheduleAt(bookUid, PROGRESS_RETRY_MS[0] ?? 60_000);
         return;
       }
