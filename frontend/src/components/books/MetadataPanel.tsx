@@ -109,8 +109,7 @@ export function MetadataPanel({ book, curation }: MetadataPanelProps) {
 
   const onSave = async () => {
     if (!form || !canSubmit) return;
-    await embed(fromForm(form));
-    setCopyAppliedFor(null);
+    if (await embed(fromForm(form))) setCopyAppliedFor(null);
   };
 
   const onCancel = () => {

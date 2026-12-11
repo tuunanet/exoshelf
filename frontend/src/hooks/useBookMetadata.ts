@@ -102,8 +102,8 @@ export function useBookMetadata(bookId: number | null) {
    * message.
    */
   const embed = useCallback(
-    async (form: MetadataFields) => {
-      if (bookId === null) return;
+    async (form: MetadataFields): Promise<boolean> => {
+      if (bookId === null) return false;
       setEmbedding(true);
       setEmbedFailure(null);
       setEmbedDone(null);
@@ -111,8 +111,10 @@ export function useBookMetadata(bookId: number | null) {
         const view = await embedBookMetadata(bookId, form);
         setLoaded({ bookId, metadata: view, error: null });
         setEmbedDone({ bookId });
+        return true;
       } catch (err) {
         setEmbedFailure({ bookId, error: toMessage(err) });
+        return false;
       } finally {
         setEmbedding(false);
       }
