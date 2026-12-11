@@ -133,6 +133,26 @@ describe("HardcoverRating", () => {
     );
   });
 
+  it("keeps the picked rating visible while the write is in flight", async () => {
+    const user = userEvent.setup();
+    let finish!: (value: { rating: number | null; status: string | null }) => void;
+    hardcoverSetRatingMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    renderSection(makeState(2));
+
+    await user.click(screen.getByTestId("hardcover-rating-4.5"));
+
+    expect(screen.getByTestId("hardcover-rating-value")).toHaveTextContent("4.5 out of 5");
+    expect(screen.getByTestId("hardcover-rating-4.5")).toHaveAttribute("aria-checked", "true");
+
+    finish({ rating: 4.5, status: "Reading" });
+    await waitFor(() => expect(hardcoverSetRatingMock).toHaveBeenCalled());
+  });
+
   it("clears with a null rating", async () => {
     const user = userEvent.setup();
     renderSection(makeState(4));

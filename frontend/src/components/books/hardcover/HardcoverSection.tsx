@@ -67,9 +67,17 @@ export function HardcoverSection({ book, state, onChangeMatch }: HardcoverSectio
   const [unlinkOpen, setUnlinkOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [ratingPending, setRatingPending] = useState(false);
+  const [pendingRating, setPendingRating] = useState<number | null | undefined>(undefined);
   const online = useOnlineStatus();
   const bookUid = book.bookUid ?? null;
+  const cachedRating = state.userBook?.rating ?? null;
   const match = state.match;
+
+  useEffect(() => {
+    if (pendingRating !== undefined && pendingRating === cachedRating) {
+      setPendingRating(undefined);
+    }
+  }, [pendingRating, cachedRating]);
 
   useEffect(() => {
     if (book.format !== "pdf" || bookUid === null) return;
@@ -116,6 +124,7 @@ export function HardcoverSection({ book, state, onChangeMatch }: HardcoverSectio
           ["ISBN", isbnFor(edition) ?? "—"],
         ];
   const currentEditionId = match.editionId ?? edition?.id ?? null;
+  const rating = pendingRating !== undefined ? pendingRating : cachedRating;
   const statusText = state.userBook?.status
     ? formatStatus(state.userBook.status)
     : "Not in your Hardcover library yet";
@@ -123,9 +132,14 @@ export function HardcoverSection({ book, state, onChangeMatch }: HardcoverSectio
   const changeRating = (rating: number | null) => {
     if (bookUid === null) return;
     setActionError(null);
+    setPendingRating(rating);
     setRatingPending(true);
     void hardcoverSetRating({ bookUid, rating })
-      .catch((error) => setActionError(messageFor(error)))
+      .then((userBook) => setPendingRating(userBook.rating))
+      .catch((error) => {
+        setPendingRating(undefined);
+        setActionError(messageFor(error));
+      })
       .finally(() => setRatingPending(false));
   };
 
@@ -238,7 +252,7 @@ export function HardcoverSection({ book, state, onChangeMatch }: HardcoverSectio
         <dt className="text-muted-foreground">Your rating</dt>
         <dd data-testid="hardcover-section-reader-rating">
           <HardcoverRating
-            value={state.userBook?.rating ?? null}
+            value={rating}
             disabled={ratingPending || bookUid === null || !online}
             onRatingChange={changeRating}
           />
