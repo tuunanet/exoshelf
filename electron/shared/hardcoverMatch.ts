@@ -42,6 +42,14 @@ export interface HardcoverUserBook {
   rating: number | null;
   /** Hardcover status slug/name; null when the book is not in the library. */
   status: string | null;
+  /** Library entry id; needed to write reads. Absent on rating-only writes. */
+  userBookId?: number | null;
+  /** Latest read's raw progress value; `progressPages` is preferred. */
+  progress?: number | null;
+  /** Latest read's page position on its edition. */
+  progressPages?: number | null;
+  /** Edition the latest read is attached to. */
+  editionId?: number | null;
 }
 
 /** Cached match state for one book, as returned by `get_provider_match_state`. */

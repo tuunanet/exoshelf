@@ -32,6 +32,27 @@ const LOST_TOKEN_ERROR =
 const REVOKED_ERROR = "Your Hardcover sign-in expired. Sign in again.";
 const OFF_ERROR = "Hardcover is off. Turn it on in Settings before using it.";
 
+/** A non-2xx GraphQL answer, carrying the status and the server's Retry-After. */
+export class HardcoverRequestError extends Error {
+  readonly status: number;
+  readonly retryAfterMs: number | null;
+
+  constructor(status: number, retryAfterMs: number | null) {
+    super(`Hardcover request failed (${status})`);
+    this.name = "HardcoverRequestError";
+    this.status = status;
+    this.retryAfterMs = retryAfterMs;
+  }
+}
+
+function retryAfterMs(value: string | null, now: number): number | null {
+  if (value === null) return null;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;
+  const at = Date.parse(value);
+  return Number.isFinite(at) ? Math.max(0, at - now) : null;
+}
+
 interface TokenPayload {
   access_token?: unknown;
   refresh_token?: unknown;
@@ -374,8 +395,9 @@ export class HardcoverAdapter {
 
   private async readData<T>(response: Response): Promise<T> {
     if (!response.ok) {
+      const retry = retryAfterMs(response.headers.get("retry-after"), this.now());
       await response.body?.cancel();
-      throw new Error(`Hardcover request failed (${response.status})`);
+      throw new HardcoverRequestError(response.status, retry);
     }
     const payload = (await response.json()) as {
       data?: T;

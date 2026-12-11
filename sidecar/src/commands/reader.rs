@@ -1,6 +1,7 @@
 use base64::Engine;
 
 use crate::error::AppError;
+use crate::rpc::EventEmitter;
 use crate::AppState;
 
 /// Raw bytes of a stored book's source file, consumed by the frontend reader
@@ -127,28 +128,42 @@ pub struct GetBookResourceResult {
 
 /// Open-book deferral (ADR 0018 D5): tell the sync engine a book's reader
 /// session opened, so file adoption defers while the bytes are on screen.
-/// The renderer's public id is converted to the book uid once — the
-/// identifier the adoption check compares against. Best effort: a stale id
-/// and a missing sync service (unit-test states) are silently accepted.
-pub async fn reader_opened(state: &AppState, book_id: i64) -> Result<(), AppError> {
-    if let (Some(sync), Some(book_uid)) = (
-        state.sync.as_ref(),
-        crate::repository::metadata::book_uid_for_id(&state.db, book_id).await?,
-    ) {
-        sync.reader_opened(book_uid);
+/// Also announces the open so main can do the per-open Hardcover display
+/// read; the renderer receives the same event harmlessly. Best effort: a
+/// stale id and a missing sync service (unit-test states) are silently
+/// accepted.
+pub async fn reader_opened(
+    state: &AppState,
+    events: &EventEmitter,
+    book_id: i64,
+) -> Result<(), AppError> {
+    let Some(book_uid) = crate::repository::metadata::book_uid_for_id(&state.db, book_id).await?
+    else {
+        return Ok(());
+    };
+    if let Some(sync) = state.sync.as_ref() {
+        sync.reader_opened(book_uid.clone());
     }
+    events.emit("reader-opened", &serde_json::json!({ "bookUid": book_uid }));
     Ok(())
 }
 
 /// The close half of open-book deferral: release the session so the next
-/// pass may adopt. A stale id is silently accepted — there is nothing to
+/// pass may adopt. Also announces the close so the adapter drains any queued
+/// turn at once. A stale id is silently accepted — there is nothing to
 /// release.
-pub async fn reader_closed(state: &AppState, book_id: i64) -> Result<(), AppError> {
-    if let (Some(sync), Some(book_uid)) = (
-        state.sync.as_ref(),
-        crate::repository::metadata::book_uid_for_id(&state.db, book_id).await?,
-    ) {
-        sync.reader_closed(book_uid);
+pub async fn reader_closed(
+    state: &AppState,
+    events: &EventEmitter,
+    book_id: i64,
+) -> Result<(), AppError> {
+    let Some(book_uid) = crate::repository::metadata::book_uid_for_id(&state.db, book_id).await?
+    else {
+        return Ok(());
+    };
+    if let Some(sync) = state.sync.as_ref() {
+        sync.reader_closed(book_uid.clone());
     }
+    events.emit("reader-closed", &serde_json::json!({ "bookUid": book_uid }));
     Ok(())
 }

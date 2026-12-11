@@ -8,7 +8,7 @@ use std::path::Path;
 use serde_json::Value;
 use sqlx::SqlitePool;
 
-use crate::domain::{ProviderMatchState, ProviderUserBook};
+use crate::domain::{ProviderMatchState, ProviderUserBook, ProviderUserBookPatch};
 use crate::error::AppError;
 use crate::repository::provider_match as repo;
 
@@ -114,27 +114,42 @@ fn edition_entry(facts: &Value, edition_id: i64) -> Option<Value> {
         })
 }
 
-/// Merge the reader's remote rating/status into the stored match. `None`
-/// leaves a field as it is, `Some(None)` clears it, `Some(Some(value))`
-/// writes it — the shape that lets a rating write leave a status read alone.
+/// Merge the reader's remote rating/status/position into the stored match.
+/// The patch is tri-state per field, so a rating write leaves the status read
+/// alone and a position write leaves the cached status alone.
 pub async fn set_user_book(
     pool: &SqlitePool,
     book_uid: &str,
     provider: &str,
-    rating: Option<Option<f64>>,
-    status: Option<Option<String>>,
+    patch: ProviderUserBookPatch,
 ) -> Result<ProviderMatchState, AppError> {
     let mut user_book = repo::get_user_book(pool, book_uid, provider)
         .await?
         .unwrap_or(ProviderUserBook {
             rating: None,
             status: None,
+            user_book_id: None,
+            progress: None,
+            progress_pages: None,
+            edition_id: None,
         });
-    if let Some(rating) = rating {
+    if let Some(rating) = patch.rating {
         user_book.rating = rating;
     }
-    if let Some(status) = status {
+    if let Some(status) = patch.status {
         user_book.status = status;
+    }
+    if let Some(user_book_id) = patch.user_book_id {
+        user_book.user_book_id = user_book_id;
+    }
+    if let Some(progress) = patch.progress {
+        user_book.progress = progress;
+    }
+    if let Some(progress_pages) = patch.progress_pages {
+        user_book.progress_pages = progress_pages;
+    }
+    if let Some(edition_id) = patch.edition_id {
+        user_book.edition_id = edition_id;
     }
     let stored = serde_json::to_string(&user_book)
         .map_err(|err| AppError::InvalidInput(format!("user book is not serializable: {err}")))?;

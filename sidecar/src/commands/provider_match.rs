@@ -5,7 +5,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use serde_json::Value;
 
-use crate::domain::ProviderMatchState;
+use crate::domain::{ProviderMatchState, ProviderUserBookPatch};
 use crate::error::AppError;
 use crate::services::provider_match;
 use crate::AppState;
@@ -74,16 +74,15 @@ pub async fn set_provider_match_edition(
     provider_match::set_edition(&state.db, &book_uid, &provider, edition_id).await
 }
 
-/// Merge the reader's remote rating/status into the stored match. A field
-/// that is absent keeps its stored value; an explicit null clears it.
+/// Merge the reader's remote rating/status/position into the stored match. A
+/// field that is absent keeps its stored value; an explicit null clears it.
 pub async fn set_provider_match_user_book(
     state: &AppState,
     book_uid: String,
     provider: String,
-    rating: Option<Option<f64>>,
-    status: Option<Option<String>>,
+    patch: ProviderUserBookPatch,
 ) -> Result<ProviderMatchState, AppError> {
-    provider_match::set_user_book(&state.db, &book_uid, &provider, rating, status).await
+    provider_match::set_user_book(&state.db, &book_uid, &provider, patch).await
 }
 
 /// Sign-out forgets the account-specific cache: null every cached user book

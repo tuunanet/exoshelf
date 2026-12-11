@@ -311,6 +311,7 @@ export const SIDECAR_METHODS: ReadonlySet<string> = new Set([
   "hardcover_set_enabled",
   "get_provider_match_state",
   "set_provider_match_edition",
+  "move_to_provider_position",
   "count_book_pages",
 ]);
 

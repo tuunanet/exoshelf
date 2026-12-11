@@ -6,6 +6,7 @@ use serde_json::Value;
 
 use crate::commands;
 use crate::commands::hardcover::HardcoverSession;
+use crate::domain::ProviderUserBookPatch;
 use crate::AppState;
 
 use super::{parse_params, BookUidArgs, EventEmitter, RpcError};
@@ -68,6 +69,22 @@ struct SetEditionArgs {
 struct SetUserBookArgs {
     book_uid: String,
     provider: String,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MovePositionArgs {
+    book_uid: String,
+    provider: String,
+    progress_percent: f64,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AckProgressArgs {
+    book_uid: String,
+    provider: String,
+    queued_at: String,
 }
 
 #[derive(serde::Deserialize)]
@@ -164,17 +181,50 @@ pub(super) async fn dispatch(
         }
         "set_provider_match_user_book" => {
             let p: SetUserBookArgs = parse_params(params)?;
-            let rating = optional_field::<f64>(params, "rating")?;
-            let status = optional_field::<String>(params, "status")?;
+            let patch = ProviderUserBookPatch {
+                rating: optional_field::<f64>(params, "rating")?,
+                status: optional_field::<String>(params, "status")?,
+                user_book_id: optional_field::<i64>(params, "userBookId")?,
+                progress: optional_field::<f64>(params, "progress")?,
+                progress_pages: optional_field::<i64>(params, "progressPages")?,
+                edition_id: optional_field::<i64>(params, "editionId")?,
+            };
             let result = call!(commands::provider_match::set_provider_match_user_book(
                 state,
                 p.book_uid.clone(),
                 p.provider,
-                rating,
-                status
+                patch
             ));
             emit_hardcover_changed(events, &p.book_uid);
             Ok(Some(result))
+        }
+        "list_pending_provider_progress" => Ok(Some(call!(
+            commands::providers::list_pending_provider_progress(state)
+        ))),
+        "get_pending_provider_progress" => {
+            let p: ProviderMatchArgs = parse_params(params)?;
+            Ok(Some(call!(
+                commands::providers::get_pending_provider_progress(state, p.book_uid, p.provider)
+            )))
+        }
+        "ack_provider_progress" => {
+            let p: AckProgressArgs = parse_params(params)?;
+            Ok(Some(call!(commands::providers::ack_provider_progress(
+                state,
+                p.book_uid,
+                p.provider,
+                p.queued_at
+            ))))
+        }
+        "move_to_provider_position" => {
+            let p: MovePositionArgs = parse_params(params)?;
+            Ok(Some(call!(commands::providers::move_to_provider_position(
+                state,
+                events,
+                p.book_uid,
+                p.provider,
+                p.progress_percent
+            ))))
         }
         "record_provider_match_miss" => {
             let p: ProviderMatchArgs = parse_params(params)?;

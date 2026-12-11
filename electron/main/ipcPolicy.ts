@@ -366,6 +366,20 @@ function validateProviderUpdate(record: Record<string, unknown>): void {
   }
 }
 
+function validateMoveProviderPosition(record: Record<string, unknown>): void {
+  requireBookUid(record.bookUid);
+  requireNonEmptyString(record.provider, "provider", 64);
+  const progress = record.progressPercent;
+  if (
+    typeof progress !== "number" ||
+    !Number.isFinite(progress) ||
+    progress < 0 ||
+    progress > 100
+  ) {
+    throw policyError("invalid progressPercent");
+  }
+}
+
 function validateProviderMatchState(record: Record<string, unknown>): void {
   requireBookUid(record.bookUid);
   requireNonEmptyString(record.provider, "provider", 64);
@@ -412,6 +426,7 @@ const METHOD_SHAPES = new Map<string, ShapeCheck>([
   ["apply_provider_reading_update", validateProviderUpdate],
   ["get_provider_match_state", validateProviderMatchState],
   ["set_provider_match_edition", validateProviderMatchEdition],
+  ["move_to_provider_position", validateMoveProviderPosition],
   ["count_book_pages", validateBookUidRecord],
   ["get_book_resource", validateBookResource],
   ["get_book_bytes", validateBookBytes],

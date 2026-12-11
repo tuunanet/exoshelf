@@ -93,7 +93,7 @@ describe("HardcoverSection", () => {
     expect(screen.getByTestId("hardcover-section-reader-rating")).toHaveTextContent("4.5 out of 5");
     expect(screen.getByTestId("hardcover-section-status")).toHaveTextContent("Reading");
     expect(screen.getByTestId("hardcover-section-sync")).toHaveTextContent(
-      "Reading progress is not synced yet.",
+      "Reading progress syncs to Hardcover from this device.",
     );
   });
 
@@ -196,7 +196,7 @@ describe("HardcoverSection", () => {
       "Not in your Hardcover library yet",
     );
     expect(screen.getByTestId("hardcover-section-sync")).toHaveTextContent(
-      "Reading progress is not synced yet.",
+      "Reading progress syncs to Hardcover from this device.",
     );
   });
 
@@ -248,6 +248,74 @@ describe("HardcoverSection", () => {
     const { container } = renderSection({ match: null, missCheckedAt: null, userBook: null });
 
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("shows the Hardcover position and offers Go there when it differs", async () => {
+    const user = userEvent.setup();
+    mockInvoke({ move_to_provider_position: null });
+    render(
+      <HardcoverSection
+        book={makeBook({ progressPercent: 30 })}
+        state={makeState({
+          userBook: {
+            rating: 4.5,
+            status: "reading",
+            progressPages: 40,
+            editionId: 101,
+          },
+        })}
+        onChangeMatch={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId("hardcover-section-position")).toHaveTextContent("Page 40 of 416");
+    await user.click(screen.getByTestId("hardcover-go-there"));
+
+    expect(invokeMock).toHaveBeenCalledWith("move_to_provider_position", {
+      bookUid: BOOK_UID,
+      provider: "hardcover",
+      progressPercent: expect.closeTo((40 / 416) * 100, 5),
+    });
+  });
+
+  it("hides Go there when the positions are within a page", () => {
+    render(
+      <HardcoverSection
+        book={makeBook({ progressPercent: 10 })}
+        state={makeState({
+          userBook: {
+            rating: 4.5,
+            status: "reading",
+            progressPages: 42,
+            editionId: 101,
+          },
+        })}
+        onChangeMatch={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId("hardcover-section-position")).toHaveTextContent("Page 42 of 416");
+    expect(screen.queryByTestId("hardcover-go-there")).not.toBeInTheDocument();
+  });
+
+  it("does not offer Go there when Hardcover's position is the last page", () => {
+    render(
+      <HardcoverSection
+        book={makeBook({ progressPercent: 10 })}
+        state={makeState({
+          userBook: {
+            rating: 4.5,
+            status: "read",
+            progressPages: 416,
+            editionId: 101,
+          },
+        })}
+        onChangeMatch={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId("hardcover-section-position")).toHaveTextContent("Page 416 of 416");
+    expect(screen.queryByTestId("hardcover-go-there")).not.toBeInTheDocument();
   });
 
   it("never renders a description, notes, or an owned flag", () => {

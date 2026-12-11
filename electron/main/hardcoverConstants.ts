@@ -50,6 +50,17 @@ export const NO_BOOK_AT_LINK_MESSAGE = "No book was found at that Hardcover link
 export const WANT_TO_READ_STATUS_ID = 1;
 export const WANT_TO_READ_LABEL = "Want to Read";
 
+/** Progress pushes move an entry to Currently Reading, a finish to Read. */
+export const READING_STATUS_ID = 2;
+export const READ_STATUS_ID = 3;
+export const PAUSED_STATUS_ID = 4;
+export const DROPPED_STATUS_ID = 5;
+export const READING_LABEL = "Currently Reading";
+export const READ_LABEL = "Read";
+
+/** `editions.reading_format_id` value for audio editions. */
+export const AUDIOBOOK_READING_FORMAT_ID = 2;
+
 /**
  * The dedupe filter every catalog read applies (research §4): merged,
  * partial, and unhealthy records never reach matching. One top-level
@@ -128,7 +139,51 @@ export const HARDCOVER_COMPARE_QUERY = `query HardcoverComparison($id: Int!) {
   }
 }`;
 
-export const READER_USER_BOOK_QUERY = `query ReaderUserBook($bookId: Int!) { me { user_books(where: { book_id: { _eq: $bookId } }, limit: 1) { id rating user_book_status { status slug } } } }`;
+export const READER_USER_BOOK_QUERY = `query ReaderUserBook($bookId: Int!) { me { user_books(where: { book_id: { _eq: $bookId } }, limit: 1) { id edition_id rating user_book_status { status slug } user_book_reads(where: { finished_at: { _is_null: true } }, order_by: { id: desc }, limit: 1) { id progress progress_pages edition_id started_at edition { id pages edition_format reading_format_id audio_seconds } } } } }`;
+
+/** Read display read with the open read row, used by the section and progress sync. */
+export const READER_PROGRESS_QUERY = `query ReaderProgress($bookId: Int!) {
+  me {
+    user_books(where: { book_id: { _eq: $bookId } }, limit: 1) {
+      id
+      edition_id
+      rating
+      user_book_status { status slug }
+      user_book_reads(where: { finished_at: { _is_null: true } }, order_by: { id: desc }, limit: 1) {
+        id
+        progress
+        progress_pages
+        edition_id
+        started_at
+        edition { id pages edition_format reading_format_id audio_seconds }
+      }
+    }
+  }
+}`;
+
+export const INSERT_PROGRESS_USER_BOOK_MUTATION = `mutation InsertProgressUserBook($object: UserBookCreateInput!) {
+  insert_user_book(object: $object) { error id }
+}`;
+
+export const UPDATE_USER_BOOK_STATUS_MUTATION = `mutation UpdateUserBookStatus($id: Int!, $object: UserBookUpdateInput!) {
+  update_user_book(id: $id, object: $object) { error id }
+}`;
+
+export const INSERT_USER_BOOK_READ_MUTATION = `mutation InsertUserBookRead($userBookId: Int!, $userBookRead: DatesReadInput!) {
+  insert_user_book_read(user_book_id: $userBookId, user_book_read: $userBookRead) {
+    error
+    id
+    user_book_read { id progress_pages finished_at }
+  }
+}`;
+
+export const UPDATE_USER_BOOK_READ_MUTATION = `mutation UpdateUserBookRead($id: Int!, $object: DatesReadInput!) {
+  update_user_book_read(id: $id, object: $object) {
+    error
+    id
+    user_book_read { id progress_pages finished_at }
+  }
+}`;
 
 export const INSERT_RATED_USER_BOOK_MUTATION = `mutation InsertRatedUserBook($object: UserBookCreateInput!) {
   insert_user_book(object: $object) {

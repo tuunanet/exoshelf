@@ -208,6 +208,14 @@ status, accepts remote updates into durable state, and emits no page-turn
 updates until a file is open. Forget unlinks. This is the contract #281 builds
 on.
 
+Amendment (tuxbooks-qcax.6): queued turns and their acknowledgement also key on
+`book_uid`, and the acknowledgement is a compare-and-delete on the row's
+`queued_at` so a turn queued during an in-flight request is not lost. The local
+file keeps the reading position; a provider position is applied only by an
+explicit "Go there" click, which writes the percent and clears the saved place.
+A remote finished status never finishes a book locally; Mark as finished stays
+the only local finish action.
+
 ## Considered options
 
 - **Keep the destructive cascade and warn harder.** Rejected. Folder

@@ -26,9 +26,9 @@ Matching keeps its answer beside the link in
 
 - `provider_match_cache` holds one row per `(book_uid, provider)`: the matched
   edition id, the facts JSON the Hardcover section renders, the downloaded
-  cover's path in the artwork cache, and the reader's remote rating and
-  status. Accepting a match upserts the row; switching the edition changes
-  only the edition id.
+  cover's path in the artwork cache, and the reader's remote rating, status,
+  and latest position. Accepting a match upserts the row; switching the edition
+  changes only the edition id.
 - `provider_match_miss` stamps that a match attempt found nothing
   (`checked_at`, sidecar clock); the adapter reads it to keep auto-match
   quiet for 30 days. An accepted match clears the row, and the adapter never
@@ -90,7 +90,35 @@ A book with no file rows is in Reading history. For that book:
 
 Remote updates are not local reading activity, so they never write the queue.
 The queue is written by `save_reading_progress`, which is called by an open
-reader.
+reader. Mark as finished also queues 100%.
+
+## Reading sync (outward)
+
+The sidecar announces every queued turn with
+`provider-progress-queued` (`{ bookUid, provider, progressPercent, finished }`)
+and keeps at most one row per link. The adapter drains it:
+
+- wait 60 seconds of quiet after the latest turn, send anyway 5 minutes after
+  the first unsent turn, never send twice for one book within 15 seconds, and
+  skip a send when the computed page is unchanged;
+- send at once on reader close and on Mark as finished;
+- keep a failed turn queued and retry after 60 seconds, 5 minutes, 15 minutes,
+  1 hour, 6 hours, then 24 hours; a 429 waits for `Retry-After`;
+- acknowledge by deleting the row only when `queued_at` is the version that was
+  sent, so a turn queued during the request survives.
+
+Only a percent and "finished" cross outward. The divisor is the page count of
+the edition the open Hardcover read is attached to. The last page is sent only
+when the book is finished locally; before that the page is capped one short. An
+edition with no page count, or an audiobook, gets status only.
+
+Status pushes set Currently Reading on the first progress and Read on Mark as
+finished, adding the library entry when it is missing. The adapter asks for the
+latest read when a detail page or the reader opens (rating, status, and
+position); there is no periodic poll. When Hardcover's position differs by more
+than a page, the section offers "Go there", which writes that percent locally
+and clears the saved place, the same move an edition link makes. Nothing moves
+without the click, and a remote finished status never finishes a book locally.
 
 ## Unlink and Forget
 
@@ -119,15 +147,20 @@ Outside this module, the Hardcover adapter owns:
    sidecar until a later ticket.
 2. Mapping Hardcover's reading statuses onto the five canonical values above.
    An unmapped status must stay out of the link rather than inventing a new
-   local status.
+   local status. On the outward path, a progress push sets Currently Reading
+   and a local finish sets Read; those writes stay on the provider and do not
+   change the local status model.
 3. Linking a local book with `link_provider_book`, using `bookUid` and the
    Hardcover book id. It must never key on a path or a file row.
-4. Pushing remote changes through `apply_provider_reading_update`, including
-   changes for books with no current file.
-5. Draining `book_provider_pending_progress` after local page turns and
-   calling the Hardcover API. No production drain loop exists yet; this ticket
-   provides the storage and the coalescing rule. Clearing and retry behaviour
-   belongs with the adapter.
+4. Caching remote status and position from the display read; reading sync never
+   calls `apply_provider_reading_update`. The low-level command remains for
+   explicit provider updates and keeps the saved place. Only the explicit
+   "Go there" click writes a provider position locally and clears it.
+5. Draining `book_provider_pending_progress` after local page turns and calling
+   the Hardcover API. The adapter owns the cadence above: 60-second quiet,
+   5-minute cap, 15-second floor, unchanged-page skip, immediate send on close
+   or finish, the retry ladder, and the `Retry-After` wait. It acknowledges a
+   sent turn with a compare-and-delete on `queued_at`.
 6. Treating an absent book as linked, not missing. It can accept remote
    updates, but ExoShelf must not push page turns for it.
 7. Calling `unlink_provider_book` on Forget and leaving the remote reading
@@ -135,6 +168,12 @@ Outside this module, the Hardcover adapter owns:
 8. Calling `clear_provider_match_account_cache` on sign-out: it forgets the
    account-specific match cache while keeping the provider links and cached
    catalog facts.
+9. Writing the open read through `update_user_book_read` with `progress_pages`
+   and the read's edition, or `insert_user_book_read` when the entry has no
+   open read. Both responses are checked for `error` and for the saved page.
+   A missing library entry is inserted with `insert_user_book` at Currently
+   Reading (or Read on finish); an existing entry's status is set on progress
+   and on finish.
 
 Cross-device provider links and full sync durability are ticket
 tuxbooks-ip6.9. Cross-edition relink is ticket tuxbooks-ip6.8: a confirmed
