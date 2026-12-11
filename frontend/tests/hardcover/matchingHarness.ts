@@ -22,6 +22,9 @@ interface EditionRow {
   release_year?: number | null;
   isbn_10?: string | null;
   isbn_13?: string | null;
+  subtitle?: string | null;
+  release_date?: string | null;
+  language?: { code2?: string | null; language?: string | null } | null;
   users_read_count?: number;
   publisher?: { name?: string | null } | null;
 }
@@ -29,6 +32,9 @@ interface EditionRow {
 interface BookRow {
   id: number;
   title: string;
+  subtitle?: string | null;
+  description?: string | null;
+  release_date?: string | null;
   slug?: string | null;
   release_year?: number | null;
   rating?: number | null;
@@ -200,6 +206,7 @@ function operationOf(query: string): string {
     "BooksByIds",
     "BookById",
     "BooksBySlug",
+    "HardcoverComparison",
     "ReaderUserBook",
     "InsertRatedUserBook",
     "UpdateUserBookRating",
@@ -267,6 +274,8 @@ async function answerCatalog(
       return { body: { data: { books: catalog.filter((book) => book.id === variables?.id) } } };
     case "BooksBySlug":
       return { body: { data: { books: catalog.filter((book) => book.slug === variables?.slug) } } };
+    case "HardcoverComparison":
+      return { body: { data: { books: catalog.filter((book) => book.id === variables?.id) } } };
     case "ReaderUserBook": {
       const userBooks = (options.library?.[Number(variables?.bookId)] ?? []).map(
         (entry, index) => ({

@@ -29,6 +29,13 @@ import type {
   HardcoverMatchOutcome,
   HardcoverUserBook,
 } from "../shared/hardcoverMatch";
+import type {
+  HardcoverApplyMetadataRequest,
+  HardcoverBookMetadata,
+  HardcoverComparison,
+  HardcoverComparisonRequest,
+} from "../shared/hardcoverCompare";
+import { matchMetadataForm } from "./hardcoverMetadataParams";
 
 /**
  * The renderer-facing ipcMain handlers (docs/ARCHITECTURE.md, issue #84):
@@ -71,6 +78,8 @@ export interface HardcoverSurface {
   pasteLink(request: HardcoverPasteRequest): Promise<Record<string, never>>;
   readUserBook(request: HardcoverUserBookRequest): Promise<HardcoverUserBook | null>;
   setRating(request: HardcoverRatingRequest): Promise<HardcoverUserBook>;
+  readComparison(request: HardcoverComparisonRequest): Promise<HardcoverComparison>;
+  applyMetadata(request: HardcoverApplyMetadataRequest): Promise<HardcoverBookMetadata>;
 }
 
 /** Minimal sender view of the Electron IPC event. */
@@ -389,6 +398,30 @@ export function registerIpcHandlers(
       bookUid: matchBookUid(params.bookUid),
       rating: matchRating(params.rating),
     } satisfies HardcoverRatingRequest);
+  });
+
+  register(IPC_CHANNELS.hardcoverReadComparison, async (event, request: unknown) => {
+    requireAppSender(event);
+    const params = matchParams(request);
+    return hardcover.readComparison({
+      bookUid: matchBookUid(params.bookUid),
+      hardcoverBookId: hardcoverBookId(params.hardcoverBookId),
+    } satisfies HardcoverComparisonRequest);
+  });
+
+  register(IPC_CHANNELS.hardcoverApplyMetadata, async (event, request: unknown) => {
+    requireAppSender(event);
+    const params = matchParams(request);
+    if (!isValidBookId(params.bookId)) throw new SidecarError("invalid bookId");
+    if (typeof params.applyCover !== "boolean") {
+      throw new SidecarError("invalid applyCover");
+    }
+    return hardcover.applyMetadata({
+      bookId: params.bookId,
+      bookUid: matchBookUid(params.bookUid),
+      form: matchMetadataForm(params.form),
+      applyCover: params.applyCover,
+    } satisfies HardcoverApplyMetadataRequest);
   });
 
   register(IPC_CHANNELS.copyDataPath, async (event, rootId: unknown) => {

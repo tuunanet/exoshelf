@@ -3,6 +3,7 @@ import {
   clearBookCoverOverride,
   embedBookMetadata,
   getBookMetadata,
+  hardcoverApplyMetadata,
   resetBookMetadata,
   setBookCover,
 } from "@/lib/bridge";
@@ -119,6 +120,24 @@ export function useBookMetadata(bookId: number | null) {
     [bookId],
   );
 
+  const applyOverrides = useCallback(
+    async (bookUid: string, form: MetadataFields, applyCover: boolean) => {
+      if (bookId === null) return;
+      setSaving(true);
+      setEmbedFailure(null);
+      setEmbedDone(null);
+      try {
+        const view = await hardcoverApplyMetadata({ bookId, bookUid, form, applyCover });
+        setLoaded({ bookId, metadata: view, error: null });
+      } catch (err) {
+        setEmbedFailure({ bookId, error: toMessage(err) });
+      } finally {
+        setSaving(false);
+      }
+    },
+    [bookId],
+  );
+
   const embedError =
     embedFailure !== null && embedFailure.bookId === bookId ? embedFailure.error : null;
   const embedSuccess = embedDone !== null && embedDone.bookId === bookId;
@@ -135,6 +154,7 @@ export function useBookMetadata(bookId: number | null) {
     changeCover,
     restoreCover,
     embed,
+    applyOverrides,
   };
 }
 

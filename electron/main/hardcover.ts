@@ -11,6 +11,7 @@ export {
   HARDCOVER_SCOPES,
 } from "./hardcoverConstants";
 export { HardcoverAdapter } from "./hardcoverClient";
+export { HardcoverCompare, type HardcoverCompareDeps } from "./hardcoverCompare";
 export { HardcoverMatcher, type HardcoverMatchingDeps } from "./hardcoverMatching";
 export type {
   HardcoverAdapterDeps,

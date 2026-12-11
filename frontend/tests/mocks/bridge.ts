@@ -13,6 +13,13 @@ import type {
   HardcoverMatchOutcome,
   HardcoverUserBook,
 } from "../../../electron/shared/hardcoverMatch";
+import type {
+  HardcoverApplyMetadataRequest,
+  HardcoverBookMetadata,
+  HardcoverComparison,
+  HardcoverComparisonRequest,
+  HardcoverMetadataForm,
+} from "../../../electron/shared/hardcoverCompare";
 import type { HardcoverStatus, StorageReport, StorageRootId } from "@/lib/bridge";
 
 /**
@@ -102,6 +109,51 @@ export const hardcoverReadUserBookMock: Mock<
 export const hardcoverSetRatingMock: Mock<
   (request: HardcoverRatingRequest) => Promise<HardcoverUserBook>
 > = vi.fn(async () => ({ rating: null, status: null }));
+
+const EMPTY_METADATA_FORM: HardcoverMetadataForm = {
+  title: "",
+  subtitle: null,
+  publisher: null,
+  language: null,
+  isbn: null,
+  description: null,
+  publicationDate: null,
+  series: null,
+  seriesIndex: null,
+  authors: [],
+  subjects: [],
+};
+
+export const hardcoverReadComparisonMock: Mock<
+  (request: HardcoverComparisonRequest) => Promise<HardcoverComparison>
+> = vi.fn(async () => ({
+  hardcoverBookId: 1,
+  coverPath: null,
+  fields: { ...EMPTY_METADATA_FORM },
+}));
+
+export const hardcoverApplyMetadataMock: Mock<
+  (request: HardcoverApplyMetadataRequest) => Promise<HardcoverBookMetadata>
+> = vi.fn(async (request) => ({
+  bookId: request.bookId,
+  effective: request.form,
+  source: { ...EMPTY_METADATA_FORM },
+  overridden: {
+    title: false,
+    subtitle: false,
+    publisher: false,
+    language: false,
+    isbn: false,
+    description: false,
+    publicationDate: false,
+    series: false,
+    cover: false,
+    authors: false,
+    subjects: false,
+  },
+  coverPath: null,
+  sourceCoverPath: null,
+}));
 export const fetchBookBytesMock: Mock<(bookId: number, format: string) => Promise<ArrayBuffer>> =
   vi.fn(async () => new ArrayBuffer(16));
 export const pathForFileMock: Mock<(file: File) => string> = vi.fn(
@@ -150,6 +202,10 @@ export function installExoShelfMock(): void {
     hardcoverReadUserBook: (request: HardcoverUserBookRequest) =>
       hardcoverReadUserBookMock(request),
     hardcoverSetRating: (request: HardcoverRatingRequest) => hardcoverSetRatingMock(request),
+    hardcoverReadComparison: (request: HardcoverComparisonRequest) =>
+      hardcoverReadComparisonMock(request),
+    hardcoverApplyMetadata: (request: HardcoverApplyMetadataRequest) =>
+      hardcoverApplyMetadataMock(request),
     fetchBookBytes: (bookId: number, format: string) => fetchBookBytesMock(bookId, format),
     pathForFile: (file: File) => pathForFileMock(file),
   };

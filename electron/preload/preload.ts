@@ -22,6 +22,12 @@ import type {
   HardcoverUserBook,
 } from "../shared/hardcoverMatch";
 import type { HardcoverStatus } from "../shared/hardcoverStatus";
+import type {
+  HardcoverApplyMetadataRequest,
+  HardcoverBookMetadata,
+  HardcoverComparison,
+  HardcoverComparisonRequest,
+} from "../shared/hardcoverCompare";
 import type { StorageReport } from "../shared/storageReport";
 
 /**
@@ -212,6 +218,22 @@ const api = {
       IPC_CHANNELS.hardcoverSetRating,
       request,
     ) as Promise<HardcoverUserBook>;
+  },
+
+  /** Read the matched book's comparison values; the catalog call stays in main. */
+  hardcoverReadComparison(request: HardcoverComparisonRequest): Promise<HardcoverComparison> {
+    return ipcRenderer.invoke(
+      IPC_CHANNELS.hardcoverReadComparison,
+      request,
+    ) as Promise<HardcoverComparison>;
+  },
+
+  /** Apply picked comparison values over library overrides; cover bytes stay in main. */
+  hardcoverApplyMetadata(request: HardcoverApplyMetadataRequest): Promise<HardcoverBookMetadata> {
+    return ipcRenderer.invoke(
+      IPC_CHANNELS.hardcoverApplyMetadata,
+      request,
+    ) as Promise<HardcoverBookMetadata>;
   },
 
   /**
