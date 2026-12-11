@@ -67,7 +67,7 @@ function listText(values: string[] | null | undefined): string {
 }
 
 function sameText(left: string, right: string): boolean {
-  return left.toLowerCase() === right.toLowerCase();
+  return left === right;
 }
 
 function seriesText(name: string, index: number | null): string {
@@ -175,6 +175,7 @@ export function HardcoverCompareDialog({
   const coverAvailable = comparison.coverPath !== null;
   const [cover, setCover] = useState(coverAvailable && metadata.coverPath === null);
   const [applying, setApplying] = useState(false);
+  const [applyError, setApplyError] = useState<string | null>(null);
   const anySelected = Object.values(selected).some(Boolean) || cover;
 
   const toggle = (key: RowKey, value: boolean) => {
@@ -183,9 +184,12 @@ export function HardcoverCompareDialog({
 
   const apply = async () => {
     setApplying(true);
+    setApplyError(null);
     try {
       await onApply(targetForm(current, comparison.fields, selected), cover);
       onOpenChange(false);
+    } catch (error) {
+      setApplyError(error instanceof Error ? error.message : String(error));
     } finally {
       setApplying(false);
     }
@@ -295,6 +299,16 @@ export function HardcoverCompareDialog({
             </div>
           </div>
         </div>
+
+        {applyError !== null && (
+          <p
+            data-testid="hardcover-compare-error"
+            role="alert"
+            className="text-sm text-destructive"
+          >
+            {applyError}
+          </p>
+        )}
 
         <DialogFooter>
           <Button

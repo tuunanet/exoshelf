@@ -10,6 +10,7 @@ import type { HardcoverStatus } from "@/lib/bridge";
 import type { BookMetadata, MetadataFields } from "@/types/domain";
 import { makeBook } from "./factories";
 import {
+  emitBridgeEvent,
   hardcoverApplyMetadataMock,
   hardcoverReadComparisonMock,
   invokeMock,
@@ -371,6 +372,32 @@ describe("MetadataPanel", () => {
     expect(action).toBeDisabled();
   });
 
+  it("shows the update action when a match appears while the panel is open", async () => {
+    renderPanel({ get_provider_match_state: null }, makeBook(), {
+      enabled: true,
+      signedIn: true,
+      username: "Reader",
+      error: null,
+    });
+
+    await screen.findByTestId("metadata-title");
+    expect(screen.queryByTestId("metadata-panel-hardcover")).not.toBeInTheDocument();
+
+    mockInvoke({
+      get_library_stats: { bookCount: 1, collectionCount: 0 },
+      list_books: [makeBook()],
+      get_book_metadata: view,
+      get_provider_match_state: {
+        match: { editionId: 1, facts: { hardcoverBookId: 42 }, coverPath: null },
+        missCheckedAt: null,
+        userBook: null,
+      },
+    });
+    emitBridgeEvent("hardcover-changed", { bookUid: "0123456789abcdef0123456789abcdef" });
+
+    expect(await screen.findByTestId("metadata-panel-hardcover")).toBeInTheDocument();
+  });
+
   it("applies picked Hardcover fields through the curation hook", async () => {
     hardcoverReadComparisonMock.mockClear();
     hardcoverApplyMetadataMock.mockClear();
@@ -404,5 +431,6 @@ describe("MetadataPanel", () => {
         form: expect.objectContaining({ title: "Remote Title" }),
       }),
     );
+    expect(screen.getByTestId("metadata-panel-save")).toBeEnabled();
   });
 });

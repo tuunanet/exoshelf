@@ -3,12 +3,15 @@ import { promises as fs } from "node:fs";
 import { HARDCOVER_COMPARE_QUERY, HARDCOVER_PROVIDER } from "./hardcoverConstants";
 import {
   authorNames,
+  coverUrl,
   firstSeries,
   genreNames,
+  imageMediaType,
   numberOrNull,
   type RawBook,
   type RawEdition,
 } from "./hardcoverFacts";
+import type { HardcoverFetch } from "./hardcoverTypes";
 import type { HardcoverMatchState } from "../shared/hardcoverMatch";
 import type {
   HardcoverApplyMetadataRequest,
@@ -27,6 +30,7 @@ import type {
 export interface HardcoverCompareDeps {
   graphql<T>(query: string, variables?: Record<string, unknown>): Promise<T>;
   sidecar: { call(method: string, params?: Record<string, unknown>): Promise<unknown> };
+  fetch: HardcoverFetch;
   readFile?: (path: string) => Promise<Buffer>;
 }
 
@@ -82,6 +86,7 @@ function fieldsFor(book: RawBook, edition: RawEdition | null): HardcoverComparis
 export class HardcoverCompare {
   private readonly deps: HardcoverCompareDeps;
   private readonly readFile: (path: string) => Promise<Buffer>;
+  private readonly comparisonCovers = new Map<string, string>();
 
   constructor(deps: HardcoverCompareDeps) {
     this.deps = deps;
@@ -94,9 +99,14 @@ export class HardcoverCompare {
     });
     const state = await this.matchState(request.bookUid);
     const book = Array.isArray(data.books) ? data.books[0] : undefined;
+    const coverPath = await this.coverPathFor(
+      request.bookUid,
+      state.match?.coverPath ?? null,
+      book,
+    );
     return {
       hardcoverBookId: request.hardcoverBookId,
-      coverPath: state.match?.coverPath ?? null,
+      coverPath,
       fields: book === undefined ? { ...EMPTY_FIELDS } : fieldsFor(book, editionOf(book, state)),
     };
   }
@@ -105,7 +115,8 @@ export class HardcoverCompare {
     let coverBytes: string | null = null;
     if (request.applyCover) {
       const state = await this.matchState(request.bookUid);
-      const coverPath = state.match?.coverPath ?? null;
+      const coverPath =
+        state.match?.coverPath ?? this.comparisonCovers.get(request.bookUid) ?? null;
       if (coverPath === null) throw new Error("The Hardcover cover is not available.");
       try {
         coverBytes = (await this.readFile(coverPath)).toString("base64");
@@ -126,6 +137,37 @@ export class HardcoverCompare {
     return (await this.deps.sidecar.call("get_book_metadata", {
       bookId: request.bookId,
     })) as HardcoverBookMetadata;
+  }
+
+  /** Use the cached match artwork, or fetch the catalog cover once for the dialog. */
+  private async coverPathFor(
+    bookUid: string,
+    cachedPath: string | null,
+    book: RawBook | undefined,
+  ): Promise<string | null> {
+    if (cachedPath !== null) return cachedPath;
+    const remembered = this.comparisonCovers.get(bookUid);
+    if (remembered !== undefined) return remembered;
+    if (book === undefined) return null;
+    const url = coverUrl(book);
+    if (url === null) return null;
+    try {
+      const response = await this.deps.fetch(url);
+      if (!response.ok) return null;
+      const buffer = Buffer.from(await response.arrayBuffer());
+      if (buffer.length === 0) return null;
+      const mediaType = imageMediaType(buffer, response.headers.get("content-type"));
+      if (mediaType === null) return null;
+      const reply = (await this.deps.sidecar.call("cache_provider_cover", {
+        bytes: buffer.toString("base64"),
+        mediaType,
+      })) as { path?: unknown } | null;
+      const path = typeof reply?.path === "string" ? reply.path : null;
+      if (path !== null) this.comparisonCovers.set(bookUid, path);
+      return path;
+    } catch {
+      return null;
+    }
   }
 
   private async matchState(bookUid: string): Promise<HardcoverMatchState> {

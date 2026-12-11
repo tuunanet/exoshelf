@@ -1,5 +1,6 @@
 import type { HardcoverAdapter, HardcoverMatcher } from "./hardcover";
 import { HardcoverCompare } from "./hardcoverCompare";
+import type { HardcoverFetch } from "./hardcoverTypes";
 import type { HardcoverSurface } from "./ipcHandlers";
 import type { Sidecar } from "./sidecar";
 
@@ -11,10 +12,12 @@ export function createHardcoverSurface(
   hardcover: HardcoverAdapter,
   matcher: HardcoverMatcher,
   sidecar: Pick<Sidecar, "call">,
+  fetch: HardcoverFetch,
 ): HardcoverSurface {
   const compare = new HardcoverCompare({
     graphql: hardcover.graphql.bind(hardcover),
     sidecar,
+    fetch,
   });
   return {
     status: () => hardcover.status(),

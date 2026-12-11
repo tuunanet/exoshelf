@@ -106,6 +106,8 @@ export const HARDCOVER_COMPARE_QUERY = `query HardcoverComparison($id: Int!) {
     release_date
     release_year
     cached_tags
+    image { url }
+    cached_image(path: "url")
     contributions { contribution author { name } }
     book_series { position series { name } }
     featured_book_series { position series { name } }

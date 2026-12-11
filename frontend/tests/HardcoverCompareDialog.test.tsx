@@ -50,10 +50,12 @@ function renderDialog(
     comparison?: Partial<HardcoverComparison>;
     current?: MetadataFields;
     coverPath?: string | null;
+    onApply?: (form: MetadataFields, applyCover: boolean) => Promise<void>;
+    onOpenChange?: (open: boolean) => void;
   } = {},
 ) {
-  const onApply = vi.fn(async () => {});
-  const onOpenChange = vi.fn();
+  const onApply = overrides.onApply ?? vi.fn(async () => {});
+  const onOpenChange = overrides.onOpenChange ?? vi.fn();
   const view = render(
     <HardcoverCompareDialog
       open
@@ -152,6 +154,33 @@ describe("HardcoverCompareDialog", () => {
     expect(screen.getByTestId("hardcover-compare-remote-description")).toHaveTextContent(
       IMG_PAYLOAD,
     );
+  });
+
+  it("lets the reader copy a case-only difference", () => {
+    renderDialog({
+      current: { ...CURRENT, title: "dune" },
+      comparison: { fields: { ...REMOTE, title: "Dune" } },
+    });
+
+    expect(screen.getByTestId("hardcover-compare-check-title")).toBeEnabled();
+  });
+
+  it("keeps the dialog open and shows an apply failure", async () => {
+    const onOpenChange = vi.fn();
+    renderDialog({
+      onOpenChange,
+      onApply: vi.fn(async () => {
+        throw new Error("The Hardcover cover could not be read.");
+      }),
+    });
+
+    await userEvent.click(screen.getByTestId("hardcover-compare-check-title"));
+    await userEvent.click(screen.getByTestId("hardcover-compare-apply"));
+
+    expect(await screen.findByTestId("hardcover-compare-error")).toHaveTextContent(
+      "could not be read",
+    );
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 
   it("cancels without applying anything", async () => {

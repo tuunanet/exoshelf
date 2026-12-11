@@ -342,7 +342,9 @@ function registerIpc(sidecar: Sidecar, debugLog: (line: string) => void): void {
     fetch: (url, init) => net.fetch(url, init),
     sidecar: { call: (method, params) => sidecar.call(method, params) },
   });
-  const hardcoverSurface = createHardcoverSurface(hardcover, matcher, sidecar);
+  const hardcoverSurface = createHardcoverSurface(hardcover, matcher, sidecar, (url, init) =>
+    net.fetch(url, init),
+  );
   // Filesystem-acting IPC accepts back only paths issued through native dialogs (issue #84).
   registerIpcHandlers(
     (channel, handler) => {

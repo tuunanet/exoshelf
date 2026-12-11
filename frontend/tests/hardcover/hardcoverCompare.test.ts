@@ -57,6 +57,7 @@ function sidecarFake(match: unknown, view: unknown = VIEW) {
         return { match, missCheckedAt: null, userBook: null };
       }
       if (method === "get_book_metadata") return view;
+      if (method === "cache_provider_cover") return { path: "/covers/cached-1.png" };
       return {};
     },
   };
@@ -70,11 +71,12 @@ function compareFor(
   return new HardcoverCompare({
     graphql: (query, variables) => current.adapter.graphql(query, variables),
     sidecar,
+    fetch: (input, init) => fetch(input, init),
     readFile,
   });
 }
 
-function seedDune(current: Harness): void {
+function seedDune(current: Harness, imageUrl?: string): void {
   seed(current, {
     id: 42,
     title: "Dune",
@@ -83,6 +85,7 @@ function seedDune(current: Harness): void {
     release_date: "1965-08-01",
     release_year: 1965,
     cached_tags: { Genre: ["Science Fiction"] },
+    ...(imageUrl === undefined ? {} : { image: { url: imageUrl } }),
     contributions: [{ contribution: "Author", author: { name: "Frank Herbert" } }],
     book_series: [{ position: 1, series: { name: "Dune" } }],
     editions: [
@@ -196,6 +199,20 @@ describe("HardcoverCompare.readComparison", () => {
       seriesIndex: 1,
     });
   });
+
+  it("caches the catalog cover when the match has no artwork", async () => {
+    current = await harness();
+    seedDune(current, `${current.server.baseUrl}/covers/42.jpg`);
+    const sidecar = sidecarFake({ editionId: 101, facts: {}, coverPath: null });
+
+    const comparison = await compareFor(current, sidecar).readComparison({
+      bookUid: UID_A,
+      hardcoverBookId: 42,
+    });
+
+    expect(comparison.coverPath).toBe("/covers/cached-1.png");
+    expect(sidecar.calls.map((call) => call.method)).toContain("cache_provider_cover");
+  });
 });
 
 describe("HardcoverCompare.applyMetadata", () => {
@@ -281,5 +298,24 @@ describe("HardcoverCompare.applyMetadata", () => {
     ).rejects.toThrow(/not available/);
     expect(readFile).not.toHaveBeenCalled();
     expect(sidecar.calls.map((call) => call.method)).toEqual(["get_provider_match_state"]);
+  });
+
+  it("applies a cover cached by the comparison read", async () => {
+    current = await harness();
+    seedDune(current, `${current.server.baseUrl}/covers/42.jpg`);
+    const sidecar = sidecarFake({ editionId: 101, facts: {}, coverPath: null });
+    const readFile = vi.fn(async () => Buffer.from("cover"));
+    const compare = compareFor(current, sidecar, readFile);
+
+    await compare.readComparison({ bookUid: UID_A, hardcoverBookId: 42 });
+    await compare.applyMetadata({
+      bookId: 1,
+      bookUid: UID_A,
+      form: FORM,
+      applyCover: true,
+    });
+
+    expect(readFile).toHaveBeenCalledWith("/covers/cached-1.png");
+    expect(sidecar.calls.map((call) => call.method)).toContain("set_book_cover_bytes");
   });
 });

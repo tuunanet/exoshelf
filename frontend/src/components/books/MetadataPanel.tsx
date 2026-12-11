@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Loader2, RefreshCw, RotateCcw, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { getProviderMatchState, hardcoverReadComparison } from "@/lib/bridge";
+import { getProviderMatchState, hardcoverReadComparison, onHardcoverChanged } from "@/lib/bridge";
 import { showsHardcoverSurfaces, useHardcover } from "@/state/hardcoverState";
 import type { Book, BookMetadata } from "@/types/domain";
 import type { HardcoverComparison } from "../../../../electron/shared/hardcoverCompare";
@@ -50,25 +50,40 @@ export function MetadataPanel({ book, curation }: MetadataPanelProps) {
   const [comparison, setComparison] = useState<HardcoverComparison | null>(null);
   const [compareLoading, setCompareLoading] = useState(false);
   const [compareError, setCompareError] = useState<string | null>(null);
+  const [copyAppliedFor, setCopyAppliedFor] = useState<number | null>(null);
   const bookUid = book.bookUid ?? null;
 
   useEffect(() => {
-    if (!showHardcover || bookUid === null) return;
+    if (!showHardcover || bookUid === null) {
+      setHardcoverMatch(null);
+      return;
+    }
     let cancelled = false;
-    getProviderMatchState(bookUid)
-      .then((state) => {
-        if (cancelled) return;
-        setHardcoverMatch(
-          state.match === null
-            ? null
-            : { bookUid, hardcoverBookId: state.match.facts.hardcoverBookId },
-        );
-      })
-      .catch(() => {
-        if (!cancelled) setHardcoverMatch(null);
-      });
+    let unsubscribe: (() => void) | undefined;
+    const load = () => {
+      getProviderMatchState(bookUid)
+        .then((state) => {
+          if (cancelled) return;
+          setHardcoverMatch(
+            state.match === null
+              ? null
+              : { bookUid, hardcoverBookId: state.match.facts.hardcoverBookId },
+          );
+        })
+        .catch(() => {
+          if (!cancelled) setHardcoverMatch(null);
+        });
+    };
+    void load();
+    void onHardcoverChanged((payload) => {
+      if (payload.bookUid === bookUid) void load();
+    }).then((fn) => {
+      if (cancelled) fn();
+      else unsubscribe = fn;
+    });
     return () => {
       cancelled = true;
+      unsubscribe?.();
     };
   }, [bookUid, showHardcover]);
 
@@ -87,11 +102,15 @@ export function MetadataPanel({ book, curation }: MetadataPanelProps) {
   const baseline = metadata ? toForm(metadata.effective) : null;
   const dirty =
     form !== null && baseline !== null && JSON.stringify(form) !== JSON.stringify(baseline);
-  const canSubmit = form !== null && form.title.trim() !== "" && dirty;
+  const anyOverridden = metadata ? Object.values(metadata.overridden).some(Boolean) : false;
+  const copyApplied = copyAppliedFor === book.id;
+  const canSubmit =
+    form !== null && form.title.trim() !== "" && (dirty || (copyApplied && anyOverridden));
 
   const onSave = async () => {
     if (!form || !canSubmit) return;
     await embed(fromForm(form));
+    setCopyAppliedFor(null);
   };
 
   const onCancel = () => {
@@ -111,7 +130,6 @@ export function MetadataPanel({ book, curation }: MetadataPanelProps) {
     }
   };
 
-  const anyOverridden = metadata ? Object.values(metadata.overridden).some(Boolean) : false;
   const formatLabel = book.format.toUpperCase();
 
   return (
@@ -278,7 +296,10 @@ export function MetadataPanel({ book, curation }: MetadataPanelProps) {
             if (!open) setComparison(null);
           }}
           onApply={async (target, applyCover) => {
+            const metadataChanged =
+              form !== null && JSON.stringify(target) !== JSON.stringify(fromForm(form));
             await applyOverrides(hardcoverMatch.bookUid, target, applyCover);
+            if (metadataChanged) setCopyAppliedFor(book.id);
             setComparison(null);
           }}
         />

@@ -131,6 +131,7 @@ export function useBookMetadata(bookId: number | null) {
         setLoaded({ bookId, metadata: view, error: null });
       } catch (err) {
         setEmbedFailure({ bookId, error: toMessage(err) });
+        throw err;
       } finally {
         setSaving(false);
       }
