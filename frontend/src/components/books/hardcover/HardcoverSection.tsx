@@ -27,6 +27,7 @@ import {
   remotePositionLabel,
 } from "../../../../../electron/shared/hardcoverPosition";
 import { BookCover } from "../BookCover";
+import { SectionHeading } from "../SectionHeading";
 import { HardcoverRating } from "./HardcoverRating";
 
 /**
@@ -171,8 +172,16 @@ export function HardcoverSection({ book, state, onChangeMatch }: HardcoverSectio
   };
 
   return (
-    <section data-testid="hardcover-section" className="mt-8">
-      <h3 className="text-sm font-medium text-muted-foreground">Hardcover</h3>
+    <section data-testid="hardcover-section">
+      <SectionHeading
+        title="Hardcover"
+        help={{
+          id: "hardcover-sync-help",
+          text: SYNC_COPY,
+          testId: "hardcover-section-sync",
+          buttonTestId: "hardcover-section-sync-toggle",
+        }}
+      />
 
       <div className="mt-3 flex flex-col gap-4 sm:flex-row">
         <div data-testid="hardcover-section-cover" className="w-24 shrink-0">
@@ -287,9 +296,6 @@ export function HardcoverSection({ book, state, onChangeMatch }: HardcoverSectio
           Connect to the internet to change your rating.
         </p>
       )}
-      <p data-testid="hardcover-section-sync" className="mt-1 text-sm text-muted-foreground">
-        {SYNC_COPY}
-      </p>
       {positionDiffersNow && (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
           <Button

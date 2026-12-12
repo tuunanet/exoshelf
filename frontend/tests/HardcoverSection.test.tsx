@@ -69,7 +69,8 @@ beforeEach(() => {
 });
 
 describe("HardcoverSection", () => {
-  it("renders the matched book's rows from the cached facts", () => {
+  it("renders the matched book's rows from the cached facts", async () => {
+    const user = userEvent.setup();
     renderSection();
 
     expect(screen.getByTestId("hardcover-section-title")).toHaveTextContent("Dune");
@@ -92,6 +93,8 @@ describe("HardcoverSection", () => {
     expect(edition).toHaveTextContent("9780441013593");
     expect(screen.getByTestId("hardcover-section-reader-rating")).toHaveTextContent("4.5 out of 5");
     expect(screen.getByTestId("hardcover-section-status")).toHaveTextContent("Reading");
+    expect(screen.queryByTestId("hardcover-section-sync")).not.toBeInTheDocument();
+    await user.click(screen.getByTestId("hardcover-section-sync-toggle"));
     expect(screen.getByTestId("hardcover-section-sync")).toHaveTextContent(
       "Reading progress syncs to Hardcover from this device.",
     );
@@ -188,13 +191,15 @@ describe("HardcoverSection", () => {
     expect(screen.queryByTestId("hardcover-section-file-pages")).not.toBeInTheDocument();
   });
 
-  it("says honestly when the reader has not rated or added the book", () => {
+  it("says honestly when the reader has not rated or added the book", async () => {
+    const user = userEvent.setup();
     renderSection(makeState({ userBook: null }));
 
     expect(screen.getByTestId("hardcover-section-reader-rating")).toHaveTextContent("Not rated");
     expect(screen.getByTestId("hardcover-section-status")).toHaveTextContent(
       "Not in your Hardcover library yet",
     );
+    await user.click(screen.getByTestId("hardcover-section-sync-toggle"));
     expect(screen.getByTestId("hardcover-section-sync")).toHaveTextContent(
       "Reading progress syncs to Hardcover from this device.",
     );

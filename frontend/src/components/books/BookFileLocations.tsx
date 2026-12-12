@@ -2,6 +2,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { Book, BookFile } from "@/lib/bridge";
 import { formatMb } from "@/lib/format";
+import { SectionHeading, sectionCardClass } from "./SectionHeading";
 
 /** Exact-enough sizes; a small EPUB must not read as "0.0 MB". */
 function formatFileSize(bytes: number): string {
@@ -46,8 +47,18 @@ export function BookFileLocations({ book, files, onRemove }: BookFileLocationsPr
   const canRemove = locations.length > 1;
 
   return (
-    <div className="mt-8">
-      <h3 className="text-sm font-medium text-muted-foreground">File locations</h3>
+    <div className={sectionCardClass}>
+      <SectionHeading
+        title="File locations"
+        help={
+          canRemove
+            ? {
+                id: "file-locations-help",
+                text: "These copies share progress, annotations, and collections. Removing one keeps the book and your reading data; the file on disk is never touched.",
+              }
+            : undefined
+        }
+      />
       <ul data-testid="detail-file-locations" className="mt-2 divide-y rounded-lg border text-sm">
         {locations.map((file) => (
           <li
@@ -91,12 +102,6 @@ export function BookFileLocations({ book, files, onRemove }: BookFileLocationsPr
           </li>
         ))}
       </ul>
-      {canRemove && (
-        <p className="mt-2 text-xs text-muted-foreground">
-          These copies share progress, annotations, and collections. Removing one keeps the book and
-          your reading data; the file on disk is never touched.
-        </p>
-      )}
     </div>
   );
 }
