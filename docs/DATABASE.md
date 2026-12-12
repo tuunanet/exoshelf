@@ -224,8 +224,8 @@ books keep their own `book_records` row, file rows, progress, and annotations.
   progress, annotations, and provider links all stay, and the books can be
   linked again. Forgetting either book also drops the relation through the
   cascade.
-- `move_provider_links` moves every provider link one edition holds (link,
-  cached status, queued page turn) onto its linked edition; progress never
+- `move_provider_links` moves every provider link one edition holds (link, cached
+  status, queued page turn, stored match) onto its linked edition; progress never
   moves, the pair must be linked, and a same-provider target is a conflict.
 
 ## Provider match cache (migration 0034)

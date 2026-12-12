@@ -117,6 +117,88 @@ async fn moving_the_link_moves_status_and_queue_but_not_progress() {
     assert_eq!(miss, 1, "a move stamps a match miss for the old edition");
 }
 
+/// The tether's stored match travels with it: facts, cover reference, and the
+/// reader's cached rating/status feed the receiver's Overview section.
+#[tokio::test(flavor = "multi_thread")]
+async fn moving_the_link_carries_the_stored_match_to_the_receiving_edition() {
+    let env = setup().await;
+    let source_path = env.write_book("original.epub", &minimal_epub());
+    let target_path = env.write_book("current.epub", &navigation_epub());
+    env.scan().await;
+    let imported = env.books().await;
+    let source = find_by_path(&imported, &source_path);
+    let target = find_by_path(&imported, &target_path);
+    let source_uid = source.book_uid.clone().expect("source uid");
+    let target_uid = target.book_uid.clone().expect("target uid");
+
+    env.link_provider(&source_uid, "remote-original").await;
+    env.set_provider_status(&source_uid, "reading").await;
+    sqlx::query(
+        "INSERT INTO provider_match_cache (book_uid, provider, edition_id, facts, user_book) \
+         VALUES (?1, 'fake', NULL, ?2, ?3)",
+    )
+    .bind(&source_uid)
+    .bind(r#"{"hardcoverBookId":123,"edition":{"id":11}}"#)
+    .bind(r#"{"rating":4.5,"status":"reading"}"#)
+    .execute(&env.pool)
+    .await
+    .unwrap();
+
+    env.rpc(
+        "link_book_edition",
+        json!({ "sourceBookId": source.id, "targetBookId": target.id }),
+    )
+    .await;
+
+    env.rpc(
+        "move_provider_links",
+        json!({ "sourceBookId": source.id, "targetBookId": target.id }),
+    )
+    .await;
+
+    // The tether's stored match (facts, cover reference, user book) moves too.
+    let moved: Option<(String, Option<String>)> = sqlx::query_as(
+        "SELECT facts, user_book FROM provider_match_cache \
+         WHERE book_uid = ?1 AND provider = 'fake'",
+    )
+    .bind(&target_uid)
+    .fetch_optional(&env.pool)
+    .await
+    .unwrap();
+    assert!(
+        moved.is_some(),
+        "the receiver keeps the tether's stored match"
+    );
+    assert_eq!(
+        moved.as_ref().map(|(facts, _)| facts.as_str()),
+        Some(r#"{"hardcoverBookId":123,"edition":{"id":11}}"#)
+    );
+    assert_eq!(
+        moved.and_then(|(_, user_book)| user_book),
+        Some(r#"{"rating":4.5,"status":"reading"}"#.to_string())
+    );
+    let leftover: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM provider_match_cache WHERE book_uid = ?1 AND provider = 'fake'",
+    )
+    .bind(&source_uid)
+    .fetch_one(&env.pool)
+    .await
+    .unwrap();
+    assert_eq!(leftover, 0, "the moved-off edition keeps no stored match");
+
+    let target_state = env
+        .rpc(
+            "get_provider_match_state",
+            json!({ "bookUid": target_uid, "provider": "fake" }),
+        )
+        .await;
+    assert_eq!(
+        target_state["match"]["facts"]["hardcoverBookId"],
+        json!(123),
+        "the receiver's match state feeds its Hardcover section"
+    );
+}
+
 /// Miss rows a book currently holds, matched by (book_uid, provider).
 async fn miss_count(pool: &sqlx::SqlitePool, book_uid: &str) -> i64 {
     sqlx::query_scalar("SELECT COUNT(*) FROM provider_match_miss WHERE book_uid = ?1")
