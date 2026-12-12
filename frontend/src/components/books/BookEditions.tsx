@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { LinkEditionDialog } from "./LinkEditionDialog";
 import { MoveProviderLinkDialog, providerLabel } from "./MoveProviderLinkDialog";
 import { UnlinkEditionDialog } from "./UnlinkEditionDialog";
+import { SectionHeading, sectionCardClass } from "./SectionHeading";
 import { useLibrary } from "@/hooks/useLibrary";
 import { useAppDispatch } from "@/state/appState";
 import { formatReadingPosition } from "@/lib/format";
@@ -234,8 +235,14 @@ export function BookEditions({ book }: { book: Book }) {
   };
 
   return (
-    <div className="mt-8">
-      <h3 className="text-sm font-medium text-muted-foreground">Editions</h3>
+    <div className={sectionCardClass}>
+      <SectionHeading
+        title="Editions"
+        help={{
+          id: "editions-help",
+          text: "Linked editions keep separate identities, positions, and annotations. Linking records the relation only; it does not move reading state or a provider link. Moving a provider link to this edition is its own confirmed action.",
+        }}
+      />
       {editions.length === 0 ? (
         <p data-testid="detail-editions-empty" className="mt-2 text-sm text-muted-foreground">
           No other editions linked. If this is a different edition of a book you already read, link
@@ -282,11 +289,6 @@ export function BookEditions({ book }: { book: Book }) {
       >
         Link another edition…
       </Button>
-      <p className="mt-2 text-xs text-muted-foreground">
-        Linked editions keep separate identities, positions, and annotations. Linking records the
-        relation only; it does not move reading state or a provider link. Moving a provider link to
-        this edition is its own confirmed action.
-      </p>
 
       <LinkEditionDialog
         key={editionDialogOpen ? "open" : "closed"}

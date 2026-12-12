@@ -12,6 +12,7 @@ import { ForgetBookDialog } from "./ForgetBookDialog";
 import { BookHighlightsPanel } from "./BookHighlightsPanel";
 import { HardcoverMatchPanel } from "./hardcover/HardcoverMatchPanel";
 import { HardcoverSection } from "./hardcover/HardcoverSection";
+import { SectionHeading, sectionCardClass } from "./SectionHeading";
 import { MetadataPanel } from "./MetadataPanel";
 import { ResetBookDialog } from "./ResetBookDialog";
 import { ValueChip } from "./metadata/ValueChip";
@@ -357,80 +358,9 @@ function BookOverviewTab({
   }, [showHardcover, book.bookUid, matchBookId]);
 
   return (
-    <>
-      {book.description && (
-        <div className="mt-4">
-          <h3 className="text-sm font-medium text-muted-foreground">Description</h3>
-          <p className="mt-2 text-sm leading-relaxed">{book.description}</p>
-        </div>
-      )}
-
-      <div className="mt-8">
-        <h3 className="text-sm font-medium text-muted-foreground">Subjects</h3>
-        <div data-testid="detail-subjects" className="mt-2 flex flex-wrap gap-1.5">
-          {subjects.length === 0 ? (
-            <p className="text-sm text-muted-foreground">—</p>
-          ) : (
-            subjects.map((subject) => <ValueChip key={subject}>{subject}</ValueChip>)
-          )}
-        </div>
-      </div>
-
-      <div className="mt-8">
-        <h3 className="text-sm font-medium text-muted-foreground">Details</h3>
-        <dl
-          data-testid="detail-facts"
-          className="mt-2 grid grid-cols-[8rem_1fr] items-baseline gap-x-4 gap-y-1.5 text-sm"
-        >
-          {facts.map(([label, value]) => (
-            <Fragment key={label}>
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd className={label === "File" ? "break-all" : undefined}>{value}</dd>
-            </Fragment>
-          ))}
-        </dl>
-      </div>
-
-      <BookFileLocations book={book} files={files} onRemove={onRemoveFile} />
-
-      <div className="mt-8">
-        <h3 className="text-sm font-medium text-muted-foreground">Collections</h3>
-        <div data-testid="detail-collections" className="mt-2 flex flex-wrap gap-1.5">
-          {memberCollections.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              Not in any collection — add one from a book's right-click menu.
-            </p>
-          ) : (
-            memberCollections.map((collection) => (
-              <Badge key={collection.id} variant="secondary">
-                {collection.name}
-              </Badge>
-            ))
-          )}
-        </div>
-      </div>
-
-      <BookEditions book={book} />
-
-      <div className="mt-8 rounded-md border p-4">
-        <h3 className="text-sm font-medium">Reading data</h3>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Reset clears progress, annotations, collections, metadata overrides, and provider links
-          but keeps this book and its file. Forget moves them to the 30-day trash and rebinds the
-          file to a fresh identity.
-        </p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" data-testid="detail-reset" onClick={onReset}>
-            Reset Reading Data…
-          </Button>
-          <Button size="sm" variant="destructive" data-testid="detail-forget" onClick={onForget}>
-            Forget Book…
-          </Button>
-        </div>
-      </div>
-
+    <div className="mt-4 flex flex-col gap-4">
       {showHardcover && (
-        <div data-testid="hardcover-surface" className="mt-8">
+        <div data-testid="hardcover-surface" className={sectionCardClass}>
           {match.state?.match && !changing ? (
             <HardcoverSection
               book={book}
@@ -449,7 +379,79 @@ function BookOverviewTab({
           )}
         </div>
       )}
-    </>
+
+      {book.description && (
+        <div className={sectionCardClass}>
+          <SectionHeading title="Description" />
+          <p className="mt-2 text-sm leading-relaxed">{book.description}</p>
+        </div>
+      )}
+
+      <div className={sectionCardClass}>
+        <SectionHeading title="Subjects" />
+        <div data-testid="detail-subjects" className="mt-2 flex flex-wrap gap-1.5">
+          {subjects.length === 0 ? (
+            <p className="text-sm text-muted-foreground">—</p>
+          ) : (
+            subjects.map((subject) => <ValueChip key={subject}>{subject}</ValueChip>)
+          )}
+        </div>
+      </div>
+
+      <div className={sectionCardClass}>
+        <SectionHeading title="Details" />
+        <dl
+          data-testid="detail-facts"
+          className="mt-2 grid grid-cols-[8rem_1fr] items-baseline gap-x-4 gap-y-1.5 text-sm"
+        >
+          {facts.map(([label, value]) => (
+            <Fragment key={label}>
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className={label === "File" ? "break-all" : undefined}>{value}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      </div>
+
+      <BookFileLocations book={book} files={files} onRemove={onRemoveFile} />
+
+      <div className={sectionCardClass}>
+        <SectionHeading title="Collections" />
+        <div data-testid="detail-collections" className="mt-2 flex flex-wrap gap-1.5">
+          {memberCollections.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Not in any collection — add one from a book's right-click menu.
+            </p>
+          ) : (
+            memberCollections.map((collection) => (
+              <Badge key={collection.id} variant="secondary">
+                {collection.name}
+              </Badge>
+            ))
+          )}
+        </div>
+      </div>
+
+      <BookEditions book={book} />
+
+      <div className={sectionCardClass}>
+        <SectionHeading
+          title="Reading data"
+          help={{
+            id: "reading-data-help",
+            text: "Reset clears progress, annotations, collections, metadata overrides, and provider links but keeps this book and its file. Forget moves them to the 30-day trash and rebinds the file to a fresh identity.",
+          }}
+        />
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" data-testid="detail-reset" onClick={onReset}>
+            Reset Reading Data…
+          </Button>
+          <Button size="sm" variant="destructive" data-testid="detail-forget" onClick={onForget}>
+            Forget Book…
+          </Button>
+        </div>
+      </div>
+    </div>
   );
 }
 

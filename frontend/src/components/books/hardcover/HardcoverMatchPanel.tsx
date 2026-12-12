@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
 import { BookCover } from "../BookCover";
+import { SectionHeading } from "../SectionHeading";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -131,19 +132,21 @@ export function HardcoverMatchPanel({
 
   return (
     <section data-testid="hardcover-match-panel">
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="text-sm font-medium">{title}</h3>
-        {changing && (
-          <Button
-            size="sm"
-            variant="ghost"
-            data-testid="hardcover-match-cancel"
-            onClick={onCancelChange}
-          >
-            Cancel
-          </Button>
-        )}
-      </div>
+      <SectionHeading
+        title={title}
+        trailing={
+          changing ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              data-testid="hardcover-match-cancel"
+              onClick={onCancelChange}
+            >
+              Cancel
+            </Button>
+          ) : undefined
+        }
+      />
 
       {match.error ? (
         <div
