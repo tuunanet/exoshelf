@@ -86,7 +86,7 @@ describe("BookDetail editions and maintenance", () => {
     );
 
     await screen.findByRole("option", { name: /The Navigation Edition/ });
-    await userEvent.selectOptions(screen.getByTestId("link-edition-select"), "41");
+    await userEvent.click(screen.getByRole("option", { name: /The Navigation Edition/ }));
     await userEvent.click(screen.getByTestId("link-edition-confirm"));
 
     await waitFor(() => {

@@ -21,7 +21,7 @@ function toMessage(err: unknown): string {
  * different edition without merging identities or moving annotations.
  */
 export function BookEditions({ book }: { book: Book }) {
-  const { books, refresh } = useLibrary();
+  const { books, collections, refresh } = useLibrary();
   const bookId = book.id;
   const [loadedEditions, setLoadedEditions] = useState<{
     bookId: number;
@@ -147,6 +147,7 @@ export function BookEditions({ book }: { book: Book }) {
         open={editionDialogOpen}
         currentTitle={book.title}
         candidates={editionCandidates}
+        collections={collections}
         busy={editionBusy}
         error={editionError}
         onConfirm={(source) => void confirmEditionLink(source)}
