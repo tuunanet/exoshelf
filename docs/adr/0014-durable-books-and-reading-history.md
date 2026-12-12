@@ -190,9 +190,11 @@ annotations it already had. The trash-restore "Link as edition" mode
 moving nothing. Each book's Overview lists the linked editions,
 shows their positions read-only, and opens a library edition's Overview from
 its row. An unlink affordance removes only the relation. Confirming a link
-never retargets the Hardcover tether. The tether stays on the edition it was
-accepted for; tuxbooks-qdje.5 adds the explicit action that moves it. No data
-migration is needed; existing links and positions stand as-is.
+never retargets the Hardcover tether. Moving the tether is an explicit,
+confirm-guarded action (`move_provider_links`) between linked editions: the
+link, its cached status, and its queued page turn change owners, and reading
+progress, annotations, and positions never move. No data migration is
+needed; existing links and positions stand as-is.
 
 ### D10. Migration is backed up and fails closed
 

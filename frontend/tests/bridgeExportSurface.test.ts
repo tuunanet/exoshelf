@@ -69,6 +69,7 @@ const EXPORT_SURFACE = [
   "locateBookFile",
   "markBookFinished",
   "markBookOpened",
+  "moveProviderLinks",
   "moveToProviderPosition",
   "onHardcoverChanged",
   "onImportProgress",

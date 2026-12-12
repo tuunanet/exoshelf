@@ -122,6 +122,15 @@ pub(super) async fn dispatch(
                 p.target_book_id
             ))))
         }
+        "move_provider_links" => {
+            let p: EditionPairArgs = parse_params(params)?;
+            Ok(Some(call!(commands::books::move_provider_links(
+                state,
+                events,
+                p.source_book_id,
+                p.target_book_id
+            ))))
+        }
         "remove_book_file" => {
             let p: BookFileArgs = parse_params(params)?;
             Ok(Some(call!(commands::books::remove_book_file(

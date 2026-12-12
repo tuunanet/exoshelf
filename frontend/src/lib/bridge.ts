@@ -14,8 +14,6 @@ import type {
   BookTrashEntry,
   BulkForgetOutcome,
   CollectionSummary,
-  EditionBook,
-  EditionLinkOutcome,
   ForgetOutcome,
   ImportReport,
   IndexingRetry,
@@ -125,22 +123,6 @@ export function removeBook(bookId: number): Promise<boolean> {
 
 export function listBookFiles(bookId: number): Promise<BookFile[]> {
   return invoke("list_book_files", { bookId });
-}
-
-export function listBookEditions(bookId: number): Promise<EditionBook[]> {
-  return invoke("list_book_editions", { bookId });
-}
-
-export function linkBookEdition(
-  sourceBookId: number,
-  targetBookId: number,
-): Promise<EditionLinkOutcome> {
-  return invoke("link_book_edition", { sourceBookId, targetBookId });
-}
-
-/** Drop the edition relation; both books keep their state. */
-export function unlinkBookEdition(sourceBookId: number, targetBookId: number): Promise<boolean> {
-  return invoke("unlink_book_edition", { sourceBookId, targetBookId });
 }
 
 export function removeBookFile(bookId: number, fileId: number): Promise<boolean> {
@@ -496,4 +478,5 @@ export function coverFileUrl(coverPath: string): string {
   return `exoshelf://cover/${encodeURIComponent(coverPath.slice(lastSeparator + 1))}`;
 }
 
+export * from "./editionBridge";
 export * from "./hardcoverBridge";

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { LinkEditionDialog } from "./LinkEditionDialog";
+import { MoveProviderLinkDialog, providerLabel } from "./MoveProviderLinkDialog";
 import { UnlinkEditionDialog } from "./UnlinkEditionDialog";
 import { useLibrary } from "@/hooks/useLibrary";
 import { useAppDispatch } from "@/state/appState";
@@ -10,6 +11,7 @@ import {
   linkBookEdition,
   listBookEditions,
   listReadingHistory,
+  moveProviderLinks,
   unlinkBookEdition,
   type Book,
   type EditionBook,
@@ -25,15 +27,21 @@ const ROW_CLASS = "flex flex-wrap items-center justify-between gap-2 rounded-lg 
  * One edition row. A library edition is a button that opens its Overview;
  * a detached record has no detail view (ADR 0014 D1), so it stays inert.
  * Unlink sits beside the row body: the relation is the only thing it removes.
+ * Move link pulls a provider link the row holds onto the open edition.
  */
 function EditionRow({
   edition,
   onOpen,
   onUnlink,
+  onMove,
+  moveLabel,
 }: {
   edition: EditionBook;
   onOpen?: (edition: EditionBook) => void;
   onUnlink?: (edition: EditionBook) => void;
+  onMove?: (edition: EditionBook) => void;
+  /** Accessible name for the move control; its absence hides the control. */
+  moveLabel?: string;
 }) {
   const body = (
     <>
@@ -77,6 +85,17 @@ function EditionRow({
           Unlink
         </Button>
       )}
+      {onMove && moveLabel && (
+        <Button
+          variant="outline"
+          size="sm"
+          data-testid={`detail-edition-move-${edition.id}`}
+          aria-label={moveLabel}
+          onClick={() => onMove(edition)}
+        >
+          Move link here
+        </Button>
+      )}
     </li>
   );
 }
@@ -102,8 +121,18 @@ export function BookEditions({ book }: { book: Book }) {
   const [unlinkTarget, setUnlinkTarget] = useState<EditionBook | null>(null);
   const [unlinkBusy, setUnlinkBusy] = useState(false);
   const [unlinkError, setUnlinkError] = useState<string | null>(null);
+  const [moveTarget, setMoveTarget] = useState<EditionBook | null>(null);
+  const [moveBusy, setMoveBusy] = useState(false);
+  const [moveError, setMoveError] = useState<string | null>(null);
   const editions =
     loadedEditions !== null && loadedEditions.bookId === bookId ? loadedEditions.editions : [];
+  // Providers this edition already tracks. The move RPC takes every link a
+  // row holds or rejects outright, so the control is offered only when this
+  // edition tracks none of them — never a partial move the server would deny.
+  const trackedProviders = new Set((book.providerLinks ?? []).map((link) => link.provider));
+  const allLinksMovable = (edition: EditionBook) =>
+    edition.providers.length > 0 &&
+    edition.providers.every((provider) => !trackedProviders.has(provider));
 
   useEffect(() => {
     let cancelled = false;
@@ -135,6 +164,7 @@ export function BookEditions({ book }: { book: Book }) {
             author: candidate.author,
             inLibrary: true,
             progressPercent: candidate.progressPercent,
+            providers: (candidate.providerLinks ?? []).map((link) => link.provider),
           })),
         ...history
           .filter((candidate) => candidate.id !== bookId && !alreadyLinked.has(candidate.id))
@@ -145,6 +175,7 @@ export function BookEditions({ book }: { book: Book }) {
             author: candidate.author,
             inLibrary: false,
             progressPercent: candidate.progressPercent,
+            providers: (candidate.providerLinks ?? []).map((link) => link.provider),
           })),
       ];
       setEditionCandidates(candidates);
@@ -186,6 +217,22 @@ export function BookEditions({ book }: { book: Book }) {
     }
   };
 
+  const confirmProviderLinkMove = async () => {
+    if (!moveTarget) return;
+    setMoveBusy(true);
+    setMoveError(null);
+    try {
+      await moveProviderLinks(moveTarget.id, bookId);
+      setMoveTarget(null);
+      setEditionsVersion((version) => version + 1);
+      await refresh();
+    } catch (err) {
+      setMoveError(toMessage(err));
+    } finally {
+      setMoveBusy(false);
+    }
+  };
+
   return (
     <div className="mt-8">
       <h3 className="text-sm font-medium text-muted-foreground">Editions</h3>
@@ -210,6 +257,17 @@ export function BookEditions({ book }: { book: Book }) {
                 setUnlinkError(null);
                 setUnlinkTarget(target);
               }}
+              onMove={(target) => {
+                setMoveError(null);
+                setMoveTarget(target);
+              }}
+              moveLabel={
+                allLinksMovable(edition)
+                  ? `Move ${edition.providers.map(providerLabel).join(", ")} link from ${
+                      edition.title?.trim() || "edition"
+                    } to this edition`
+                  : undefined
+              }
             />
           ))}
         </ul>
@@ -226,7 +284,8 @@ export function BookEditions({ book }: { book: Book }) {
       </Button>
       <p className="mt-2 text-xs text-muted-foreground">
         Linked editions keep separate identities, positions, and annotations. Linking records the
-        relation only; it does not move reading state or a provider link.
+        relation only; it does not move reading state or a provider link. Moving a provider link to
+        this edition is its own confirmed action.
       </p>
 
       <LinkEditionDialog
@@ -253,6 +312,19 @@ export function BookEditions({ book }: { book: Book }) {
         onCancel={() => {
           setUnlinkTarget(null);
           setUnlinkError(null);
+        }}
+      />
+
+      <MoveProviderLinkDialog
+        open={moveTarget !== null}
+        editionTitle={moveTarget?.title?.trim() || undefined}
+        providers={moveTarget?.providers}
+        busy={moveBusy}
+        error={moveError}
+        onConfirm={() => void confirmProviderLinkMove()}
+        onCancel={() => {
+          setMoveTarget(null);
+          setMoveError(null);
         }}
       />
     </div>

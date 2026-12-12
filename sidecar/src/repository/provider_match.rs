@@ -172,27 +172,35 @@ pub async fn clear_user_book_for_provider(
 }
 
 /// Drop the stored match (and with it the cached cover reference and rating).
-pub async fn delete_match(
-    pool: &SqlitePool,
+/// Takes an executor so a caller can run it inside its own transaction.
+pub async fn delete_match<'e, E>(
+    executor: E,
     book_uid: &str,
     provider: &str,
-) -> Result<bool, AppError> {
+) -> Result<bool, AppError>
+where
+    E: sqlx::SqliteExecutor<'e>,
+{
     let result =
         sqlx::query("DELETE FROM provider_match_cache WHERE book_uid = ?1 AND provider = ?2")
             .bind(book_uid)
             .bind(provider)
-            .execute(pool)
+            .execute(executor)
             .await?;
     Ok(result.rows_affected() > 0)
 }
 
 /// Record (or refresh) a "nothing found" answer with the sidecar clock.
 /// Returns `false` when the durable book is gone, so no orphan row appears.
-pub async fn upsert_miss(
-    pool: &SqlitePool,
+/// Takes an executor so a caller can run it inside its own transaction.
+pub async fn upsert_miss<'e, E>(
+    executor: E,
     book_uid: &str,
     provider: &str,
-) -> Result<bool, AppError> {
+) -> Result<bool, AppError>
+where
+    E: sqlx::SqliteExecutor<'e>,
+{
     let result = sqlx::query(
         r#"
         INSERT INTO provider_match_miss (book_uid, provider, checked_at)
@@ -204,23 +212,27 @@ pub async fn upsert_miss(
     )
     .bind(book_uid)
     .bind(provider)
-    .execute(pool)
+    .execute(executor)
     .await?;
     Ok(result.rows_affected() > 0)
 }
 
 /// Forget the "nothing found" answer; an accepted match opens the book to
-/// matching again.
-pub async fn delete_miss(
-    pool: &SqlitePool,
+/// matching again. Takes an executor so a caller can run it inside its own
+/// transaction.
+pub async fn delete_miss<'e, E>(
+    executor: E,
     book_uid: &str,
     provider: &str,
-) -> Result<bool, AppError> {
+) -> Result<bool, AppError>
+where
+    E: sqlx::SqliteExecutor<'e>,
+{
     let result =
         sqlx::query("DELETE FROM provider_match_miss WHERE book_uid = ?1 AND provider = ?2")
             .bind(book_uid)
             .bind(provider)
-            .execute(pool)
+            .execute(executor)
             .await?;
     Ok(result.rows_affected() > 0)
 }

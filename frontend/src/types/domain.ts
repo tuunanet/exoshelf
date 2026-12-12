@@ -101,6 +101,8 @@ export interface EditionBook {
   inLibrary: boolean;
   /** The linked edition's own coarse reading position (0..=100); null = never read. */
   progressPercent: number | null;
+  /** Provider ids of the links this edition holds (e.g. hardcover). */
+  providers: string[];
 }
 
 /** Result of one confirmed cross-edition link. The link transfers no state. */
@@ -109,6 +111,14 @@ export interface EditionLinkOutcome {
   targetBookId: number;
   sourceBookUid: string;
   targetBookUid: string;
+}
+
+/** Result of moving provider links from one linked edition to another. */
+export interface ProviderLinkMoveOutcome {
+  sourceBookUid: string;
+  targetBookUid: string;
+  /** Providers whose link, cached status, and queued page turn moved. */
+  movedProviders: string[];
 }
 
 /** One book's place in a collection and when it joined (mirrors `CollectionMembership`). */
