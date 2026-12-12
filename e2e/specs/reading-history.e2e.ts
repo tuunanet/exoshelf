@@ -139,13 +139,9 @@ test.describe("reading history", () => {
     await expect(dialog.getByTestId("link-edition-annotation-note")).toContainText(
       "do not move automatically",
     );
-    const sourceOption = page
-      .getByTestId("link-edition-select")
-      .locator("option", { hasText: seededBookTitles.epub })
-      .first();
-    const sourceValue = await sourceOption.getAttribute("value");
-    if (!sourceValue) throw new Error("the detached edition is not a link candidate");
-    await page.getByTestId("link-edition-select").selectOption(sourceValue);
+    const sourceOption = page.getByRole("option", { name: seededBookTitles.epub }).first();
+    await expect(sourceOption).toContainText("Detached records", { timeout: 30000 });
+    await sourceOption.click();
     await page.getByTestId("link-edition-confirm").click();
 
     await expect(page.getByTestId("detail-editions")).toContainText(seededBookTitles.epub, {
