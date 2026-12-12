@@ -358,6 +358,27 @@ function BookOverviewTab({
 
   return (
     <>
+      {showHardcover && (
+        <div data-testid="hardcover-surface" className="mt-8">
+          {match.state?.match && !changing ? (
+            <HardcoverSection
+              book={book}
+              state={match.state}
+              onChangeMatch={() => setChanging(true)}
+            />
+          ) : (
+            <HardcoverMatchPanel
+              key={book.id}
+              book={book}
+              match={match}
+              changing={changing && Boolean(match.state?.match)}
+              onCancelChange={() => setChanging(false)}
+              onAccepted={() => setChanging(false)}
+            />
+          )}
+        </div>
+      )}
+
       {book.description && (
         <div className="mt-4">
           <h3 className="text-sm font-medium text-muted-foreground">Description</h3>
@@ -428,27 +449,6 @@ function BookOverviewTab({
           </Button>
         </div>
       </div>
-
-      {showHardcover && (
-        <div data-testid="hardcover-surface" className="mt-8">
-          {match.state?.match && !changing ? (
-            <HardcoverSection
-              book={book}
-              state={match.state}
-              onChangeMatch={() => setChanging(true)}
-            />
-          ) : (
-            <HardcoverMatchPanel
-              key={book.id}
-              book={book}
-              match={match}
-              changing={changing && Boolean(match.state?.match)}
-              onCancelChange={() => setChanging(false)}
-              onAccepted={() => setChanging(false)}
-            />
-          )}
-        </div>
-      )}
     </>
   );
 }
