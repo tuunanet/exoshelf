@@ -96,9 +96,10 @@ pub async fn unlink_book_edition(
 
 /// Move the provider links one linked edition holds onto the other
 /// (ADR 0014 D9 amendment, tuxbooks-qdje.5). Links, cached statuses, and
-/// queued page turns change owners; reading progress never moves. The old
-/// edition's stored match is cleared and a miss stamped, so auto-match does
-/// not quietly re-tether it after a deliberate move.
+/// queued page turns change owners; reading progress never moves. One
+/// repository transaction also clears the moved-off edition's stored match,
+/// stamps its fresh miss, and clears a stale miss on the receiver, so a
+/// failure cannot commit the move while skipping the auto-match suppression.
 pub async fn move_provider_links(
     state: &AppState,
     events: &EventEmitter,
@@ -106,14 +107,6 @@ pub async fn move_provider_links(
     target_book_id: i64,
 ) -> Result<ProviderLinkMoveOutcome, AppError> {
     let outcome = editions::move_provider_links(&state.db, source_book_id, target_book_id).await?;
-    for provider in &outcome.moved_providers {
-        crate::services::provider_match::clear_match_and_record_miss(
-            &state.db,
-            &outcome.source_book_uid,
-            provider,
-        )
-        .await?;
-    }
     // Both editions changed; a book with no file row has no event of its own.
     crate::commands::emit_book_changed(state, events, source_book_id).await?;
     crate::commands::emit_book_changed(state, events, target_book_id).await?;

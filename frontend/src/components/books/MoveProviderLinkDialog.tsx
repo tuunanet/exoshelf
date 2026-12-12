@@ -54,7 +54,8 @@ export function MoveProviderLinkDialog({
         <DialogHeader>
           <DialogTitle>Move the {names} link to this edition?</DialogTitle>
           <DialogDescription>
-            This moves {names}'s link and its reading status from {source} to this edition.
+            This moves {names}'s link, its reading status, and its queued page turn from {source} to
+            this edition.
           </DialogDescription>
         </DialogHeader>
         <div className="rounded-md border bg-muted/40 p-3 text-sm">

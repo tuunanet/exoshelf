@@ -126,11 +126,13 @@ export function BookEditions({ book }: { book: Book }) {
   const [moveError, setMoveError] = useState<string | null>(null);
   const editions =
     loadedEditions !== null && loadedEditions.bookId === bookId ? loadedEditions.editions : [];
-  // Providers this edition already tracks; a row control only offers links
-  // the open edition does not hold yet.
+  // Providers this edition already tracks. The move RPC takes every link a
+  // row holds or rejects outright, so the control is offered only when this
+  // edition tracks none of them — never a partial move the server would deny.
   const trackedProviders = new Set((book.providerLinks ?? []).map((link) => link.provider));
-  const movableProviders = (edition: EditionBook) =>
-    edition.providers.filter((provider) => !trackedProviders.has(provider));
+  const allLinksMovable = (edition: EditionBook) =>
+    edition.providers.length > 0 &&
+    edition.providers.every((provider) => !trackedProviders.has(provider));
 
   useEffect(() => {
     let cancelled = false;
@@ -241,36 +243,33 @@ export function BookEditions({ book }: { book: Book }) {
         </p>
       ) : (
         <ul data-testid="detail-editions" className="mt-2 flex flex-col gap-2 text-sm">
-          {editions.map((edition) => {
-            const movable = movableProviders(edition);
-            return (
-              <EditionRow
-                key={edition.id}
-                edition={edition}
-                onOpen={
-                  edition.inLibrary
-                    ? (target) =>
-                        dispatch({ type: "open-book-detail", bookId: target.id, tab: "overview" })
-                    : undefined
-                }
-                onUnlink={(target) => {
-                  setUnlinkError(null);
-                  setUnlinkTarget(target);
-                }}
-                onMove={(target) => {
-                  setMoveError(null);
-                  setMoveTarget(target);
-                }}
-                moveLabel={
-                  movable.length > 0
-                    ? `Move ${movable.map(providerLabel).join(", ")} link from ${
-                        edition.title?.trim() || "edition"
-                      } to this edition`
-                    : undefined
-                }
-              />
-            );
-          })}
+          {editions.map((edition) => (
+            <EditionRow
+              key={edition.id}
+              edition={edition}
+              onOpen={
+                edition.inLibrary
+                  ? (target) =>
+                      dispatch({ type: "open-book-detail", bookId: target.id, tab: "overview" })
+                  : undefined
+              }
+              onUnlink={(target) => {
+                setUnlinkError(null);
+                setUnlinkTarget(target);
+              }}
+              onMove={(target) => {
+                setMoveError(null);
+                setMoveTarget(target);
+              }}
+              moveLabel={
+                allLinksMovable(edition)
+                  ? `Move ${edition.providers.map(providerLabel).join(", ")} link from ${
+                      edition.title?.trim() || "edition"
+                    } to this edition`
+                  : undefined
+              }
+            />
+          ))}
         </ul>
       )}
       <Button

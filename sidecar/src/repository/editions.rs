@@ -13,6 +13,8 @@ use sqlx::SqlitePool;
 use crate::domain::{EditionBook, EditionLinkOutcome, ProviderLinkMoveOutcome};
 use crate::error::AppError;
 
+use super::provider_match;
+
 #[derive(Debug, Clone)]
 struct BookIdentity {
     id: i64,
@@ -141,7 +143,11 @@ pub async fn unlink_editions(
 /// cached status and its queued page turn, atomically; reading progress,
 /// annotations, and files never move. Rejected when the pair is not linked,
 /// the source holds no provider link, or the target already tracks the same
-/// provider — the user unlinks deliberately instead of overwriting.
+/// provider — the user unlinks deliberately instead of overwriting. The whole
+/// operation is one transaction: the moved-off edition loses its stored match
+/// and gains a fresh miss, and a stale miss on the receiver is dropped, so a
+/// mid-move failure can never leave a half-moved tether for auto-match to
+/// re-tether, and a moved-back link is not suppressed by an old miss.
 pub async fn move_provider_links(
     pool: &SqlitePool,
     source_book_id: i64,
@@ -236,6 +242,14 @@ pub async fn move_provider_links(
         .bind(queued_at)
         .execute(&mut *tx)
         .await?;
+    }
+
+    // The moved-off edition keeps no stored match and gains a fresh miss, so
+    // auto-match stays quiet; a stale miss on the receiver goes with the arrival.
+    for provider in &moved_providers {
+        provider_match::delete_match(&mut *tx, &source.uid, provider).await?;
+        provider_match::upsert_miss(&mut *tx, &source.uid, provider).await?;
+        provider_match::delete_miss(&mut *tx, &target.uid, provider).await?;
     }
 
     tx.commit().await?;

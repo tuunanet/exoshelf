@@ -281,6 +281,47 @@ describe("BookDetail editions", () => {
     expect(within(editions).getByTestId("detail-edition-unlink-41")).toBeInTheDocument();
   });
 
+  it("offers the move affordance only when every provider link can move", async () => {
+    renderDetail(
+      [
+        makeBook({
+          providerLinks: [makeProviderLink({ bookUid: "0123456789abcdef0123456789abcdef" })],
+        }),
+      ],
+      [makeBookFile()],
+      {
+        list_book_editions: [
+          {
+            id: 41,
+            bookUid: "abcdefabcdefabcdefabcdefabcdefab",
+            title: "The Navigation Edition",
+            author: "Grace Hopper",
+            inLibrary: false,
+            progressPercent: null,
+            // hardcover overlaps with what this edition tracks; the move RPC
+            // takes every link or rejects, so a partial overlap hides it.
+            providers: ["hardcover", "storygraph"],
+          },
+          {
+            id: 42,
+            bookUid: "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            title: "The Library Edition",
+            author: "Grace Hopper",
+            inLibrary: true,
+            progressPercent: 12,
+            providers: ["storygraph", "worldcat"],
+          },
+        ],
+      },
+    );
+
+    const editions = await screen.findByTestId("detail-editions");
+    expect(within(editions).queryByTestId("detail-edition-move-41")).not.toBeInTheDocument();
+    expect(within(editions).getByTestId("detail-edition-move-42")).toHaveAccessibleName(
+      "Move storygraph, worldcat link from The Library Edition to this edition",
+    );
+  });
+
   it("moves a provider link to this edition after confirming", async () => {
     mockInvoke({
       get_library_stats: { bookCount: 1, collectionCount: 0 },
@@ -322,7 +363,9 @@ describe("BookDetail editions", () => {
     await userEvent.click(screen.getByTestId("detail-edition-move-41"));
 
     const dialog = await screen.findByTestId("move-provider-link-dialog");
-    expect(dialog).toHaveTextContent(/moves hardcover's link and its reading status/i);
+    expect(dialog).toHaveTextContent(
+      /moves hardcover's link, its reading status, and its queued page turn/i,
+    );
     expect(dialog).toHaveTextContent(/keeps its own reading position and annotations/i);
 
     await userEvent.click(screen.getByTestId("move-provider-link-confirm"));

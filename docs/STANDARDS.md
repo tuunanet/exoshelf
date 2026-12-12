@@ -69,8 +69,9 @@ Comments explain a constraint, trap, root cause, or decision that code cannot ex
   rule in the vite-plus migration).
 - Components grouped by feature under `src/components/`; the only files
   allowed to talk to the outside world are `src/lib/bridge.ts` (IPC via
-  the preload API) and the two engine seams
-  (`lib/epub/readiumEngine.ts`, `lib/pdf/pdfEngine.ts`); see
+  the preload API), its `*Bridge.ts` wrapper modules beside it (the same
+  private-invoke pattern; `bridge.ts` re-exports them), and the two engine
+  seams (`lib/epub/readiumEngine.ts`, `lib/pdf/pdfEngine.ts`); see
   [ARCHITECTURE.md](ARCHITECTURE.md).
 - Only the PDF engine adapters under `frontend/src/lib/pdf/` import an
   engine package (`@embedpdf/pdfium`), its worker module, or its WASM URL

@@ -8,7 +8,7 @@ mod support;
 use exoshelf_lib::repository::providers;
 use serde_json::json;
 
-use support::edition::{find_by_path, minimal_epub, navigation_epub, setup};
+use support::edition::{find_by_path, minimal_epub, navigation_epub, setup, PROVIDER};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn moving_the_link_moves_status_and_queue_but_not_progress() {
@@ -115,6 +115,76 @@ async fn moving_the_link_moves_status_and_queue_but_not_progress() {
     .await
     .unwrap();
     assert_eq!(miss, 1, "a move stamps a match miss for the old edition");
+}
+
+/// Miss rows a book currently holds, matched by (book_uid, provider).
+async fn miss_count(pool: &sqlx::SqlitePool, book_uid: &str) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM provider_match_miss WHERE book_uid = ?1")
+        .bind(book_uid)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn moving_the_link_clears_a_stale_miss_on_the_receiving_edition() {
+    let env = setup().await;
+    let source_path = env.write_book("original.epub", &minimal_epub());
+    let target_path = env.write_book("current.epub", &navigation_epub());
+    env.scan().await;
+    let imported = env.books().await;
+    let source = find_by_path(&imported, &source_path);
+    let target = find_by_path(&imported, &target_path);
+    let source_uid = source.book_uid.clone().expect("source uid");
+    let target_uid = target.book_uid.clone().expect("target uid");
+
+    env.link_provider(&source_uid, "remote-original").await;
+    env.rpc(
+        "link_book_edition",
+        json!({ "sourceBookId": source.id, "targetBookId": target.id }),
+    )
+    .await;
+
+    // An earlier failed match left a miss on the edition about to receive the link.
+    env.rpc(
+        "record_provider_match_miss",
+        json!({ "bookUid": target_uid, "provider": PROVIDER }),
+    )
+    .await;
+
+    env.rpc(
+        "move_provider_links",
+        json!({ "sourceBookId": source.id, "targetBookId": target.id }),
+    )
+    .await;
+    assert_eq!(
+        miss_count(&env.pool, &target_uid).await,
+        0,
+        "the arrival clears a stored miss that contradicts the new link"
+    );
+    assert_eq!(
+        miss_count(&env.pool, &source_uid).await,
+        1,
+        "the moved-off edition gains the fresh miss"
+    );
+
+    // Moving the link back keeps the same promise: the returning edition's
+    // stale miss from the first move goes with the arrival.
+    env.rpc(
+        "move_provider_links",
+        json!({ "sourceBookId": target.id, "targetBookId": source.id }),
+    )
+    .await;
+    assert_eq!(
+        miss_count(&env.pool, &source_uid).await,
+        0,
+        "the link's return clears the miss the first move left behind"
+    );
+    assert_eq!(
+        miss_count(&env.pool, &target_uid).await,
+        1,
+        "this move's moved-off edition gains its own fresh miss"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
