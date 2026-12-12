@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { LinkEditionDialog } from "./LinkEditionDialog";
+import { UnlinkEditionDialog } from "./UnlinkEditionDialog";
 import { useLibrary } from "@/hooks/useLibrary";
 import { useAppDispatch } from "@/state/appState";
 import { formatReadingPosition } from "@/lib/format";
@@ -9,6 +10,7 @@ import {
   linkBookEdition,
   listBookEditions,
   listReadingHistory,
+  unlinkBookEdition,
   type Book,
   type EditionBook,
 } from "@/lib/bridge";
@@ -22,13 +24,16 @@ const ROW_CLASS = "flex flex-wrap items-center justify-between gap-2 rounded-lg 
 /**
  * One edition row. A library edition is a button that opens its Overview;
  * a detached record has no detail view (ADR 0014 D1), so it stays inert.
+ * Unlink sits beside the row body: the relation is the only thing it removes.
  */
 function EditionRow({
   edition,
   onOpen,
+  onUnlink,
 }: {
   edition: EditionBook;
   onOpen?: (edition: EditionBook) => void;
+  onUnlink?: (edition: EditionBook) => void;
 }) {
   const body = (
     <>
@@ -49,17 +54,28 @@ function EditionRow({
     </>
   );
   return (
-    <li data-testid={`detail-edition-${edition.id}`}>
+    <li data-testid={`detail-edition-${edition.id}`} className={ROW_CLASS}>
       {onOpen ? (
         <button
           type="button"
           onClick={() => onOpen(edition)}
-          className={`${ROW_CLASS} w-full text-left outline-none transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50`}
+          className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           {body}
         </button>
       ) : (
-        <div className={ROW_CLASS}>{body}</div>
+        <div className="flex min-w-0 flex-1 items-center justify-between gap-2">{body}</div>
+      )}
+      {onUnlink && (
+        <Button
+          variant="outline"
+          size="sm"
+          data-testid={`detail-edition-unlink-${edition.id}`}
+          aria-label={`Unlink ${edition.title?.trim() || "edition"}`}
+          onClick={() => onUnlink(edition)}
+        >
+          Unlink
+        </Button>
       )}
     </li>
   );
@@ -83,6 +99,9 @@ export function BookEditions({ book }: { book: Book }) {
   const [editionDialogOpen, setEditionDialogOpen] = useState(false);
   const [editionBusy, setEditionBusy] = useState(false);
   const [editionError, setEditionError] = useState<string | null>(null);
+  const [unlinkTarget, setUnlinkTarget] = useState<EditionBook | null>(null);
+  const [unlinkBusy, setUnlinkBusy] = useState(false);
+  const [unlinkError, setUnlinkError] = useState<string | null>(null);
   const editions =
     loadedEditions !== null && loadedEditions.bookId === bookId ? loadedEditions.editions : [];
 
@@ -151,6 +170,22 @@ export function BookEditions({ book }: { book: Book }) {
     }
   };
 
+  const confirmEditionUnlink = async () => {
+    if (!unlinkTarget) return;
+    setUnlinkBusy(true);
+    setUnlinkError(null);
+    try {
+      await unlinkBookEdition(unlinkTarget.id, bookId);
+      setUnlinkTarget(null);
+      setEditionsVersion((version) => version + 1);
+      await refresh();
+    } catch (err) {
+      setUnlinkError(toMessage(err));
+    } finally {
+      setUnlinkBusy(false);
+    }
+  };
+
   return (
     <div className="mt-8">
       <h3 className="text-sm font-medium text-muted-foreground">Editions</h3>
@@ -171,6 +206,10 @@ export function BookEditions({ book }: { book: Book }) {
                       dispatch({ type: "open-book-detail", bookId: target.id, tab: "overview" })
                   : undefined
               }
+              onUnlink={(target) => {
+                setUnlinkError(null);
+                setUnlinkTarget(target);
+              }}
             />
           ))}
         </ul>
@@ -202,6 +241,18 @@ export function BookEditions({ book }: { book: Book }) {
         onCancel={() => {
           setEditionDialogOpen(false);
           setEditionError(null);
+        }}
+      />
+
+      <UnlinkEditionDialog
+        open={unlinkTarget !== null}
+        editionTitle={unlinkTarget?.title?.trim() || undefined}
+        busy={unlinkBusy}
+        error={unlinkError}
+        onConfirm={() => void confirmEditionUnlink()}
+        onCancel={() => {
+          setUnlinkTarget(null);
+          setUnlinkError(null);
         }}
       />
     </div>

@@ -17,7 +17,7 @@ struct BookFileArgs {
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct EditionLinkArgs {
+struct EditionPairArgs {
     source_book_id: i64,
     target_book_id: i64,
 }
@@ -105,8 +105,17 @@ pub(super) async fn dispatch(
             ))))
         }
         "link_book_edition" => {
-            let p: EditionLinkArgs = parse_params(params)?;
+            let p: EditionPairArgs = parse_params(params)?;
             Ok(Some(call!(commands::books::link_book_edition(
+                state,
+                events,
+                p.source_book_id,
+                p.target_book_id
+            ))))
+        }
+        "unlink_book_edition" => {
+            let p: EditionPairArgs = parse_params(params)?;
+            Ok(Some(call!(commands::books::unlink_book_edition(
                 state,
                 events,
                 p.source_book_id,

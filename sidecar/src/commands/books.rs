@@ -79,6 +79,21 @@ pub async fn link_book_edition(
     Ok(outcome)
 }
 
+/// Remove the edition relation between two books (ADR 0014 D9). Only the link
+/// row goes: identities, progress, annotations, and provider links all stay,
+/// and both books' edition lists change.
+pub async fn unlink_book_edition(
+    state: &AppState,
+    events: &EventEmitter,
+    source_book_id: i64,
+    target_book_id: i64,
+) -> Result<bool, AppError> {
+    editions::unlink_editions(&state.db, source_book_id, target_book_id).await?;
+    crate::commands::emit_book_changed(state, events, source_book_id).await?;
+    crate::commands::emit_book_changed(state, events, target_book_id).await?;
+    Ok(true)
+}
+
 /// Retry the content-hash pass for one book now. The row is reset to pending
 /// with a clean backoff and hashed immediately. Unavailable locations are
 /// skipped, so a missing copy does not gain a failed attempt. The result

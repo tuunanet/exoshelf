@@ -246,6 +246,7 @@ export const SIDECAR_METHODS: ReadonlySet<string> = new Set([
   "list_book_files",
   "list_book_editions",
   "link_book_edition",
+  "unlink_book_edition",
   "list_reading_history",
   "list_provider_links",
   "link_provider_book",

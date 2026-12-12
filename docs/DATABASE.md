@@ -219,9 +219,11 @@ books keep their own `book_records` row, file rows, progress, and annotations.
   its locator), provider links and status, queued page turns, annotations, and
   collection membership all stay with the book that holds them.
 - `list_book_editions` returns the other side of the relation, including
-  whether that edition is in the library or in Reading history. No standalone
-  unlink exists in this slice: forgetting either book drops the relation
-  through the cascade, and an unlink can be added later without a migration.
+  whether that edition is in the library or in Reading history.
+- `unlink_book_edition` removes only the relation row: identities, files,
+  progress, annotations, and provider links all stay, and the books can be
+  linked again. Forgetting either book also drops the relation through the
+  cascade.
 
 ## Provider match cache (migration 0034)
 
