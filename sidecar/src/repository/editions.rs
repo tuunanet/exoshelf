@@ -244,10 +244,12 @@ pub async fn move_provider_links(
         .await?;
     }
 
-    // The moved-off edition keeps no stored match and gains a fresh miss, so
-    // auto-match stays quiet; a stale miss on the receiver goes with the arrival.
+    // The tether keeps its stored match: facts, cover reference, and the
+    // cached user book travel to the receiver, whose stale miss goes with the
+    // arrival. The moved-off edition gains a fresh miss, so auto-match stays
+    // quiet.
     for provider in &moved_providers {
-        provider_match::delete_match(&mut *tx, &source.uid, provider).await?;
+        provider_match::move_match(&mut tx, &source.uid, &target.uid, provider).await?;
         provider_match::upsert_miss(&mut *tx, &source.uid, provider).await?;
         provider_match::delete_miss(&mut *tx, &target.uid, provider).await?;
     }

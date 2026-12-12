@@ -190,6 +190,32 @@ where
     Ok(result.rows_affected() > 0)
 }
 
+/// Move the stored match (facts, cover reference, cached user book) from one
+/// book to another inside a transaction, replacing a stale receiver row.
+pub async fn move_match(
+    tx: &mut sqlx::SqliteConnection,
+    from_uid: &str,
+    to_uid: &str,
+    provider: &str,
+) -> Result<bool, AppError> {
+    sqlx::query("DELETE FROM provider_match_cache WHERE book_uid = ?1 AND provider = ?2")
+        .bind(to_uid)
+        .bind(provider)
+        .execute(&mut *tx)
+        .await?;
+    let result = sqlx::query(
+        "UPDATE provider_match_cache SET book_uid = ?1, \
+         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \
+         WHERE book_uid = ?2 AND provider = ?3",
+    )
+    .bind(to_uid)
+    .bind(from_uid)
+    .bind(provider)
+    .execute(tx)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}
+
 /// Record (or refresh) a "nothing found" answer with the sidecar clock.
 /// Returns `false` when the durable book is gone, so no orphan row appears.
 /// Takes an executor so a caller can run it inside its own transaction.
