@@ -104,7 +104,7 @@ export function BookEditions({ book }: { book: Book }) {
       {editions.length === 0 ? (
         <p data-testid="detail-editions-empty" className="mt-2 text-sm text-muted-foreground">
           No other editions linked. If this is a different edition of a book you already read, link
-          them so the progress percentage and provider link follow you.
+          them so the two books stay related.
         </p>
       ) : (
         <ul data-testid="detail-editions" className="mt-2 flex flex-col gap-2 text-sm">
@@ -138,8 +138,8 @@ export function BookEditions({ book }: { book: Book }) {
         Link another edition…
       </Button>
       <p className="mt-2 text-xs text-muted-foreground">
-        Linked editions keep separate identities and annotations. A confirmed link copies progress
-        as a percentage and moves the provider link and status to this edition.
+        Linked editions keep separate identities, positions, and annotations. Linking records the
+        relation only; it does not move reading state or a provider link.
       </p>
 
       <LinkEditionDialog

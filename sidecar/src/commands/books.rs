@@ -62,20 +62,18 @@ pub async fn list_book_editions(
 }
 
 /// Confirm that two books are editions of one work (ADR 0014 D9). The books
-/// stay separate identities. The source percentage is copied without a
-/// locator, provider links and status move to the target, and annotations
-/// stay with the source. A duplicate link or a provider conflict is rejected
-/// before anything changes.
+/// stay separate identities and the link transfers no state: progress,
+/// provider links, and annotations all stay with the book that holds them.
+/// A duplicate link is rejected before anything changes.
 pub async fn link_book_edition(
     state: &AppState,
     events: &EventEmitter,
     source_book_id: i64,
     target_book_id: i64,
-    copy_progress: bool,
 ) -> Result<EditionLinkOutcome, AppError> {
-    let outcome =
-        editions::link_editions(&state.db, source_book_id, target_book_id, copy_progress).await?;
-    // Both books changed; a book with no file row has no event of its own.
+    let outcome = editions::link_editions(&state.db, source_book_id, target_book_id).await?;
+    // The relation changes both books' edition lists; a book with no file row
+    // has no event of its own.
     crate::commands::emit_book_changed(state, events, outcome.source_book_id).await?;
     crate::commands::emit_book_changed(state, events, outcome.target_book_id).await?;
     Ok(outcome)

@@ -1,8 +1,3 @@
-//! Command-surface journeys for confirmed cross-edition relinks (ADR 0014 D9,
-//! ticket tuxbooks-ip6.8): two durable books stay separate identities, only
-//! the source percentage and provider links move, and annotations stay with
-//! the source.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -23,8 +18,6 @@ fn minimal_epub() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/books/minimal.epub")
 }
 
-/// Different bytes from the minimal book, so it becomes a second durable
-/// book instead of attaching to the first by content hash.
 fn navigation_epub() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../tests/fixtures/epub/core/epub3/navigation.epub")
@@ -253,12 +246,8 @@ fn find_by_path(books: &[Book], path: &Path) -> Book {
         .unwrap_or_else(|| panic!("book at {} was imported", path.display()))
 }
 
-/// The full journey: the original edition is in Reading history, the current
-/// edition is in the library. Confirming the link keeps two identities,
-/// copies only the percentage, moves the provider link/status and its queued
-/// page turn, and leaves annotations with the original.
 #[tokio::test(flavor = "multi_thread")]
-async fn confirmed_link_copies_percentage_moves_provider_and_keeps_annotations() {
+async fn confirmed_link_records_a_pure_relation() {
     let env = setup().await;
     let source_path = env.write_book("original.epub", &minimal_epub());
     let target_path = env.write_book("current.epub", &navigation_epub());
@@ -273,8 +262,6 @@ async fn confirmed_link_copies_percentage_moves_provider_and_keeps_annotations()
     env.link_provider(&source_uid, "remote-original").await;
     env.set_provider_status(&source_uid, "reading").await;
     env.save_progress(source.id, 42.5).await;
-    // A target that was already opened must still land on the copied
-    // percentage; the old target locator is replaced, not carried along.
     env.save_progress(target.id, 90.0).await;
     env.annotate(source.id, "epubcfi(/6/4!/4/2,/1:0,/1:8)")
         .await;
@@ -307,10 +294,15 @@ async fn confirmed_link_copies_percentage_moves_provider_and_keeps_annotations()
     assert_eq!(outcome["targetBookId"].as_i64(), Some(target.id));
     assert_eq!(outcome["sourceBookUid"].as_str(), Some(source_uid.as_str()));
     assert_eq!(outcome["targetBookUid"].as_str(), Some(target_uid.as_str()));
-    assert_eq!(outcome["copiedProgressPercent"].as_f64(), Some(42.5));
-    assert_eq!(outcome["movedProviders"], json!([PROVIDER]));
+    assert!(
+        outcome.get("copiedProgressPercent").is_none(),
+        "the link copies no percentage: {outcome}"
+    );
+    assert!(
+        outcome.get("movedProviders").is_none(),
+        "the link moves no provider: {outcome}"
+    );
 
-    // Two durable identities still exist; the link is a relation, not a merge.
     let durable_books: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM book_records")
         .fetch_one(&env.pool)
         .await
@@ -324,33 +316,19 @@ async fn confirmed_link_copies_percentage_moves_provider_and_keeps_annotations()
         Some(target_uid.as_str())
     );
 
-    // Percentage only: every locator-shaped column on the target is empty.
     let target_progress = env.progress(target.id).await.expect("target progress");
     assert_eq!(target_progress["bookId"].as_i64(), Some(target.id));
-    assert_eq!(target_progress["progressPercent"].as_f64(), Some(42.5));
-    for field in [
-        "chapterHref",
-        "cfi",
-        "characterOffset",
-        "pageNumber",
-        "scrollOffset",
-        "locator",
-        "progression",
-        "locations",
-        "engine",
-        "schemaVersion",
-    ] {
-        assert!(
-            target_progress[field].is_null(),
-            "{field} must not cross editions: {target_progress}"
-        );
-    }
+    assert_eq!(target_progress["progressPercent"].as_f64(), Some(90.0));
+    assert_eq!(
+        target_progress["cfi"].as_str(),
+        Some("epubcfi(/6/4!/4/2,/1:0,/1:20)")
+    );
 
-    // The source keeps its own progress and annotations untouched.
     let source_progress = env
         .progress(source.id)
         .await
         .expect("source progress stays");
+    assert_eq!(source_progress["progressPercent"].as_f64(), Some(42.5));
     assert_eq!(
         source_progress["cfi"].as_str(),
         Some("epubcfi(/6/4!/4/2,/1:0,/1:20)")
@@ -359,40 +337,39 @@ async fn confirmed_link_copies_percentage_moves_provider_and_keeps_annotations()
     assert_eq!(env.annotation_count(source.id).await, 1);
     assert_eq!(env.annotation_count(target.id).await, 0);
 
-    // Provider link and cached status moved exactly once, with the queued
-    // page turn following the link.
-    assert!(
-        env.provider_links(&source_uid).await.is_empty(),
-        "the source must not keep a second link to the remote work"
-    );
-    let target_links = env.provider_links(&target_uid).await;
-    assert_eq!(target_links.len(), 1, "{target_links:?}");
+    let source_links = env.provider_links(&source_uid).await;
+    assert_eq!(source_links.len(), 1, "{source_links:?}");
     assert_eq!(
-        target_links[0]["remoteId"].as_str(),
+        source_links[0]["remoteId"].as_str(),
         Some("remote-original")
     );
-    assert_eq!(target_links[0]["status"].as_str(), Some("reading"));
-    assert_eq!(
-        providers::pending_progress(&env.pool, &target_uid, PROVIDER)
-            .await
-            .unwrap(),
-        Some(42.5)
+    assert_eq!(source_links[0]["status"].as_str(), Some("reading"));
+    assert!(
+        env.provider_links(&target_uid).await.is_empty(),
+        "the target gains no provider link"
     );
     assert_eq!(
         providers::pending_progress(&env.pool, &source_uid, PROVIDER)
             .await
             .unwrap(),
+        Some(42.5)
+    );
+    assert_eq!(
+        providers::pending_progress(&env.pool, &target_uid, PROVIDER)
+            .await
+            .unwrap(),
         None
     );
 
-    // Reading history still shows the original with its annotation count;
-    // the provider link moved away from it.
     let history = env.history().await;
     assert_eq!(history.len(), 1);
     assert_eq!(history[0]["id"].as_i64(), Some(source.id));
     assert_eq!(history[0]["annotationCount"].as_i64(), Some(1));
     assert_eq!(history[0]["progressPercent"].as_f64(), Some(42.5));
-    assert_eq!(history[0]["providerLinks"], json!([]));
+    assert_eq!(
+        history[0]["providerLinks"].as_array().map(Vec::len),
+        Some(1)
+    );
 
     let target_editions = env
         .rpc("list_book_editions", json!({ "bookId": target.id }))
@@ -412,8 +389,6 @@ async fn confirmed_link_copies_percentage_moves_provider_and_keeps_annotations()
     assert_eq!(source_editions[0]["inLibrary"].as_bool(), Some(true));
 }
 
-/// The relation is symmetric and single: linking the same pair again, in
-/// either argument order, is rejected without changing state.
 #[tokio::test(flavor = "multi_thread")]
 async fn duplicate_edition_link_is_rejected() {
     let env = setup().await;
@@ -464,10 +439,8 @@ async fn duplicate_edition_link_is_rejected() {
     );
 }
 
-/// A target that already tracks the same provider is an explicit conflict.
-/// Nothing is copied or moved, so the user can unlink deliberately and retry.
 #[tokio::test(flavor = "multi_thread")]
-async fn provider_conflict_rejects_the_whole_link() {
+async fn provider_links_stay_with_their_books() {
     let env = setup().await;
     let source_path = env.write_book("source.epub", &minimal_epub());
     let target_path = env.write_book("target.epub", &navigation_epub());
@@ -478,31 +451,24 @@ async fn provider_conflict_rejects_the_whole_link() {
     let source_uid = source.book_uid.clone().expect("source uid");
     let target_uid = target.book_uid.clone().expect("target uid");
 
-    env.save_progress(source.id, 30.0).await;
     env.link_provider(&source_uid, "remote-source").await;
     env.link_provider(&target_uid, "remote-target").await;
 
-    let message = env
-        .rpc_error(
+    let outcome = env
+        .rpc(
             "link_book_edition",
             json!({ "sourceBookId": source.id, "targetBookId": target.id }),
         )
         .await;
-    assert!(
-        message.contains(PROVIDER) && message.contains("already linked"),
-        "provider conflict is explicit: {message}"
-    );
+    assert_eq!(outcome["targetBookId"].as_i64(), Some(target.id));
 
     assert_eq!(
         env.rpc("list_book_editions", json!({ "bookId": target.id }))
-            .await,
-        json!([]),
-        "a rejected link leaves no relation"
-    );
-    assert_eq!(
-        env.progress(target.id).await,
-        None,
-        "a rejected link copies no percentage"
+            .await
+            .as_array()
+            .map(Vec::len),
+        Some(1),
+        "the relation is recorded"
     );
     let source_links = env.provider_links(&source_uid).await;
     let target_links = env.provider_links(&target_uid).await;
@@ -512,7 +478,6 @@ async fn provider_conflict_rejects_the_whole_link() {
     assert_eq!(target_links[0]["remoteId"].as_str(), Some("remote-target"));
 }
 
-/// Linking a book to itself is rejected before touching anything.
 #[tokio::test(flavor = "multi_thread")]
 async fn linking_a_book_to_itself_is_rejected() {
     let env = setup().await;

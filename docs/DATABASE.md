@@ -215,14 +215,9 @@ books keep their own `book_records` row, file rows, progress, and annotations.
 - `book_edition_links` — `book_uid_a`, `book_uid_b`, `linked_at`, ordered
   `book_uid_a < book_uid_b` (CHECK): one relation, one row, whichever book opens
   first. Both columns cascade on delete; local: no sync capture or projection.
-- `link_book_edition` copies the source `progress_percent` into the target as
-  a percentage-only row, replacing position and locator. No CFI, chapter href,
-  page, progression, locations JSON, engine marker, or locator is copied. A PDF
-  reader resolves it to the nearest page; EPUB restores a percentage-only row.
-- Provider links, their cached status, and any queued page-turn move from
-  source to target. If the target already links the same provider, the
-  command rejects with an explicit conflict instead of overwriting.
-  Annotations and collection membership never move.
+- `link_book_edition` records the relation only. Reading progress (including
+  its locator), provider links and status, queued page turns, annotations, and
+  collection membership all stay with the book that holds them.
 - `list_book_editions` returns the other side of the relation, including
   whether that edition is in the library or in Reading history. No standalone
   unlink exists in this slice: forgetting either book drops the relation

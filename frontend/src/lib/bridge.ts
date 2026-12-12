@@ -134,12 +134,8 @@ export function listBookEditions(bookId: number): Promise<EditionBook[]> {
 export function linkBookEdition(
   sourceBookId: number,
   targetBookId: number,
-  copyProgress = true,
 ): Promise<EditionLinkOutcome> {
-  return invoke(
-    "link_book_edition",
-    copyProgress ? { sourceBookId, targetBookId } : { sourceBookId, targetBookId, copyProgress },
-  );
+  return invoke("link_book_edition", { sourceBookId, targetBookId });
 }
 
 export function removeBookFile(bookId: number, fileId: number): Promise<boolean> {

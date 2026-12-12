@@ -29,8 +29,8 @@ interface LinkEditionDialogProps {
 
 /**
  * Confirmation for a cross-edition link (ADR 0014 D9). The two books stay
- * separate identities; this dialog is the place that makes the one-way state
- * transfer explicit before the user commits.
+ * separate identities and the link transfers no state, so this dialog names
+ * what it does and does not do before the user commits.
  *
  * Candidates render as a filterable list instead of a native `<select>`: in a
  * large library an unfiltered dropdown is unusable, so the query narrows by
@@ -217,8 +217,10 @@ export function LinkEditionDialog({
         <div className="rounded-md border bg-muted/40 p-3 text-sm">
           <p className="font-medium">What linking does</p>
           <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
-            <li>Reading progress copies as a percentage only; no locator crosses editions.</li>
-            <li>The provider link and its reading status move to this edition.</li>
+            <li>Records that the two books are editions of one work.</li>
+            <li>
+              Changes no reading state: each edition keeps its own position and provider link.
+            </li>
             <li data-testid="link-edition-annotation-note">
               Annotations stay with the other edition; they do not move automatically.
             </li>

@@ -101,16 +101,12 @@ export interface EditionBook {
   inLibrary: boolean;
 }
 
-/** Result of one confirmed cross-edition link. */
+/** Result of one confirmed cross-edition link. The link transfers no state. */
 export interface EditionLinkOutcome {
   sourceBookId: number;
   targetBookId: number;
   sourceBookUid: string;
   targetBookUid: string;
-  /** The percentage seeded into the target, or null when nothing was copied. */
-  copiedProgressPercent: number | null;
-  /** Providers whose link and cached status moved to the target edition. */
-  movedProviders: string[];
 }
 
 /** One book's place in a collection and when it joined (mirrors `CollectionMembership`). */

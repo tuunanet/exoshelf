@@ -141,8 +141,6 @@ describe("BookDetail Locate File", () => {
         targetBookId: 4,
         sourceBookUid: "a".repeat(32),
         targetBookUid: "b".repeat(32),
-        copiedProgressPercent: null,
-        movedProviders: [],
       },
     });
 
@@ -152,7 +150,6 @@ describe("BookDetail Locate File", () => {
     expect(invokeMock).toHaveBeenCalledWith("link_book_edition", {
       sourceBookId: 3,
       targetBookId: 4,
-      copyProgress: false,
     });
   });
 });

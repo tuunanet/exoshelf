@@ -56,8 +56,6 @@ describe("BookDetail editions and maintenance", () => {
         targetBookId: 1,
         sourceBookUid: historyBook.bookUid,
         targetBookUid: "0123456789abcdef0123456789abcdef",
-        copiedProgressPercent: 42,
-        movedProviders: ["hardcover"],
       },
     });
 
@@ -80,7 +78,8 @@ describe("BookDetail editions and maintenance", () => {
     await userEvent.click(screen.getByTestId("detail-link-edition"));
 
     const dialog = await screen.findByTestId("link-edition-dialog");
-    expect(dialog).toHaveTextContent(/provider link and its reading status move/i);
+    expect(dialog).toHaveTextContent(/records that the two books are editions of one work/i);
+    expect(dialog).toHaveTextContent(/keeps its own position and provider link/i);
     expect(within(dialog).getByTestId("link-edition-annotation-note")).toHaveTextContent(
       /annotations stay with the other edition; they do not move automatically/i,
     );

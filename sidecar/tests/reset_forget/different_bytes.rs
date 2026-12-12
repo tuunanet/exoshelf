@@ -96,9 +96,9 @@ async fn the_report_names_the_book_that_owns_the_pick() {
 }
 
 /// Link as an edition restores the record detached, keeps its annotations,
-/// and moves the old progress percentage and provider link onto the owner.
+/// and records the relation without moving progress or the provider link.
 #[tokio::test(flavor = "multi_thread")]
-async fn linking_as_an_edition_moves_progress_and_provider_link() {
+async fn linking_as_an_edition_records_a_pure_relation() {
     let env = setup().await;
     env.write_book("book.epub", &minimal_epub());
     env.scan().await;
@@ -137,9 +137,14 @@ async fn linking_as_an_edition_moves_progress_and_provider_link() {
         "the owner gains no annotations"
     );
     assert_eq!(
-        env.progress_percent(owner.id).await,
+        env.progress_percent(book.id).await,
         Some(9.0),
-        "the old progress copies over as a percentage"
+        "the restored record keeps its own position"
+    );
+    assert_eq!(
+        env.progress_percent(owner.id).await,
+        None,
+        "the owner keeps its own position"
     );
     let editions = env
         .rpc("list_book_editions", json!({ "bookId": owner.id }))
@@ -151,14 +156,18 @@ async fn linking_as_an_edition_moves_progress_and_provider_link() {
     );
     assert_eq!(editions[0]["id"].as_i64(), Some(book.id));
     assert_eq!(editions[0]["inLibrary"], json!(false));
-    assert!(
-        env.provider_links(&old_uid).await.is_empty(),
-        "the provider link moved off the restored record"
+    let kept = env.provider_links(&old_uid).await;
+    assert_eq!(
+        kept.len(),
+        1,
+        "the provider link stays on the restored record"
     );
-    let moved = env.provider_links(&owner_uid).await;
-    assert_eq!(moved.len(), 1);
-    assert_eq!(moved[0]["provider"], json!("hardcover"));
-    assert_eq!(moved[0]["remoteId"], json!("remote-7"));
+    assert_eq!(kept[0]["provider"], json!("hardcover"));
+    assert_eq!(kept[0]["remoteId"], json!("remote-7"));
+    assert!(
+        env.provider_links(&owner_uid).await.is_empty(),
+        "the owner gains no provider link"
+    );
 
     let library = env.books().await;
     assert_eq!(library.len(), 1, "the restored record has no file");

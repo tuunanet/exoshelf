@@ -313,9 +313,6 @@ function validateEditionLink(record: Record<string, unknown>): void {
   if (record.sourceBookId === record.targetBookId) {
     throw policyError("an edition link needs two different books");
   }
-  if (record.copyProgress !== undefined && typeof record.copyProgress !== "boolean") {
-    throw policyError("invalid copyProgress");
-  }
 }
 
 const PROVIDER_STATUSES = new Set(["want_to_read", "reading", "paused", "finished", "dropped"]);

@@ -147,6 +147,8 @@ describe("RestoreDifferentBytes dialog", () => {
     ]);
 
     expect(dialog).toHaveTextContent("Owner Edition");
+    expect(dialog).toHaveTextContent(/recorded as an edition of "Owner Edition"/);
+    expect(dialog).toHaveTextContent(/reading position and provider link stay where they are/);
     expect(screen.getByTestId("restore-different-bytes-link")).toBeInTheDocument();
     expect(screen.getByTestId("restore-different-bytes-without-file")).toBeInTheDocument();
   });

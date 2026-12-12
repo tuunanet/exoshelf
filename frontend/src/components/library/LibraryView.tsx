@@ -182,7 +182,7 @@ export function LibraryView({ section }: LibraryViewProps) {
     setLocateBusy(true);
     setLocateActionError(null);
     try {
-      await linkBookEdition(bookId, conflict.owner.id, false);
+      await linkBookEdition(bookId, conflict.owner.id);
       await refresh();
       setLocateConflict(null);
       setLocateNotice({ text: `Linked as an edition of "${conflict.owner.title}".` });
