@@ -2,6 +2,7 @@ import { Link2, RotateCcw, Trash2 } from "lucide-react";
 import { BookCover } from "@/components/books/BookCover";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { formatReadingPosition } from "@/lib/format";
 import { providerLinkLabel } from "@/lib/providers";
 import { showsHardcoverSurfaces, useHardcover } from "@/state/hardcoverState";
 import type { BookTrashEntry, ReadingHistoryBook } from "@/lib/bridge";
@@ -44,8 +45,7 @@ export function HistoryBookRow({
 }: HistoryBookRowProps) {
   const hardcover = useHardcover();
   const showProviderLinks = showsHardcoverSurfaces(hardcover?.status ?? null);
-  const progress =
-    book.progressPercent === null ? "Not started" : `${Math.round(book.progressPercent)}% read`;
+  const progress = formatReadingPosition(book.progressPercent);
   const annotations = `${book.annotationCount} ${
     book.annotationCount === 1 ? "annotation" : "annotations"
   }`;

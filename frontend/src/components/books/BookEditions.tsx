@@ -3,6 +3,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { LinkEditionDialog } from "./LinkEditionDialog";
 import { useLibrary } from "@/hooks/useLibrary";
+import { useAppDispatch } from "@/state/appState";
+import { formatReadingPosition } from "@/lib/format";
 import {
   linkBookEdition,
   listBookEditions,
@@ -15,6 +17,54 @@ function toMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+const ROW_CLASS = "flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2";
+
+/**
+ * One edition row. A library edition is a button that opens its Overview;
+ * a detached record has no detail view (ADR 0014 D1), so it stays inert.
+ */
+function EditionRow({
+  edition,
+  onOpen,
+}: {
+  edition: EditionBook;
+  onOpen?: (edition: EditionBook) => void;
+}) {
+  const body = (
+    <>
+      <div className="min-w-0">
+        <p className="truncate font-medium">{edition.title?.trim() || "Unknown title"}</p>
+        <p className="truncate text-xs text-muted-foreground">
+          {edition.author?.trim() || "Unknown author"}
+        </p>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <span className="text-xs text-muted-foreground">
+          {formatReadingPosition(edition.progressPercent)}
+        </span>
+        <Badge variant="secondary" className="text-[10px]">
+          {edition.inLibrary ? "Library" : "Detached"}
+        </Badge>
+      </div>
+    </>
+  );
+  return (
+    <li data-testid={`detail-edition-${edition.id}`}>
+      {onOpen ? (
+        <button
+          type="button"
+          onClick={() => onOpen(edition)}
+          className={`${ROW_CLASS} w-full text-left outline-none transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50`}
+        >
+          {body}
+        </button>
+      ) : (
+        <div className={ROW_CLASS}>{body}</div>
+      )}
+    </li>
+  );
+}
+
 /**
  * Linked editions of one durable book (ADR 0014 D9). The section also owns
  * the confirmation flow: pick another existing book, then link it as a
@@ -22,6 +72,7 @@ function toMessage(err: unknown): string {
  */
 export function BookEditions({ book }: { book: Book }) {
   const { books, collections, refresh } = useLibrary();
+  const dispatch = useAppDispatch();
   const bookId = book.id;
   const [loadedEditions, setLoadedEditions] = useState<{
     bookId: number;
@@ -64,6 +115,7 @@ export function BookEditions({ book }: { book: Book }) {
             title: candidate.title,
             author: candidate.author,
             inLibrary: true,
+            progressPercent: candidate.progressPercent,
           })),
         ...history
           .filter((candidate) => candidate.id !== bookId && !alreadyLinked.has(candidate.id))
@@ -73,6 +125,7 @@ export function BookEditions({ book }: { book: Book }) {
             title: candidate.title,
             author: candidate.author,
             inLibrary: false,
+            progressPercent: candidate.progressPercent,
           })),
       ];
       setEditionCandidates(candidates);
@@ -109,21 +162,16 @@ export function BookEditions({ book }: { book: Book }) {
       ) : (
         <ul data-testid="detail-editions" className="mt-2 flex flex-col gap-2 text-sm">
           {editions.map((edition) => (
-            <li
+            <EditionRow
               key={edition.id}
-              data-testid={`detail-edition-${edition.id}`}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2"
-            >
-              <div className="min-w-0">
-                <p className="truncate font-medium">{edition.title?.trim() || "Unknown title"}</p>
-                <p className="truncate text-xs text-muted-foreground">
-                  {edition.author?.trim() || "Unknown author"}
-                </p>
-              </div>
-              <Badge variant="secondary" className="text-[10px]">
-                {edition.inLibrary ? "Library" : "Detached"}
-              </Badge>
-            </li>
+              edition={edition}
+              onOpen={
+                edition.inLibrary
+                  ? (target) =>
+                      dispatch({ type: "open-book-detail", bookId: target.id, tab: "overview" })
+                  : undefined
+              }
+            />
           ))}
         </ul>
       )}

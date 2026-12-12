@@ -86,7 +86,8 @@ pub async fn link_editions(
 
 /// Every edition linked to one durable book, newest activity first. A linked
 /// edition with no file row is still listed; `inLibrary` tells the UI which
-/// surface it belongs to.
+/// surface it belongs to, and the progress join lets a row show where the
+/// other edition stands without touching its position.
 pub async fn list_editions(pool: &SqlitePool, book_id: i64) -> Result<Vec<EditionBook>, AppError> {
     let uid = identity(pool, book_id)
         .await?
@@ -96,11 +97,13 @@ pub async fn list_editions(pool: &SqlitePool, book_id: i64) -> Result<Vec<Editio
         "SELECT br.id, br.uid AS book_uid, br.title, br.author, \
                 CASE WHEN EXISTS ( \
                     SELECT 1 FROM books b WHERE b.book_uid = br.uid \
-                ) THEN 1 ELSE 0 END AS in_library \
+                ) THEN 1 ELSE 0 END AS in_library, \
+                rp.progress_percent AS progress_percent \
          FROM book_edition_links el \
          JOIN book_records br ON br.uid = CASE \
              WHEN el.book_uid_a = ?1 THEN el.book_uid_b ELSE el.book_uid_a \
          END \
+         LEFT JOIN reading_progress rp ON rp.book_uid = br.uid \
          WHERE el.book_uid_a = ?1 OR el.book_uid_b = ?1 \
          ORDER BY COALESCE(br.last_opened_at, br.created_at) DESC, br.id",
     )
