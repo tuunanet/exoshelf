@@ -13,7 +13,7 @@ pub use book::{
     Book, BookFile, BookFormat, IndexingRetry, NewBook, ReadingHistoryBook, SearchHit, UserState,
 };
 pub use collection::{Collection, CollectionMembership, CollectionSummary, NewCollection};
-pub use edition::{EditionBook, EditionLinkOutcome};
+pub use edition::{EditionBook, EditionLinkOutcome, ProviderLinkMoveOutcome};
 pub use library::{
     CatalogCounts, LibraryLocationStat, LibraryLocationStatus, LibraryStats, StartupRecovery,
     StorageStats,

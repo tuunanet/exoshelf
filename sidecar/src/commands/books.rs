@@ -1,6 +1,6 @@
 use crate::domain::{
     Book, BookFile, BulkForgetOutcome, EditionBook, EditionLinkOutcome, ForgetOutcome,
-    IndexingRetry, LibraryStats, SearchHit,
+    IndexingRetry, LibraryStats, ProviderLinkMoveOutcome, SearchHit,
 };
 use crate::error::AppError;
 use crate::repository::{books, collections, editions, lifecycle};
@@ -92,6 +92,46 @@ pub async fn unlink_book_edition(
     crate::commands::emit_book_changed(state, events, source_book_id).await?;
     crate::commands::emit_book_changed(state, events, target_book_id).await?;
     Ok(true)
+}
+
+/// Move the provider links one linked edition holds onto the other
+/// (ADR 0014 D9 amendment, tuxbooks-qdje.5). Links, cached statuses, and
+/// queued page turns change owners; reading progress never moves. The old
+/// edition's stored match is cleared and a miss stamped, so auto-match does
+/// not quietly re-tether it after a deliberate move.
+pub async fn move_provider_links(
+    state: &AppState,
+    events: &EventEmitter,
+    source_book_id: i64,
+    target_book_id: i64,
+) -> Result<ProviderLinkMoveOutcome, AppError> {
+    let outcome = editions::move_provider_links(&state.db, source_book_id, target_book_id).await?;
+    for provider in &outcome.moved_providers {
+        crate::services::provider_match::clear_match_and_record_miss(
+            &state.db,
+            &outcome.source_book_uid,
+            provider,
+        )
+        .await?;
+    }
+    // Both editions changed; a book with no file row has no event of its own.
+    crate::commands::emit_book_changed(state, events, source_book_id).await?;
+    crate::commands::emit_book_changed(state, events, target_book_id).await?;
+    if outcome
+        .moved_providers
+        .iter()
+        .any(|p| p.trim() == "hardcover")
+    {
+        events.emit(
+            "hardcover-changed",
+            &serde_json::json!({ "bookUid": outcome.source_book_uid }),
+        );
+        events.emit(
+            "hardcover-changed",
+            &serde_json::json!({ "bookUid": outcome.target_book_uid }),
+        );
+    }
+    Ok(outcome)
 }
 
 /// Retry the content-hash pass for one book now. The row is reset to pending

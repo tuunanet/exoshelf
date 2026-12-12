@@ -38,9 +38,9 @@ import {
  * call site that hides its method behind a value this scan cannot read.
  */
 function bridgeInvokeSites(): { literals: string[]; dynamic: string[] } {
-  // `bridge.ts` re-exports the hardcover wrappers from `hardcoverBridge.ts`,
-  // so the scan must read both to cover every literal invoke call site.
-  const files = ["src/lib/bridge.ts", "src/lib/hardcoverBridge.ts"];
+  // `bridge.ts` re-exports the edition and hardcover wrappers, so the scan
+  // must read all three files to cover every literal invoke call site.
+  const files = ["src/lib/bridge.ts", "src/lib/editionBridge.ts", "src/lib/hardcoverBridge.ts"];
   const literals: string[] = [];
   const dynamic: string[] = [];
   for (const file of files) {

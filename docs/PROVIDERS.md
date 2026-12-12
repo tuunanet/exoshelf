@@ -178,5 +178,9 @@ Outside this module, the Hardcover adapter owns:
 Cross-device provider links and full sync durability are ticket
 tuxbooks-ip6.9. Cross-edition relink is ticket tuxbooks-ip6.8: a confirmed
 link only records that two books are editions of one work. It never moves a
-provider link or cached status to the other edition. See `docs/DATABASE.md`
-for the local `book_edition_links` relation.
+provider link or cached status to the other edition. Moving a link between
+linked editions is its own confirmed action, `move_provider_links`: the
+link, its cached status, and its queued page turn change owners, reading
+progress stays put, and the moved-off edition records a match miss so
+auto-match does not quietly re-tether it. See `docs/DATABASE.md` for the
+local `book_edition_links` relation.

@@ -111,7 +111,8 @@ A user-confirmed relation between two durable books that are different
 editions of one work. It is navigation and provenance only. The books stay
 separate identities and keep their own progress, provider link, and
 annotations; each Overview lists the linked editions with their positions and
-opens a library edition's Overview from its row.
+opens a library edition's Overview from its row. Moving a provider link to
+the other edition is a separate confirm-guarded action.
 _Avoid_: merge, duplicate (an edition link is neither)
 
 ## Documents and engines

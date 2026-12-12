@@ -10,6 +10,7 @@ function candidate(overrides: Partial<EditionBook> & Pick<EditionBook, "id">): E
     author: null,
     inLibrary: true,
     progressPercent: null,
+    providers: [],
     ...overrides,
   };
 }
