@@ -16,7 +16,8 @@ pub struct EditionBook {
     pub in_library: bool,
 }
 
-/// Result of one confirmed cross-edition link.
+/// Result of one confirmed cross-edition link. The link transfers no state;
+/// the ids and uids only name the two sides.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EditionLinkOutcome {
@@ -24,9 +25,4 @@ pub struct EditionLinkOutcome {
     pub target_book_id: i64,
     pub source_book_uid: String,
     pub target_book_uid: String,
-    /// The source percentage seeded into the target, or `None` when the
-    /// source had no progress or the target already had its own.
-    pub copied_progress_percent: Option<f64>,
-    /// Providers whose link and cached status moved to the target edition.
-    pub moved_providers: Vec<String>,
 }

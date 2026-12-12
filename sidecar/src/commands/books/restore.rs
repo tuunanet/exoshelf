@@ -198,11 +198,11 @@ async fn publish_restore(state: &AppState) -> Result<(), AppError> {
 
 /// Run the different-bytes flow (tuxbooks-t9p.3). With no mode, report the
 /// lossless choices and change nothing. `without_file` and `link_edition`
-/// restore the record detached; `link_edition` then links it to the book
-/// that owns the pick as a different edition, so the old progress copies
-/// over as a percentage and the provider link moves while the annotations
-/// stay with the restored record. Replace, Keep, and Merge need bytes the
-/// snapshot can prove, so they are refused here.
+/// restore the record detached; `link_edition` then records that it is an
+/// edition of the book that owns the pick. The link moves no state: the
+/// restored record keeps its progress and provider link, and its annotations
+/// stay with it. Replace, Keep, and Merge need bytes the snapshot can prove,
+/// so they are refused here.
 async fn other_bytes_choice(
     state: &AppState,
     events: &EventEmitter,
@@ -237,7 +237,7 @@ async fn other_bytes_choice(
             let outcome = lifecycle::restore_detached(&state.db, trash_id).await?;
             if outcome.status == RestoreStatus::Restored {
                 let restored_id = outcome.book_id.expect("a restored entry has a book id");
-                editions::link_editions(&state.db, restored_id, owner_id, true).await?;
+                editions::link_editions(&state.db, restored_id, owner_id).await?;
                 crate::commands::emit_book_changed(state, events, owner_id).await?;
             }
             Ok(outcome)

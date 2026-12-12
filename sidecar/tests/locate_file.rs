@@ -458,7 +458,7 @@ async fn picking_another_file_row_of_the_same_book_revives_that_row() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn edition_link_can_keep_the_target_progress() {
+async fn edition_link_keeps_both_positions() {
     let env = setup().await;
     let source_path = env.dir.join("source.epub");
     let target_path = env.dir.join("target.epub");
@@ -476,16 +476,17 @@ async fn edition_link_can_keep_the_target_progress() {
             .unwrap();
     }
 
-    let outcome = editions::link_editions(&env.pool, source, target, false)
+    editions::link_editions(&env.pool, source, target)
         .await
         .unwrap();
-    assert_eq!(outcome.copied_progress_percent, None);
-    let target_percent: Option<f64> =
-        sqlx::query_scalar("SELECT progress_percent FROM reading_progress WHERE book_uid = ?1")
-            .bind(uid(&env.pool, target).await)
-            .fetch_optional(&env.pool)
-            .await
-            .unwrap()
-            .flatten();
-    assert_eq!(target_percent, Some(80.0), "the target keeps its position");
+    for (book, percent) in [(source, 40.0), (target, 80.0)] {
+        let stored: Option<f64> =
+            sqlx::query_scalar("SELECT progress_percent FROM reading_progress WHERE book_uid = ?1")
+                .bind(uid(&env.pool, book).await)
+                .fetch_optional(&env.pool)
+                .await
+                .unwrap()
+                .flatten();
+        assert_eq!(stored, Some(percent), "each edition keeps its position");
+    }
 }

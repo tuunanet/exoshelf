@@ -10,8 +10,8 @@ pub enum RestoreMode {
     Replace,
     Keep,
     Merge,
-    /// Restore the record detached and link it to the book that owns the
-    /// picked file as a different edition (ADR 0019 D3).
+    /// Restore the record detached and record it as another edition of the
+    /// book that owns the picked file (ADR 0019 D3). The link moves no state.
     LinkEdition,
     /// Restore the record detached and leave the picked file alone.
     WithoutFile,

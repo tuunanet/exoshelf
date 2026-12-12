@@ -159,7 +159,7 @@ export function BookDetail() {
     setLocateBusy(true);
     setLocateActionError(null);
     try {
-      await linkBookEdition(book.id, conflict.owner.id, false);
+      await linkBookEdition(book.id, conflict.owner.id);
       await refresh();
       setLocateState(null);
       dispatch({ type: "open-book-detail", bookId: conflict.owner.id });

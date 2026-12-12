@@ -100,16 +100,14 @@ test.describe("reading history", () => {
     expect(annotations).toHaveLength(annotationsAfter);
   });
 
-  test("a confirmed cross-edition link copies the percentage, not annotations", async ({
-    page,
-  }) => {
+  test("a confirmed cross-edition link leaves both positions alone", async ({ page }) => {
     await ensureLibrary(page);
     const books = await invoke<LibraryBook[]>(page, "list_books", {});
     const source = books.find((candidate) => candidate.title === seededBookTitles.epub);
     const target = books.find((candidate) => candidate.title === seededBookTitles.pdf);
     if (!source || !target) throw new Error("the seeded EPUB and PDF must both be in the library");
 
-    // Keep the target unread so the copied percentage is unambiguous.
+    // Keep the target unread so a copied percentage would be unambiguous.
     await invoke(page, "reset_book_reading_data", { bookId: target.id });
     const annotationsBefore = (
       await invoke<unknown[]>(page, "list_annotations", { bookId: source.id })
@@ -154,10 +152,14 @@ test.describe("reading history", () => {
       cfi: string | null;
       locator: string | null;
     } | null>(page, "get_reading_progress", { bookId: target.id });
-    expect(targetProgress?.progressPercent).toBe(37);
-    expect(targetProgress?.pageNumber).toBeNull();
-    expect(targetProgress?.cfi).toBeNull();
-    expect(targetProgress?.locator).toBeNull();
+    expect(targetProgress).toBeNull();
+
+    const sourceProgress = await invoke<{ progressPercent: number | null } | null>(
+      page,
+      "get_reading_progress",
+      { bookId: source.id },
+    );
+    expect(sourceProgress?.progressPercent).toBe(37);
 
     const sourceAnnotations = await invoke<unknown[]>(page, "list_annotations", {
       bookId: source.id,

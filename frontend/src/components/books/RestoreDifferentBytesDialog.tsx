@@ -84,8 +84,8 @@ export function RestoreDifferentBytesDialog({
           {owner !== null && (
             <p>
               <span className="font-medium">Link as an edition</span> keeps both entries: the record
-              returns under Detached records, and {`"${owner}"`} gains the old progress and the
-              provider link.
+              returns under Detached records and is recorded as an edition of {`"${owner}"`}. Its
+              reading position and provider link stay where they are.
             </p>
           )}
           <p>

@@ -117,8 +117,8 @@ finished, adding the library entry when it is missing. The adapter asks for the
 latest read when a detail page or the reader opens (rating, status, and
 position); there is no periodic poll. When Hardcover's position differs by more
 than a page, the section offers "Go there", which writes that percent locally
-and clears the saved place, the same move an edition link makes. Nothing moves
-without the click, and a remote finished status never finishes a book locally.
+and clears the saved place. Nothing moves without the click, and a remote
+finished status never finishes a book locally.
 
 ## Unlink and Forget
 
@@ -177,8 +177,6 @@ Outside this module, the Hardcover adapter owns:
 
 Cross-device provider links and full sync durability are ticket
 tuxbooks-ip6.9. Cross-edition relink is ticket tuxbooks-ip6.8: a confirmed
-link moves a book's provider link and cached status to the current edition,
-but it never creates two local links to one remote record. If the target
-already tracks the same provider, the link command returns a conflict and
-the user must unlink explicitly first. See `docs/DATABASE.md` for the local
-`book_edition_links` relation.
+link only records that two books are editions of one work. It never moves a
+provider link or cached status to the other edition. See `docs/DATABASE.md`
+for the local `book_edition_links` relation.
