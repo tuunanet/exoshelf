@@ -62,9 +62,9 @@ counts. The UI offers:
 - open the owner and keep both entries;
 - move the candidate to Reading history (the file row is removed, the durable
   record and its state stay);
-- link the candidate to the owner as a different edition. The link moves
-  provider links but keeps the candidate's progress and annotations, and does
-  not overwrite the owner's reading position.
+- link the candidate to the owner as a different edition. The link transfers
+  nothing (ADR 0014 D9); both books keep their own progress, annotations, and
+  provider links.
 
 None of these merges state silently.
 
