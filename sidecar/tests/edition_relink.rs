@@ -381,12 +381,14 @@ async fn confirmed_link_records_a_pure_relation() {
         Some(source_uid.as_str())
     );
     assert_eq!(target_editions[0]["inLibrary"].as_bool(), Some(false));
+    assert_eq!(target_editions[0]["progressPercent"].as_f64(), Some(42.5));
     let source_editions = env
         .rpc("list_book_editions", json!({ "bookId": source.id }))
         .await;
     assert_eq!(source_editions.as_array().map(Vec::len), Some(1));
     assert_eq!(source_editions[0]["id"].as_i64(), Some(target.id));
     assert_eq!(source_editions[0]["inLibrary"].as_bool(), Some(true));
+    assert_eq!(source_editions[0]["progressPercent"].as_f64(), Some(90.0));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -437,6 +439,7 @@ async fn duplicate_edition_link_is_rejected() {
         Some(1),
         "one relation per pair"
     );
+    assert!(editions[0]["progressPercent"].is_null());
 }
 
 #[tokio::test(flavor = "multi_thread")]

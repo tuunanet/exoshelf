@@ -107,6 +107,7 @@ describe("BookDetail editions and maintenance", () => {
           title: "The Navigation Edition",
           author: "Grace Hopper",
           inLibrary: false,
+          progressPercent: null,
         },
       ],
     });
@@ -130,7 +131,39 @@ describe("BookDetail editions and maintenance", () => {
     expect(editions).toHaveTextContent("The Navigation Edition");
     expect(editions).toHaveTextContent("Grace Hopper");
     expect(editions).toHaveTextContent("Detached");
+    expect(editions).toHaveTextContent("Not started");
+    expect(within(editions).queryByRole("button")).not.toBeInTheDocument();
     expect(screen.queryByTestId("detail-editions-empty")).not.toBeInTheDocument();
+  });
+
+  it("opens a linked edition's overview and shows its reading position", async () => {
+    const editionBook = makeBook({
+      id: 41,
+      bookUid: "abcdefabcdefabcdefabcdefabcdefab",
+      path: "/tmp/library/navigation.epub",
+      title: "The Navigation Edition",
+      author: "Grace Hopper",
+      progressPercent: 90,
+    });
+    renderDetail({}, [makeBook(), editionBook], [makeBookFile()], {
+      list_book_editions: [
+        {
+          id: 41,
+          bookUid: editionBook.bookUid,
+          title: "The Navigation Edition",
+          author: "Grace Hopper",
+          inLibrary: true,
+          progressPercent: 90,
+        },
+      ],
+    });
+
+    const editions = await screen.findByTestId("detail-editions");
+    expect(editions).toHaveTextContent("90% read");
+    await userEvent.click(within(editions).getByRole("button", { name: /The Navigation Edition/ }));
+
+    expect(await screen.findByTestId("detail-title")).toHaveTextContent("The Navigation Edition");
+    expect(screen.getByTestId("detail-tab-overview")).toHaveAttribute("data-state", "active");
   });
 
   it("opens Reset and Forget confirmations from the reading-data section", async () => {

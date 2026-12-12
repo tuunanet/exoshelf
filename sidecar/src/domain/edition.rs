@@ -14,6 +14,10 @@ pub struct EditionBook {
     /// Whether the linked edition currently has a file in the library. A
     /// linked edition with no file lives in Reading history.
     pub in_library: bool,
+    /// Coarse reading position (0..=100) from the edition's own
+    /// `reading_progress` row. NULL = never read. Shown read-only; linking
+    /// never copies or moves a position.
+    pub progress_percent: Option<f64>,
 }
 
 /// Result of one confirmed cross-edition link. The link transfers no state;

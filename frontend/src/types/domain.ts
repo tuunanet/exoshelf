@@ -89,8 +89,8 @@ export interface ProviderLink {
 
 /**
  * One durable book linked to another as a different edition of the same work
- * (ADR 0014 D9). The books stay separate identities; only progress percentage
- * and provider links move across a confirmed link.
+ * (ADR 0014 D9). The books stay separate identities; the link records the
+ * relation only and moves no progress or provider link.
  */
 export interface EditionBook {
   id: number;
@@ -99,6 +99,8 @@ export interface EditionBook {
   author: string | null;
   /** False when the linked edition is currently a detached record. */
   inLibrary: boolean;
+  /** The linked edition's own coarse reading position (0..=100); null = never read. */
+  progressPercent: number | null;
 }
 
 /** Result of one confirmed cross-edition link. The link transfers no state. */
