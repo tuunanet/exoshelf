@@ -1,8 +1,3 @@
-//! Command-surface journeys for confirmed cross-edition links (ADR 0014 D9,
-//! ticket tuxbooks-ip6.8): two durable books stay separate identities and the
-//! link itself transfers no state. Each edition keeps its own position,
-//! provider link, and annotations.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -23,8 +18,6 @@ fn minimal_epub() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/books/minimal.epub")
 }
 
-/// Different bytes from the minimal book, so it becomes a second durable
-/// book instead of attaching to the first by content hash.
 fn navigation_epub() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../tests/fixtures/epub/core/epub3/navigation.epub")
@@ -253,10 +246,6 @@ fn find_by_path(books: &[Book], path: &Path) -> Book {
         .unwrap_or_else(|| panic!("book at {} was imported", path.display()))
 }
 
-/// The full journey: the original edition is in Reading history, the current
-/// edition is in the library. Confirming the link records the relation and
-/// changes no reading state on either side: each keeps its own saved place,
-/// provider link, queued page turn, and annotations.
 #[tokio::test(flavor = "multi_thread")]
 async fn confirmed_link_records_a_pure_relation() {
     let env = setup().await;
@@ -273,8 +262,6 @@ async fn confirmed_link_records_a_pure_relation() {
     env.link_provider(&source_uid, "remote-original").await;
     env.set_provider_status(&source_uid, "reading").await;
     env.save_progress(source.id, 42.5).await;
-    // Both editions carry a saved place with a locator; linking replaces
-    // neither with a percentage-only row.
     env.save_progress(target.id, 90.0).await;
     env.annotate(source.id, "epubcfi(/6/4!/4/2,/1:0,/1:8)")
         .await;
@@ -316,7 +303,6 @@ async fn confirmed_link_records_a_pure_relation() {
         "the link moves no provider: {outcome}"
     );
 
-    // Two durable identities still exist; the link is a relation, not a merge.
     let durable_books: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM book_records")
         .fetch_one(&env.pool)
         .await
@@ -330,7 +316,6 @@ async fn confirmed_link_records_a_pure_relation() {
         Some(target_uid.as_str())
     );
 
-    // Each edition keeps the place it had, locator included.
     let target_progress = env.progress(target.id).await.expect("target progress");
     assert_eq!(target_progress["bookId"].as_i64(), Some(target.id));
     assert_eq!(target_progress["progressPercent"].as_f64(), Some(90.0));
@@ -352,7 +337,6 @@ async fn confirmed_link_records_a_pure_relation() {
     assert_eq!(env.annotation_count(source.id).await, 1);
     assert_eq!(env.annotation_count(target.id).await, 0);
 
-    // The provider link, its cached status, and the queued page turn stay put.
     let source_links = env.provider_links(&source_uid).await;
     assert_eq!(source_links.len(), 1, "{source_links:?}");
     assert_eq!(
@@ -377,7 +361,6 @@ async fn confirmed_link_records_a_pure_relation() {
         None
     );
 
-    // Reading history still shows the original with its state intact.
     let history = env.history().await;
     assert_eq!(history.len(), 1);
     assert_eq!(history[0]["id"].as_i64(), Some(source.id));
@@ -406,8 +389,6 @@ async fn confirmed_link_records_a_pure_relation() {
     assert_eq!(source_editions[0]["inLibrary"].as_bool(), Some(true));
 }
 
-/// The relation is symmetric and single: linking the same pair again, in
-/// either argument order, is rejected without changing state.
 #[tokio::test(flavor = "multi_thread")]
 async fn duplicate_edition_link_is_rejected() {
     let env = setup().await;
@@ -458,9 +439,6 @@ async fn duplicate_edition_link_is_rejected() {
     );
 }
 
-/// Provider links are book state, not link state. Two editions that each
-/// track the same provider confirm the relation and keep their own remote
-/// work; nothing is rejected or overwritten.
 #[tokio::test(flavor = "multi_thread")]
 async fn provider_links_stay_with_their_books() {
     let env = setup().await;
@@ -500,7 +478,6 @@ async fn provider_links_stay_with_their_books() {
     assert_eq!(target_links[0]["remoteId"].as_str(), Some("remote-target"));
 }
 
-/// Linking a book to itself is rejected before touching anything.
 #[tokio::test(flavor = "multi_thread")]
 async fn linking_a_book_to_itself_is_rejected() {
     let env = setup().await;
