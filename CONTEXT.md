@@ -108,9 +108,10 @@ _Avoid_: reconnect (for a different edition)
 
 **Edition link**:
 A user-confirmed relation between two durable books that are different
-editions of one work. The books stay separate identities: reading progress
-copies as a percentage, the provider link and status move to the current
-edition, and annotations stay with the original.
+editions of one work. It is navigation and provenance only. The books stay
+separate identities and keep their own progress, provider link, and
+annotations; each Overview lists the linked editions with their positions and
+opens a library edition's Overview from its row.
 _Avoid_: merge, duplicate (an edition link is neither)
 
 ## Documents and engines

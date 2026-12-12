@@ -3,7 +3,8 @@
 Status: accepted (amended 2026-11-22: the surface for D6 moved from a sidebar
 view into Settings → History; the projection and its guarantees are unchanged;
 amended 2026-11-25: D5 gained the restore-with-a-picked-file rule and a wider
-definition of new state)
+definition of new state; amended 2026-12-12: D9 edition links transfer no
+state)
 Date: 2026-10-29
 Decides: what owns reading progress, annotations, collections, metadata overrides, last-opened, and provider links; what Remove, Unwatch, Reset, and Forget do; how a book is re-identified when its file returns
 Relates to: ADR 0008 (unwatch removes books), ADR 0013 (cloud-folder sync), `CONTEXT.md` (Book, Book file, Library membership, Reading history, Book identity)
@@ -73,8 +74,8 @@ automatic rule.
 
 ISBN, title and author are not automatic merge keys. They may drive a
 user-confirmed relink or a provider match. Two different editions are two
-books; a confirmed relink links them and copies progress as a percentage, but
-does not merge identities and does not move annotations (D9).
+books; a confirmed relink links them as editions of one work, but does not
+merge identities and transfers no state (D9).
 
 ### D3. Local durable tables are the source of truth
 
@@ -171,13 +172,27 @@ Settings. Remove and Unwatch wait for pending hashes on the affected books; a
 failed hash marks the book "needs relink" instead of blocking the action.
 Destructive actions never delete the last file of a book whose hash is unknown.
 
-### D9. Confirmed cross-edition relinks do not merge state
+### D9. Edition links are a pure same-work relation
 
 A user-confirmed relink between different editions keeps two durable books
-linked as editions. It copies reading progress as a percentage (no locator),
-moves the provider link and reading status to the current edition, and leaves
-annotations with the original book. The new edition starts without annotations.
-Text-anchored annotation migration is a later feature.
+linked as editions. As originally decided, it copied reading progress as a
+percentage (no locator), moved the provider link and reading status to the
+current edition, and left annotations with the original book. The new edition
+started without annotations. Text-anchored annotation migration is a later
+feature.
+
+Amendment (tuxbooks-qdje.4): an edition link is a pure same-work relation,
+navigation and provenance only. It transfers no state, ever. The percentage
+copy and the provider-link and reading-status move described above are
+removed; each edition keeps the reading position, provider link, and
+annotations it already had. The trash-restore "Link as edition" mode
+(`RestoreMode::LinkEdition`) restores the book and records the same relation,
+moving nothing. Each book's Overview lists the linked editions,
+shows their positions read-only, and opens a library edition's Overview from
+its row. An unlink affordance removes only the relation. Confirming a link
+never retargets the Hardcover tether. The tether stays on the edition it was
+accepted for; tuxbooks-qdje.5 adds the explicit action that moves it. No data
+migration is needed; existing links and positions stand as-is.
 
 ### D10. Migration is backed up and fails closed
 
