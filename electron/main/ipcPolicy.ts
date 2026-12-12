@@ -307,12 +307,21 @@ function validateBookFile(record: Record<string, unknown>): void {
   requirePositiveId(record.fileId, "fileId");
 }
 
-function validateEditionLink(record: Record<string, unknown>): void {
+/** Both edition methods carry the same pair shape; only the refusal wording differs. */
+function requireDistinctBookIds(record: Record<string, unknown>, action: string): void {
   requirePositiveId(record.sourceBookId, "sourceBookId");
   requirePositiveId(record.targetBookId, "targetBookId");
   if (record.sourceBookId === record.targetBookId) {
-    throw policyError("an edition link needs two different books");
+    throw policyError(`an edition ${action} needs two different books`);
   }
+}
+
+function validateEditionLink(record: Record<string, unknown>): void {
+  requireDistinctBookIds(record, "link");
+}
+
+function validateEditionUnlink(record: Record<string, unknown>): void {
+  requireDistinctBookIds(record, "unlink");
 }
 
 const PROVIDER_STATUSES = new Set(["want_to_read", "reading", "paused", "finished", "dropped"]);
@@ -416,6 +425,7 @@ const METHOD_SHAPES = new Map<string, ShapeCheck>([
   ["hardcover_set_enabled", validateHardcoverEnabled],
   ["remove_book_file", validateBookFile],
   ["link_book_edition", validateEditionLink],
+  ["unlink_book_edition", validateEditionUnlink],
   ["forget_waiting_book", validateBookUidRecord],
   ["list_provider_links", validateBookUidRecord],
   ["link_provider_book", validateProviderLink],

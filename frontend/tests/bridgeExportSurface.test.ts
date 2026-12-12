@@ -112,6 +112,7 @@ const EXPORT_SURFACE = [
   "signInHardcover",
   "signOutHardcover",
   "syncNow",
+  "unlinkBookEdition",
   "unlinkProviderBook",
   "unwatchLocations",
   "updateAnnotation",

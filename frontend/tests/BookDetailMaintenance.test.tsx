@@ -132,8 +132,93 @@ describe("BookDetail editions and maintenance", () => {
     expect(editions).toHaveTextContent("Grace Hopper");
     expect(editions).toHaveTextContent("Detached");
     expect(editions).toHaveTextContent("Not started");
-    expect(within(editions).queryByRole("button")).not.toBeInTheDocument();
+    expect(
+      within(editions).queryByRole("button", { name: /^The Navigation Edition/ }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByTestId("detail-editions-empty")).not.toBeInTheDocument();
+  });
+
+  it("offers an unlink affordance on every linked-edition row", async () => {
+    renderDetail({}, [makeBook(), makeBook({ id: 41 })], [makeBookFile()], {
+      list_book_editions: [
+        {
+          id: 41,
+          bookUid: "abcdefabcdefabcdefabcdefabcdefab",
+          title: "The Navigation Edition",
+          author: "Grace Hopper",
+          inLibrary: false,
+          progressPercent: null,
+        },
+        {
+          id: 42,
+          bookUid: "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+          title: "The Library Edition",
+          author: "Grace Hopper",
+          inLibrary: true,
+          progressPercent: 12,
+        },
+      ],
+    });
+
+    const editions = await screen.findByTestId("detail-editions");
+    expect(within(editions).getByTestId("detail-edition-unlink-41")).toHaveAccessibleName(
+      "Unlink The Navigation Edition",
+    );
+    expect(within(editions).getByTestId("detail-edition-unlink-42")).toHaveAccessibleName(
+      "Unlink The Library Edition",
+    );
+  });
+
+  it("unlinks a linked edition after confirming", async () => {
+    mockInvoke({
+      get_library_stats: { bookCount: 1, collectionCount: 0 },
+      list_books: [makeBook()],
+      list_book_editions: [
+        {
+          id: 41,
+          bookUid: "abcdefabcdefabcdefabcdefabcdefab",
+          title: "The Navigation Edition",
+          author: "Grace Hopper",
+          inLibrary: false,
+          progressPercent: null,
+        },
+      ],
+      unlink_book_edition: true,
+    });
+
+    render(
+      <AppStateProvider
+        initialState={{
+          view: "detail",
+          section: { kind: "smart", id: "all-books" },
+          selectedBookId: 1,
+          libraryQuery: "",
+        }}
+      >
+        <LibraryDataProvider>
+          <BookDetail />
+        </LibraryDataProvider>
+      </AppStateProvider>,
+    );
+
+    await screen.findByTestId("detail-title");
+    await userEvent.click(screen.getByTestId("detail-edition-unlink-41"));
+
+    const dialog = await screen.findByTestId("unlink-edition-dialog");
+    expect(dialog).toHaveTextContent(/removes the confirmed relation/i);
+    expect(dialog).toHaveTextContent(/keep their identities, files, reading positions/i);
+
+    await userEvent.click(screen.getByTestId("unlink-edition-confirm"));
+
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith("unlink_book_edition", {
+        sourceBookId: 41,
+        targetBookId: 1,
+      });
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId("unlink-edition-dialog")).not.toBeInTheDocument();
+    });
   });
 
   it("opens a linked edition's overview and shows its reading position", async () => {
@@ -160,7 +245,9 @@ describe("BookDetail editions and maintenance", () => {
 
     const editions = await screen.findByTestId("detail-editions");
     expect(editions).toHaveTextContent("90% read");
-    await userEvent.click(within(editions).getByRole("button", { name: /The Navigation Edition/ }));
+    await userEvent.click(
+      within(editions).getByRole("button", { name: /^The Navigation Edition/ }),
+    );
 
     expect(await screen.findByTestId("detail-title")).toHaveTextContent("The Navigation Edition");
     expect(screen.getByTestId("detail-tab-overview")).toHaveAttribute("data-state", "active");

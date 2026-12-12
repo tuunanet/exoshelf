@@ -84,6 +84,54 @@ pub async fn link_editions(
     })
 }
 
+/// Remove the link between two durable books. Only the relation goes: both
+/// books keep their identities, files, progress, annotations, and provider
+/// links, and they can be linked again afterwards. Unlinking a pair that is
+/// not linked changes nothing and is rejected.
+pub async fn unlink_editions(
+    pool: &SqlitePool,
+    source_book_id: i64,
+    target_book_id: i64,
+) -> Result<(), AppError> {
+    let source = identity(pool, source_book_id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let target = identity(pool, target_book_id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    if source.id == target.id {
+        return Err(AppError::InvalidInput(
+            "a book cannot be unlinked from itself".into(),
+        ));
+    }
+
+    let (uid_a, uid_b) = if source.uid < target.uid {
+        (source.uid.as_str(), target.uid.as_str())
+    } else {
+        (target.uid.as_str(), source.uid.as_str())
+    };
+
+    let mut tx = pool.begin().await?;
+    let deleted = sqlx::query(
+        "DELETE FROM book_edition_links \
+         WHERE (book_uid_a = ?1 AND book_uid_b = ?2) \
+            OR (book_uid_a = ?2 AND book_uid_b = ?1)",
+    )
+    .bind(uid_a)
+    .bind(uid_b)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    tx.commit().await?;
+
+    if deleted == 0 {
+        return Err(AppError::InvalidInput(
+            "these books are not linked as editions".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// Every edition linked to one durable book, newest activity first. A linked
 /// edition with no file row is still listed; `inLibrary` tells the UI which
 /// surface it belongs to, and the progress join lets a row show where the

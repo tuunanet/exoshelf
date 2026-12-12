@@ -138,6 +138,11 @@ export function linkBookEdition(
   return invoke("link_book_edition", { sourceBookId, targetBookId });
 }
 
+/** Drop the edition relation; both books keep their state. */
+export function unlinkBookEdition(sourceBookId: number, targetBookId: number): Promise<boolean> {
+  return invoke("unlink_book_edition", { sourceBookId, targetBookId });
+}
+
 export function removeBookFile(bookId: number, fileId: number): Promise<boolean> {
   return invoke("remove_book_file", { bookId, fileId });
 }

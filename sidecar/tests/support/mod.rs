@@ -236,3 +236,5 @@ pub fn fixture(name: &str) -> PathBuf {
         .join("../tests/fixtures/books")
         .join(name)
 }
+
+pub mod edition;
