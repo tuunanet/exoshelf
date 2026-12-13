@@ -36,6 +36,7 @@ function matchingHandlers(): {
     pasteLink: vi.fn(async () => ({})),
     readUserBook: vi.fn(async () => null),
     setRating: vi.fn(async () => ({ rating: null, status: null })),
+    setStatus: vi.fn(async () => ({ rating: null, status: null })),
     readComparison: vi.fn(async () => ({}) as never),
     applyMetadata: vi.fn(async () => ({}) as never),
   };
@@ -197,5 +198,22 @@ describe("Path-B matching channels (params checked in main, T-5)", () => {
 
     await handlers.get(IPC_CHANNELS.hardcoverSetRating)!(senderEvent(), { bookUid: BOOK_UID });
     expect(hardcover.setRating).toHaveBeenCalledWith({ bookUid: BOOK_UID, rating: null });
+
+    await handlers.get(IPC_CHANNELS.hardcoverSetStatus)!(senderEvent(), {
+      bookUid: BOOK_UID,
+      status: "dropped",
+    });
+    expect(hardcover.setStatus).toHaveBeenCalledWith({ bookUid: BOOK_UID, status: "dropped" });
+  });
+
+  it("refuses a status outside the picker's five values", async () => {
+    const { handlers, hardcover } = matchingHandlers();
+    const setStatus = handlers.get(IPC_CHANNELS.hardcoverSetStatus)!;
+    for (const status of ["did_not_finish", "Currently Reading", "reading?", 2, null, undefined]) {
+      await expect(setStatus(senderEvent(), { bookUid: BOOK_UID, status })).rejects.toThrow(
+        /status/,
+      );
+    }
+    expect(hardcover.setStatus).not.toHaveBeenCalled();
   });
 });

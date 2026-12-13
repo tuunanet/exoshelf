@@ -5,7 +5,7 @@ import {
   type HardcoverStateStore,
   type HardcoverStatus,
 } from "../../../electron/main/hardcover";
-import { WANT_TO_READ_LABEL } from "../../../electron/main/hardcoverConstants";
+import { STATUS_LABEL_BY_ID, WANT_TO_READ_LABEL } from "../../../electron/main/hardcoverConstants";
 import { HardcoverMatcher } from "../../../electron/main/hardcoverMatching";
 import { FakeHardcoverServer, type GraphqlResponder } from "./fakeHardcoverServer";
 import { fakeSidecar, type SidecarOptions } from "./fakeSidecar";
@@ -138,6 +138,7 @@ function operationOf(query: string): string {
     "ReaderProgress",
     "InsertRatedUserBook",
     "UpdateUserBookRating",
+    "InsertStatusUserBook",
     "InsertProgressUserBook",
     "UpdateUserBookStatus",
     "InsertUserBookRead",
@@ -242,6 +243,26 @@ async function answerCatalog(
           },
         },
       };
+    case "InsertStatusUserBook": {
+      const object = (variables?.object ?? {}) as Record<string, unknown>;
+      const bookId = Number(object.book_id);
+      if (options.library) {
+        const bucket = options.library[bookId] ?? [];
+        bucket.push({
+          id: 8100,
+          rating: null,
+          status: STATUS_LABEL_BY_ID[Number(object.status_id)] ?? null,
+        });
+        options.library[bookId] = bucket;
+      }
+      return {
+        body: {
+          data: {
+            insert_user_book: { error: options.mutationError ?? null, id: 8100 },
+          },
+        },
+      };
+    }
     case "InsertUserBookRead": {
       const object = (variables?.userBookRead ?? {}) as Record<string, unknown>;
       return {

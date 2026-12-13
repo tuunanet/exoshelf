@@ -11,10 +11,12 @@ import {
 import {
   countBookPages,
   hardcoverSetRating,
+  hardcoverSetStatus,
   moveToProviderPosition,
   setProviderMatchEdition,
   unlinkProviderBook,
 } from "@/lib/bridge";
+import type { HardcoverStatusValue } from "@/lib/bridge";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import type { Book } from "@/types/domain";
 import type {
@@ -41,13 +43,32 @@ export interface HardcoverSectionProps {
   state: HardcoverMatchState;
   /** "Change match" — the parent swaps to the match panel. */
   onChangeMatch: () => void;
+  /** The existing local finish action; picking Read routes through it. */
+  onFinish: () => void;
 }
 
 const SYNC_COPY = "Reading progress syncs to Hardcover from this device.";
 
-function formatStatus(status: string): string {
-  const words = status.replace(/[_-]+/g, " ").trim();
-  return words.length === 0 ? status : words.charAt(0).toUpperCase() + words.slice(1);
+/** The five statuses the reader can set deliberately, in Hardcover's words. */
+const STATUS_OPTIONS: Array<{ value: HardcoverStatusValue; label: string }> = [
+  { value: "want_to_read", label: "Want to Read" },
+  { value: "reading", label: "Currently Reading" },
+  { value: "read", label: "Read" },
+  { value: "paused", label: "Paused" },
+  { value: "dropped", label: "Did Not Finish" },
+];
+
+/** The cached label or slug, as the picker's stored slug; null when unmapped. */
+function statusValueOf(status: string | null): HardcoverStatusValue | null {
+  const normalized = (status ?? "").trim().toLowerCase();
+  if (normalized === "want to read" || normalized === "want_to_read") return "want_to_read";
+  if (normalized === "currently reading" || normalized === "reading") return "reading";
+  if (normalized === "read" || normalized === "finished") return "read";
+  if (normalized === "paused") return "paused";
+  if (normalized === "dropped" || normalized === "dnf" || normalized === "did not finish") {
+    return "dropped";
+  }
+  return null;
 }
 
 function editionLabel(edition: HardcoverEditionFacts): string {
@@ -69,13 +90,15 @@ function messageFor(error: unknown): string {
     : "The Hardcover request failed.";
 }
 
-export function HardcoverSection({ book, state, onChangeMatch }: HardcoverSectionProps) {
+export function HardcoverSection({ book, state, onChangeMatch, onFinish }: HardcoverSectionProps) {
   const [filePages, setFilePages] = useState<{ bookUid: string; pageCount: number } | null>(null);
   const [unlinkOpen, setUnlinkOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [ratingPending, setRatingPending] = useState(false);
   const [positionPending, setPositionPending] = useState(false);
   const [pendingRating, setPendingRating] = useState<number | null | undefined>(undefined);
+  const [pendingStatus, setPendingStatus] = useState<HardcoverStatusValue | null>(null);
+  const [statusPending, setStatusPending] = useState(false);
   const online = useOnlineStatus();
   const bookUid = book.bookUid ?? null;
   const cachedRating = state.userBook?.rating ?? null;
@@ -86,6 +109,12 @@ export function HardcoverSection({ book, state, onChangeMatch }: HardcoverSectio
       setPendingRating(undefined);
     }
   }, [pendingRating, cachedRating]);
+
+  useEffect(() => {
+    if (pendingStatus !== null && pendingStatus === statusValueOf(state.userBook?.status ?? null)) {
+      setPendingStatus(null);
+    }
+  }, [pendingStatus, state.userBook?.status]);
 
   useEffect(() => {
     if (book.format !== "pdf" || bookUid === null) return;
@@ -133,9 +162,8 @@ export function HardcoverSection({ book, state, onChangeMatch }: HardcoverSectio
         ];
   const currentEditionId = match.editionId ?? edition?.id ?? null;
   const rating = pendingRating !== undefined ? pendingRating : cachedRating;
-  const statusText = state.userBook?.status
-    ? formatStatus(state.userBook.status)
-    : "Not in your Hardcover library yet";
+  const cachedStatus = statusValueOf(state.userBook?.status ?? null);
+  const statusValue = pendingStatus !== null ? pendingStatus : cachedStatus;
   const remotePercent = remotePercentFor(state.userBook, facts);
   const positionDiffersNow = positionDiffers(state.userBook, facts, book.progressPercent ?? null);
 
@@ -151,6 +179,22 @@ export function HardcoverSection({ book, state, onChangeMatch }: HardcoverSectio
         setActionError(messageFor(error));
       })
       .finally(() => setRatingPending(false));
+  };
+
+  const changeStatus = (raw: string) => {
+    const slug = STATUS_OPTIONS.find((option) => option.value === raw)?.value;
+    if (slug === undefined || bookUid === null) return;
+    setActionError(null);
+    setPendingStatus(slug);
+    setStatusPending(true);
+    if (slug === "read") onFinish();
+    void hardcoverSetStatus({ bookUid, status: slug })
+      .then((userBook) => setPendingStatus(statusValueOf(userBook.status)))
+      .catch((error) => {
+        setPendingStatus(null);
+        setActionError(messageFor(error));
+      })
+      .finally(() => setStatusPending(false));
   };
 
   const goThere = () => {
@@ -283,9 +327,35 @@ export function HardcoverSection({ book, state, onChangeMatch }: HardcoverSectio
             disabled={ratingPending || bookUid === null || !online}
             onRatingChange={changeRating}
           />
+          <p
+            data-testid="hardcover-rating-disclosure"
+            className="mt-1 text-sm text-muted-foreground"
+          >
+            Rating a book that is not in your Hardcover library adds it there as Want to Read.
+          </p>
         </dd>
         <dt className="text-muted-foreground">Hardcover status</dt>
-        <dd data-testid="hardcover-section-status">{statusText}</dd>
+        <dd data-testid="hardcover-section-status">
+          <select
+            data-testid="hardcover-section-status-select"
+            aria-label="Hardcover status"
+            className="h-8 max-w-56 rounded-md border bg-background px-2 text-sm"
+            disabled={statusPending || bookUid === null || !online}
+            value={statusValue ?? ""}
+            onChange={(event) => changeStatus(event.target.value)}
+          >
+            {statusValue === null && (
+              <option value="" disabled>
+                Not in your Hardcover library yet
+              </option>
+            )}
+            {STATUS_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </dd>
         <dt className="text-muted-foreground">Hardcover position</dt>
         <dd data-testid="hardcover-section-position">
           {remotePositionLabel(state.userBook, facts)}
@@ -293,7 +363,7 @@ export function HardcoverSection({ book, state, onChangeMatch }: HardcoverSectio
       </dl>
       {!online && (
         <p data-testid="hardcover-rating-offline" className="mt-1 text-sm text-muted-foreground">
-          Connect to the internet to change your rating.
+          Connect to the internet to change your rating or status.
         </p>
       )}
       {positionDiffersNow && (

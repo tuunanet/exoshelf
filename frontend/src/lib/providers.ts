@@ -5,7 +5,8 @@ const STATUS_LABELS: Record<ProviderReadingStatus, string> = {
   reading: "Reading",
   paused: "Paused",
   finished: "Finished",
-  dropped: "Dropped",
+  // Hardcover's own words for `dropped`; the stored value stays `dropped`.
+  dropped: "Did Not Finish",
 };
 
 /** A provider name as a display label; unknown adapters stay recognizable. */

@@ -36,3 +36,11 @@ export interface HardcoverRatingRequest {
   bookUid: string;
   rating: number | null; // null clears
 }
+
+/** The five statuses the picker offers, as the canonical stored slugs. */
+export type HardcoverStatusValue = "want_to_read" | "reading" | "read" | "paused" | "dropped";
+
+export interface HardcoverStatusRequest {
+  bookUid: string;
+  status: HardcoverStatusValue;
+}

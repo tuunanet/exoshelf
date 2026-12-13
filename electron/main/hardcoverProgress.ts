@@ -11,6 +11,7 @@ import {
   READ_STATUS_ID,
   UPDATE_USER_BOOK_READ_MUTATION,
   UPDATE_USER_BOOK_STATUS_MUTATION,
+  WANT_TO_READ_STATUS_ID,
 } from "./hardcoverConstants";
 import {
   isAudiobook,
@@ -295,6 +296,7 @@ export class HardcoverProgressSync {
     }
     const percent = pending.progressPercent;
     const finished = percent >= 100;
+    const readStateWasCached = state.readState !== null;
     const readState = await this.ensureReadState(stored.match.facts, state);
     const page = pageForPercent(percent, readState.pages, finished);
     if (page !== null && page === state.lastSentPage && finished === state.lastSentFinished) {
@@ -308,6 +310,7 @@ export class HardcoverProgressSync {
       finished,
       readState,
       state,
+      readStateWasCached,
     );
     return { sent: true, unchanged: false, deferred: false, page: pushed.page, finished };
   }
@@ -349,11 +352,27 @@ export class HardcoverProgressSync {
     finished: boolean,
     readState: ReadState,
     state: BookState,
+    readStateWasCached: boolean,
   ): Promise<{ page: number | null }> {
     const bookId = facts.hardcoverBookId;
     let userBookId = readState.userBookId;
     let statusLabel = readState.statusLabel;
     let statusChanged = false;
+
+    // The cached status may be stale. Before any automatic status write,
+    // re-fetch the current remote status so the reader's newest choice on the
+    // site wins; when the fetch fails, the cached status drives the whitelist
+    // and the position push is never blocked (ADR 0026 D3).
+    const writePlanned = userBookId === null || statusWriteAllowed(finished, statusLabel);
+    if (writePlanned && readStateWasCached) {
+      try {
+        readState = await this.reloadReadState(facts, state);
+        userBookId = readState.userBookId;
+        statusLabel = readState.statusLabel;
+      } catch {
+        // Fall back to the cached status and carry on.
+      }
+    }
 
     if (userBookId === null) {
       const editionId = readState.editionId ?? facts.edition?.id ?? null;
@@ -376,8 +395,10 @@ export class HardcoverProgressSync {
       readState.statusLabel = statusLabel;
       statusChanged = true;
     } else {
+      // Paused, Did Not Finish, and Read books get position only (ADR 0026).
       const target = finished ? READ_STATUS_ID : READING_STATUS_ID;
-      if (statusIdOf(statusLabel) !== target) {
+      const allowed = statusWriteAllowed(finished, statusLabel);
+      if (allowed && statusIdOf(statusLabel) !== target) {
         const object: Record<string, unknown> = { status_id: target };
         if (readState.editionId !== null) object.edition_id = readState.editionId;
         const data = await this.deps.graphql<Record<string, unknown>>(
@@ -463,4 +484,15 @@ export class HardcoverProgressSync {
     })) as Partial<StoredMatchState> | null;
     return { match: state?.match ?? null, userBook: state?.userBook ?? null };
   }
+}
+
+/**
+ * The automatic status write whitelist (ADR 0026): an explicit local finish
+ * sets Read whatever the old status was, and otherwise only an unset or
+ * Want-to-Read book upgrades to Currently Reading on the first progress.
+ */
+function statusWriteAllowed(finished: boolean, statusLabel: string | null): boolean {
+  return finished
+    ? statusIdOf(statusLabel) !== READ_STATUS_ID
+    : statusIdOf(statusLabel) === WANT_TO_READ_STATUS_ID;
 }

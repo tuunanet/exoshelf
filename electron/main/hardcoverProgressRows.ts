@@ -73,7 +73,9 @@ export function statusIdOf(label: string | null): number | null {
   if (normalized === "currently reading" || normalized === "reading") return READING_STATUS_ID;
   if (normalized === "want to read") return WANT_TO_READ_STATUS_ID;
   if (normalized === "paused") return PAUSED_STATUS_ID;
-  if (normalized === "dnf" || normalized === "dropped") return DROPPED_STATUS_ID;
+  if (normalized === "dnf" || normalized === "dropped" || normalized === "did not finish") {
+    return DROPPED_STATUS_ID;
+  }
   return null;
 }
 

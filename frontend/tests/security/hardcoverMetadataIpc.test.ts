@@ -32,6 +32,7 @@ function harness(): {
     pasteLink: vi.fn(),
     readUserBook: vi.fn(),
     setRating: vi.fn(),
+    setStatus: vi.fn(),
     readComparison: vi.fn(async () => ({}) as never),
     applyMetadata: vi.fn(async () => ({}) as never),
   };

@@ -61,7 +61,19 @@ a link at a different remote id clears the cached status.
 
 There is one ExoShelf reading model: `reading_progress.progress_percent` is
 `NULL` before the book is opened, a value in `0..=100` while reading, and
-`100` for finished. The provider status maps onto it as follows.
+`100` for finished. The Hardcover status is not a second one. It is the
+reader's status for the book on Hardcover, a user-writable remote field
+cached on the provider link (ADR 0026). The canonical values are
+`want_to_read`, `reading`, `paused`, `finished`, and `dropped`, and the
+user-facing label for `dropped` is Did Not Finish, matching Hardcover's own
+words. Paused and Did Not Finish have no local meaning: they never pause or
+alter the reader.
+
+### Inbound
+
+Nothing applies to local state without an explicit click, and a remote
+finished status never finishes a book locally. An explicit update maps the
+provider status onto local state as follows.
 
 | Provider status | Durable progress effect                                        |
 | --------------- | -------------------------------------------------------------- |
@@ -74,6 +86,50 @@ There is one ExoShelf reading model: `reading_progress.progress_percent` is
 A `finished` update wins over a supplied percentage. A progress-only update
 leaves the cached status alone. Both directions accept only `0..=100` and
 reject an update that carries neither field.
+
+### Outbound
+
+Automatic pushes are a whitelist (ADR 0026). The outbound progress sync may
+write a status in exactly these cases, decided against the current remote
+status: the sync re-fetches it before any automatic status write, and falls
+back to the cached status when the fetch fails rather than blocking the
+position push.
+
+| Current status | First reading progress | Explicit local finish |
+| -------------- | ---------------------- | --------------------- |
+| unset          | → Currently Reading    | → Read                |
+| `want_to_read` | → Currently Reading    | → Read                |
+| `reading`      | no status write        | → Read                |
+| `paused`       | no status write        | → Read                |
+| `dropped`      | no status write        | → Read                |
+| `finished`     | no status write        | → Read                |
+
+An unset or Want-to-Read status upgrades to Currently Reading on the first
+reading progress, and an explicit local finish sets Read unconditionally,
+whatever the previous status. Paused, Did Not Finish, and Read are never
+changed by an automatic push: those books receive page position only, and
+position pushes are unaffected by the guard. A book with no library entry
+yet is inserted as Currently Reading on the first progress, or as Read on
+finish.
+
+### Manual status control
+
+The status control in the Hardcover section of the book Overview offers all
+five statuses: Want to Read, Currently Reading, Read, Paused, and Did Not
+Finish. It renders only for matched books and keeps working while the file
+is missing. Picking Read routes through the existing local finish action
+(progress 100, the Finished section, an immediate queue) and additionally
+writes Read remotely. The other four values are remote-only writes: no
+local progress, reader, or section state changes, and they never route
+through `apply_provider_reading_update`, which writes local progress. On a
+matched book with no library entry, picking a status inserts the entry with
+the chosen status; an entry already there is updated in place. The control
+updates its label optimistically and, on a failed write, shows the error
+inline and restores the previous label.
+
+Rating a book that is on no Hardcover shelf keeps its current behavior: the
+entry is inserted as Want to Read together with the rating. The section
+discloses that shelving in a one-line note.
 
 ## Absent books
 
@@ -110,10 +166,15 @@ and keeps at most one row per link. The adapter drains it:
 Only a percent and "finished" cross outward. The divisor is the page count of
 the edition the open Hardcover read is attached to. The last page is sent only
 when the book is finished locally; before that the page is capped one short. An
-edition with no page count, or an audiobook, gets status only.
+edition with no page count, or an audiobook, gets status only, under the same
+whitelist.
 
-Status pushes set Currently Reading on the first progress and Read on Mark as
-finished, adding the library entry when it is missing. The adapter asks for the
+Status writes follow the whitelist in Status mapping: an unset or Want-to-Read
+status upgrades to Currently Reading on the first progress, an explicit local
+finish sets Read unconditionally, and Paused, Did Not Finish, and Read books
+receive position only. Before writing a status the adapter re-fetches the
+current remote status and falls back to the cached one if the fetch fails. The
+library entry is added when it is missing. The adapter asks for the
 latest read when a detail page or the reader opens (rating, status, and
 position); there is no periodic poll. When Hardcover's position differs by more
 than a page, the section offers "Go there", which writes that percent locally
@@ -147,14 +208,17 @@ Outside this module, the Hardcover adapter owns:
    sidecar until a later ticket.
 2. Mapping Hardcover's reading statuses onto the five canonical values above.
    An unmapped status must stay out of the link rather than inventing a new
-   local status. On the outward path, a progress push sets Currently Reading
-   and a local finish sets Read; those writes stay on the provider and do not
-   change the local status model.
+   local status. On the outward path a status write is allowed only under the
+   whitelist in Status mapping: the Want-to-Read upgrade on the first
+   progress and the Read override on an explicit local finish, with every
+   other push sending position only. Those writes stay on the provider and do
+   not change the local status model.
 3. Linking a local book with `link_provider_book`, using `bookUid` and the
    Hardcover book id. It must never key on a path or a file row.
 4. Caching remote status and position from the display read; reading sync never
    calls `apply_provider_reading_update`. The low-level command remains for
-   explicit provider updates and keeps the saved place. Only the explicit
+   explicit provider updates and keeps the saved place; the status control's
+   remote-only writes do not route through it. Only the explicit
    "Go there" click writes a provider position locally and clears it.
 5. Draining `book_provider_pending_progress` after local page turns and calling
    the Hardcover API. The adapter owns the cadence above: 60-second quiet,
@@ -172,8 +236,10 @@ Outside this module, the Hardcover adapter owns:
    and the read's edition, or `insert_user_book_read` when the entry has no
    open read. Both responses are checked for `error` and for the saved page.
    A missing library entry is inserted with `insert_user_book` at Currently
-   Reading (or Read on finish); an existing entry's status is set on progress
-   and on finish.
+   Reading (or Read on finish); an existing entry's status is written only
+   when the whitelist allows it, the Want-to-Read upgrade on the first
+   progress and the Read override on finish, so Paused, Did Not Finish, and
+   Read entries receive position only.
 
 Cross-device provider links and full sync durability are ticket
 exoshelf-ip6.9. Cross-edition relink is ticket exoshelf-ip6.8: a confirmed

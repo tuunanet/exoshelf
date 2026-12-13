@@ -20,8 +20,11 @@ import type {
   HardcoverPasteRequest,
   HardcoverRatingRequest,
   HardcoverSearchRequest,
+  HardcoverStatusRequest,
+  HardcoverStatusValue,
   HardcoverUserBookRequest,
 } from "../shared/hardcoverRequests";
+import { STATUS_ID_BY_SLUG } from "./hardcoverConstants";
 import type { HardcoverStatus } from "../shared/hardcoverStatus";
 import type { LibraryStorageStats } from "../shared/storageReport";
 import type {
@@ -78,6 +81,7 @@ export interface HardcoverSurface {
   pasteLink(request: HardcoverPasteRequest): Promise<Record<string, never>>;
   readUserBook(request: HardcoverUserBookRequest): Promise<HardcoverUserBook | null>;
   setRating(request: HardcoverRatingRequest): Promise<HardcoverUserBook>;
+  setStatus(request: HardcoverStatusRequest): Promise<HardcoverUserBook>;
   readComparison(request: HardcoverComparisonRequest): Promise<HardcoverComparison>;
   applyMetadata(request: HardcoverApplyMetadataRequest): Promise<HardcoverBookMetadata>;
 }
@@ -156,6 +160,14 @@ function matchRating(value: unknown): number | null {
     throw new SidecarError("invalid rating");
   }
   return value === 0 ? null : value;
+}
+
+/** One of the five canonical slugs the status picker sends; nothing else. */
+function matchStatus(value: unknown): HardcoverStatusValue {
+  if (typeof value !== "string" || !(value in STATUS_ID_BY_SLUG)) {
+    throw new SidecarError("invalid status");
+  }
+  return value as HardcoverStatusValue;
 }
 
 /**
@@ -398,6 +410,15 @@ export function registerIpcHandlers(
       bookUid: matchBookUid(params.bookUid),
       rating: matchRating(params.rating),
     } satisfies HardcoverRatingRequest);
+  });
+
+  register(IPC_CHANNELS.hardcoverSetStatus, async (event, request: unknown) => {
+    requireAppSender(event);
+    const params = matchParams(request);
+    return hardcover.setStatus({
+      bookUid: matchBookUid(params.bookUid),
+      status: matchStatus(params.status),
+    } satisfies HardcoverStatusRequest);
   });
 
   register(IPC_CHANNELS.hardcoverReadComparison, async (event, request: unknown) => {
