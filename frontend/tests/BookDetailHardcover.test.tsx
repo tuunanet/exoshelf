@@ -254,12 +254,21 @@ describe("BookDetail Hardcover matching", () => {
 
     expect(await screen.findByTestId("hardcover-section")).toBeInTheDocument();
     expect(screen.queryByTestId("hardcover-match-panel")).not.toBeInTheDocument();
+    expect(screen.getByTestId("hardcover-section-status-select")).toHaveValue("reading");
     await waitFor(() => {
       expect(hardcoverReadUserBookMock).toHaveBeenCalledWith({
         bookUid: BOOK_UID,
         hardcoverBookId: 501,
       });
     });
+  });
+
+  it("offers no status picker on an unmatched book", async () => {
+    renderDetail(SIGNED_IN);
+
+    expect(await screen.findByTestId("hardcover-match-panel")).toBeInTheDocument();
+    expect(screen.queryByTestId("hardcover-section")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("hardcover-section-status-select")).not.toBeInTheDocument();
   });
 
   it("returns to the match panel when the match disappears after unlink", async () => {
