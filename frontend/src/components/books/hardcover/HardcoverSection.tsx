@@ -46,6 +46,12 @@ export interface HardcoverSectionProps {
 const SYNC_COPY = "Reading progress syncs to Hardcover from this device.";
 
 function formatStatus(status: string): string {
+  // The dropped status arrives as a slug, a label, or DNF; the interface
+  // spells it Did Not Finish.
+  const normalized = status.trim().toLowerCase();
+  if (normalized === "dropped" || normalized === "dnf" || normalized === "did not finish") {
+    return "Did Not Finish";
+  }
   const words = status.replace(/[_-]+/g, " ").trim();
   return words.length === 0 ? status : words.charAt(0).toUpperCase() + words.slice(1);
 }
@@ -283,6 +289,12 @@ export function HardcoverSection({ book, state, onChangeMatch }: HardcoverSectio
             disabled={ratingPending || bookUid === null || !online}
             onRatingChange={changeRating}
           />
+          <p
+            data-testid="hardcover-rating-disclosure"
+            className="mt-1 text-sm text-muted-foreground"
+          >
+            Rating a book that is not in your Hardcover library adds it there as Want to Read.
+          </p>
         </dd>
         <dt className="text-muted-foreground">Hardcover status</dt>
         <dd data-testid="hardcover-section-status">{statusText}</dd>

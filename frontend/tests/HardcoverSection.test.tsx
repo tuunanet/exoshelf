@@ -330,4 +330,20 @@ describe("HardcoverSection", () => {
     expect(screen.queryByText(/notes/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/owned/i)).not.toBeInTheDocument();
   });
+
+  it("spells the dropped status Did Not Finish, whatever form arrives", () => {
+    const slug = renderSection(makeState({ userBook: { rating: 4.5, status: "dropped" } }));
+    expect(screen.getByTestId("hardcover-section-status")).toHaveTextContent("Did Not Finish");
+    slug.unmount();
+
+    renderSection(makeState({ userBook: { rating: 4.5, status: "Dropped" } }));
+    expect(screen.getByTestId("hardcover-section-status")).toHaveTextContent("Did Not Finish");
+    expect(screen.queryByText(/dropped/i)).not.toBeInTheDocument();
+  });
+
+  it("discloses that rating a book adds it to Want to Read", () => {
+    renderSection();
+
+    expect(screen.getByTestId("hardcover-rating-disclosure")).toHaveTextContent(/want to read/i);
+  });
 });
