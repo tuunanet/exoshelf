@@ -305,6 +305,18 @@ One release of a Hardcover book, with its own ISBN, format, publisher and page
 count. A match remembers the one that produced it.
 _Avoid_: edition (unqualified), book file
 
+**Hardcover status**:
+The reader's status for a book on Hardcover, a user-writable remote field
+cached on the provider link, never a local ExoShelf status. Automatic pushes
+may write it only under the whitelist in [PROVIDERS.md](docs/PROVIDERS.md)
+(ADR 0026).
+_Avoid_: reading status (unqualified), local status
+
+**Did Not Finish**:
+The user-facing label for the dropped canonical value. The canonical stored
+value is unchanged.
+_Avoid_: dropped, DNF
+
 **Hardcover switch**:
 The per-device Settings control with three states: off, on and not signed in,
 and signed in. Off hides every Hardcover feature and stops all traffic to
