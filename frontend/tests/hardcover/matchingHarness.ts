@@ -5,7 +5,7 @@ import {
   type HardcoverStateStore,
   type HardcoverStatus,
 } from "../../../electron/main/hardcover";
-import { WANT_TO_READ_LABEL } from "../../../electron/main/hardcoverConstants";
+import { STATUS_LABEL_BY_ID, WANT_TO_READ_LABEL } from "../../../electron/main/hardcoverConstants";
 import { HardcoverMatcher } from "../../../electron/main/hardcoverMatching";
 import { FakeHardcoverServer, type GraphqlResponder } from "./fakeHardcoverServer";
 import { fakeSidecar, type SidecarOptions } from "./fakeSidecar";
@@ -68,15 +68,6 @@ export interface HarnessOptions {
   mutationSelection?: "echo" | "absent";
   mutationData?: "object" | "null";
 }
-
-/** The label Hardcover's site keeps for each status id, used by the fakes. */
-const STATUS_LABELS: Record<number, string> = {
-  1: "Want to Read",
-  2: "Currently Reading",
-  3: "Read",
-  4: "Paused",
-  5: "Did Not Finish",
-};
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -260,7 +251,7 @@ async function answerCatalog(
         bucket.push({
           id: 8100,
           rating: null,
-          status: STATUS_LABELS[Number(object.status_id)] ?? null,
+          status: STATUS_LABEL_BY_ID[Number(object.status_id)] ?? null,
         });
         options.library[bookId] = bucket;
       }

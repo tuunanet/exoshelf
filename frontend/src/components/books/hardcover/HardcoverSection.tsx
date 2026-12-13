@@ -58,8 +58,8 @@ const STATUS_OPTIONS: Array<{ value: HardcoverStatusValue; label: string }> = [
   { value: "dropped", label: "Did Not Finish" },
 ];
 
-/** The cached label or slug, as the picker's stored slug; "" when unmapped. */
-function statusValueOf(status: string | null): string {
+/** The cached label or slug, as the picker's stored slug; null when unmapped. */
+function statusValueOf(status: string | null): HardcoverStatusValue | null {
   const normalized = (status ?? "").trim().toLowerCase();
   if (normalized === "want to read" || normalized === "want_to_read") return "want_to_read";
   if (normalized === "currently reading" || normalized === "reading") return "reading";
@@ -68,7 +68,7 @@ function statusValueOf(status: string | null): string {
   if (normalized === "dropped" || normalized === "dnf" || normalized === "did not finish") {
     return "dropped";
   }
-  return "";
+  return null;
 }
 
 function editionLabel(edition: HardcoverEditionFacts): string {
@@ -97,7 +97,7 @@ export function HardcoverSection({ book, state, onChangeMatch, onFinish }: Hardc
   const [ratingPending, setRatingPending] = useState(false);
   const [positionPending, setPositionPending] = useState(false);
   const [pendingRating, setPendingRating] = useState<number | null | undefined>(undefined);
-  const [pendingStatus, setPendingStatus] = useState<string | null>(null);
+  const [pendingStatus, setPendingStatus] = useState<HardcoverStatusValue | null>(null);
   const [statusPending, setStatusPending] = useState(false);
   const online = useOnlineStatus();
   const bookUid = book.bookUid ?? null;
@@ -181,13 +181,14 @@ export function HardcoverSection({ book, state, onChangeMatch, onFinish }: Hardc
       .finally(() => setRatingPending(false));
   };
 
-  const changeStatus = (slug: string) => {
-    if (bookUid === null) return;
+  const changeStatus = (raw: string) => {
+    const slug = STATUS_OPTIONS.find((option) => option.value === raw)?.value;
+    if (slug === undefined || bookUid === null) return;
     setActionError(null);
     setPendingStatus(slug);
     setStatusPending(true);
     if (slug === "read") onFinish();
-    void hardcoverSetStatus({ bookUid, status: slug as HardcoverStatusValue })
+    void hardcoverSetStatus({ bookUid, status: slug })
       .then((userBook) => setPendingStatus(statusValueOf(userBook.status)))
       .catch((error) => {
         setPendingStatus(null);
@@ -340,10 +341,10 @@ export function HardcoverSection({ book, state, onChangeMatch, onFinish }: Hardc
             aria-label="Hardcover status"
             className="h-8 max-w-56 rounded-md border bg-background px-2 text-sm"
             disabled={statusPending || bookUid === null || !online}
-            value={statusValue}
+            value={statusValue ?? ""}
             onChange={(event) => changeStatus(event.target.value)}
           >
-            {statusValue === "" && (
+            {statusValue === null && (
               <option value="" disabled>
                 Not in your Hardcover library yet
               </option>
