@@ -10,7 +10,6 @@ import {
   WANT_TO_READ_STATUS_ID,
 } from "./hardcoverConstants";
 import { firstMe, numberOrNull } from "./hardcoverFacts";
-import { mutationError } from "./hardcoverProgressRows";
 import type { HardcoverFacts, HardcoverUserBook } from "../shared/hardcoverMatch";
 import type { HardcoverRatingRequest, HardcoverStatusRequest } from "../shared/hardcoverRequests";
 
@@ -98,12 +97,12 @@ export class HardcoverLibrary {
     if (statusId === undefined)
       throw new Error(`Hardcover does not know the status ${request.status}.`);
     const bookId = match.facts.hardcoverBookId;
-    const matchEditionId = match.editionId ?? match.facts.edition?.id ?? null;
+    const editionId = matchEditionId(match);
     const entry = await this.readEntry(bookId);
     const userBook =
       entry === null
-        ? await this.insertStatus(bookId, matchEditionId, statusId, request.status)
-        : await this.updateStatus(entry, matchEditionId, statusId, request.status);
+        ? await this.insertStatus(bookId, editionId, statusId)
+        : await this.updateStatus(entry, editionId, statusId);
     await this.writeUserBook(request.bookUid, userBook);
     return userBook;
   }
@@ -157,7 +156,7 @@ export class HardcoverLibrary {
     bookId: number,
     rating: number,
   ): Promise<HardcoverUserBook> {
-    const editionId = match.editionId ?? match.facts.edition?.id ?? null;
+    const editionId = matchEditionId(match);
     const object: Record<string, unknown> = {
       book_id: bookId,
       status_id: WANT_TO_READ_STATUS_ID,
@@ -167,7 +166,7 @@ export class HardcoverLibrary {
     const data = await this.deps.graphql<Record<string, unknown>>(INSERT_RATED_USER_BOOK_MUTATION, {
       object,
     });
-    return payloadUserBook(mutationPayload(data, "insert_user_book"));
+    return payloadUserBook(mutationPayload(data, "insert_user_book", "rating"));
   }
 
   private async updateRated(
@@ -184,35 +183,32 @@ export class HardcoverLibrary {
         object: { rating },
       },
     );
-    return payloadUserBook(mutationPayload(data, "update_user_book"));
+    return payloadUserBook(mutationPayload(data, "update_user_book", "rating"));
   }
 
   private async insertStatus(
     bookId: number,
     editionId: number | null,
     statusId: number,
-    slug: string,
   ): Promise<HardcoverUserBook> {
     const object: Record<string, unknown> = { book_id: bookId, status_id: statusId };
     if (editionId !== null) object.edition_id = editionId;
     const data = await this.deps.graphql<Record<string, unknown>>(
       INSERT_STATUS_USER_BOOK_MUTATION,
-      { object },
+      {
+        object,
+      },
     );
-    const payload = (data as { insert_user_book?: { id?: unknown } | null }).insert_user_book;
-    if (mutationError(payload) !== null) {
-      throw new Error(`Hardcover could not save your status: ${mutationError(payload)}`);
-    }
-    const id = numberOrNull(payload?.id);
+    const payload = mutationPayload(data, "insert_user_book", "status");
+    const id = numberOrNull(payload.id);
     if (id === null) throw new Error("Hardcover did not return the library entry id.");
-    return { rating: null, status: STATUS_LABEL_BY_ID[statusId] ?? slug, userBookId: id };
+    return { rating: null, status: statusLabelFor(statusId), userBookId: id };
   }
 
   private async updateStatus(
     entry: HardcoverLibraryEntry,
     matchEditionId: number | null,
     statusId: number,
-    slug: string,
   ): Promise<HardcoverUserBook> {
     if (entry.id === null) {
       throw new Error("Hardcover did not return the library entry id for this book.");
@@ -224,11 +220,8 @@ export class HardcoverLibrary {
       UPDATE_USER_BOOK_STATUS_MUTATION,
       { id: entry.id, object },
     );
-    const payload = (data as { update_user_book?: { id?: unknown } | null }).update_user_book;
-    if (mutationError(payload) !== null) {
-      throw new Error(`Hardcover could not save your status: ${mutationError(payload)}`);
-    }
-    return { ...entry.userBook, status: STATUS_LABEL_BY_ID[statusId] ?? slug };
+    mutationPayload(data, "update_user_book", "status");
+    return { ...entry.userBook, status: statusLabelFor(statusId) };
   }
 }
 
@@ -236,23 +229,34 @@ function libraryStatus(row: ReaderUserBookRow): string | null {
   return row.user_book_status?.status ?? row.user_book_status?.slug ?? null;
 }
 
+/** The edition a write targets: the match's edition, else the book's default. */
+function matchEditionId(match: StoredMatch): number | null {
+  return match.editionId ?? match.facts.edition?.id ?? null;
+}
+
+/** The cached label for a validated status id; both status maps cover the same five. */
+function statusLabelFor(statusId: number): string {
+  return STATUS_LABEL_BY_ID[statusId] ?? String(statusId);
+}
+
 interface MutationPayload {
   error?: unknown;
+  id?: number | string | null;
   user_book?: ReaderUserBookRow | null;
 }
 
-function mutationPayload(data: unknown, key: string): MutationPayload {
+function mutationPayload(data: unknown, key: string, noun: string): MutationPayload {
   if (data === null || typeof data !== "object" || Array.isArray(data)) {
-    throw new Error("Hardcover could not save your rating: no response from Hardcover.");
+    throw new Error(`Hardcover could not save your ${noun}: no response from Hardcover.`);
   }
   const payload = (data as Record<string, unknown>)[key];
   if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
-    throw new Error("Hardcover could not save your rating: no response from Hardcover.");
+    throw new Error(`Hardcover could not save your ${noun}: no response from Hardcover.`);
   }
   const typed = payload as MutationPayload;
   const error = typed.error;
   if (error !== null && error !== undefined && String(error).trim() !== "") {
-    throw new Error(`Hardcover could not save your rating: ${String(error)}`);
+    throw new Error(`Hardcover could not save your ${noun}: ${String(error)}`);
   }
   return typed;
 }

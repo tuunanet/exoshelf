@@ -363,11 +363,7 @@ export class HardcoverProgressSync {
     // re-fetch the current remote status so the reader's newest choice on the
     // site wins; when the fetch fails, the cached status drives the whitelist
     // and the position push is never blocked (ADR 0026 D3).
-    const writePlanned =
-      userBookId === null ||
-      (finished
-        ? statusIdOf(statusLabel) !== READ_STATUS_ID
-        : statusIdOf(statusLabel) === WANT_TO_READ_STATUS_ID);
+    const writePlanned = userBookId === null || statusWriteAllowed(finished, statusLabel);
     if (writePlanned && readStateWasCached) {
       try {
         readState = await this.reloadReadState(facts, state);
@@ -399,14 +395,9 @@ export class HardcoverProgressSync {
       readState.statusLabel = statusLabel;
       statusChanged = true;
     } else {
-      // Automatic status writes are a whitelist (ADR 0026): an unset or
-      // Want-to-Read status upgrades to Currently Reading on the first
-      // progress, and an explicit local finish sets Read whatever the old
-      // status was. Paused, Did Not Finish, and Read books get position only.
+      // Paused, Did Not Finish, and Read books get position only (ADR 0026).
       const target = finished ? READ_STATUS_ID : READING_STATUS_ID;
-      const allowed = finished
-        ? statusIdOf(statusLabel) !== READ_STATUS_ID
-        : statusIdOf(statusLabel) === WANT_TO_READ_STATUS_ID;
+      const allowed = statusWriteAllowed(finished, statusLabel);
       if (allowed && statusIdOf(statusLabel) !== target) {
         const object: Record<string, unknown> = { status_id: target };
         if (readState.editionId !== null) object.edition_id = readState.editionId;
@@ -493,4 +484,15 @@ export class HardcoverProgressSync {
     })) as Partial<StoredMatchState> | null;
     return { match: state?.match ?? null, userBook: state?.userBook ?? null };
   }
+}
+
+/**
+ * The automatic status write whitelist (ADR 0026): an explicit local finish
+ * sets Read whatever the old status was, and otherwise only an unset or
+ * Want-to-Read book upgrades to Currently Reading on the first progress.
+ */
+function statusWriteAllowed(finished: boolean, statusLabel: string | null): boolean {
+  return finished
+    ? statusIdOf(statusLabel) !== READ_STATUS_ID
+    : statusIdOf(statusLabel) === WANT_TO_READ_STATUS_ID;
 }
