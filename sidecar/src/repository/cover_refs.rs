@@ -4,7 +4,7 @@
 //! directory the database lived in when the cover was written. When that
 //! directory changes behind the database's back — a snap refresh copying the
 //! data forward into a new per-revision dir being the shipped case
-//! (tuxbooks-osvs) — every stored path goes stale, and the startup sweep then
+//! (exoshelf-osvs) — every stored path goes stale, and the startup sweep then
 //! reads the relocated files as unreferenced and deletes them. Relocation
 //! rewrites each stale row to the current directory when the referenced file
 //! name exists there, strictly before the sweep runs.

@@ -2,7 +2,7 @@ use crate::common::*;
 
 /// Bulk Forget rides through a writer that holds the database past the
 /// pool's busy timeout: the sync engine's drain behaves exactly like this
-/// while a large Reading history is being forgotten (tuxbooks-nj2). One
+/// while a large Reading history is being forgotten (exoshelf-nj2). One
 /// busy error must not abort the run.
 #[tokio::test(flavor = "multi_thread")]
 async fn bulk_forget_survives_writer_contention() {
@@ -61,7 +61,7 @@ async fn bulk_forget_survives_writer_contention() {
 /// `ops/{device_id}/`. Counted through the engine's own op rule — `scan_ops`
 /// for the flat-read name filter, `read_op` for validation — so the count is
 /// what a remote device would pull, never what a raw `read_dir` happens to
-/// list (tuxbooks-a3y).
+/// list (exoshelf-a3y).
 fn book_tombstones(folder: &Path, device_id: &str) -> Vec<String> {
     let prefix = format!("ops/{device_id}/");
     let root = store::resolve_root(folder).expect("sync folder resolves");
@@ -81,7 +81,7 @@ fn book_tombstones(folder: &Path, device_id: &str) -> Vec<String> {
 /// not a synthetic lock: the pass loop captures the seeded progress backlog
 /// plus the forgets' own dirty rows (one transaction per op) while
 /// forget_books writes per book, which is the contention shape of the
-/// reported install (tuxbooks-nj2, ticket tuxbooks-cd0). This test reaches
+/// reported install (exoshelf-nj2, ticket exoshelf-cd0). This test reaches
 /// past the rpc seam for its acceptance facts only: the drained queue and
 /// settled state come from the service's own status, the tombstones from
 /// the ops folder, the trash from the command the renderer calls.
@@ -198,7 +198,7 @@ async fn bulk_forget_survives_a_live_sync_drain() {
 /// leave its op file behind. The folder may only hold ops the ledger owns:
 /// an orphan file makes the row's recapture mint a second op file for the
 /// same write, which is the flaky 101-vs-100 tombstone count CI saw under
-/// load (tuxbooks-a3y). The drain is driven directly because the engine loop
+/// load (exoshelf-a3y). The drain is driven directly because the engine loop
 /// can only reach this interleave by racing its own 2 s poll against the
 /// lock; here the lock is held before the one dirty row exists.
 #[tokio::test(flavor = "multi_thread")]
@@ -282,7 +282,7 @@ async fn a_lost_ledger_write_leaves_no_orphan_tombstone() {
 
 /// Hold the library database's write lock for `secs` — past the pool's 5 s
 /// busy timeout, so writes issued while it is held fail busy — and report
-/// readiness once `BEGIN IMMEDIATE` has landed (tuxbooks-ewu's contention
+/// readiness once `BEGIN IMMEDIATE` has landed (exoshelf-ewu's contention
 /// shape).
 async fn hold_write_lock(db_path: PathBuf, secs: u64, ready: tokio::sync::oneshot::Sender<()>) {
     let mut conn = sqlx::SqliteConnection::connect(&format!("sqlite://{}", db_path.display()))
@@ -303,7 +303,7 @@ async fn hold_write_lock(db_path: PathBuf, secs: u64, ready: tokio::sync::onesho
 /// history's bulk action rides through a busy database; the per-book
 /// command surfaces the error to the renderer immediately, and whether to
 /// retry is the user's decision. Pinning that so widening the scope later
-/// is a deliberate choice (tuxbooks-nj2, ticket tuxbooks-ewu).
+/// is a deliberate choice (exoshelf-nj2, ticket exoshelf-ewu).
 #[tokio::test(flavor = "multi_thread")]
 async fn single_forget_aborts_on_transient_contention() {
     let env = setup().await;

@@ -1,7 +1,7 @@
 """Low-level PDF object building for the book fixtures: raster XObjects,
 outline-tree planning, and the deterministic build_pdf writer shared by
 every generated PDF fixture. Split out of make-fixture.py under the
-500-line policy (tuxbooks-cf2); byte-identical output is load-bearing."""
+500-line policy (exoshelf-cf2); byte-identical output is load-bearing."""
 
 import zlib
 

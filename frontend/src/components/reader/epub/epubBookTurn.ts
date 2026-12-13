@@ -1,5 +1,5 @@
 /**
- * The EPUB turn adapter seam (tuxbooks-9pr.7, spec tuxbooks-9pr → Turn
+ * The EPUB turn adapter seam (exoshelf-9pr.7, spec exoshelf-9pr → Turn
  * adapter): book mode asks it to advance or retreat by one spread, and
  * the engine move is the turn — each call resolves with the settled
  * spread's locator, the report-back the PDF adapter does through its
@@ -14,7 +14,7 @@
  * playground can drive it deterministically. The Stage 1 rotation turn
  * was dropped after UAT (ADR 0011); the spread change is instant, reduced
  * motion or not. A later animated stage swaps in behind the same
- * interface (tuxbooks-2ir) and needs that flag wired.
+ * interface (exoshelf-2ir) and needs that flag wired.
  */
 export interface EpubBookTurnAdapter {
   /**
@@ -47,13 +47,13 @@ export interface EpubBookTurnHost {
   /**
    * Reduced-motion preference as the view read it. The turn settles
    * instantly either way; the flag rides along for stages that animate
-   * (tuxbooks-2ir).
+   * (exoshelf-2ir).
    */
   reducedMotion: boolean;
 }
 
 /**
- * The instant turn adapter (tuxbooks-9pr.7, ADR 0011): one press is one
+ * The instant turn adapter (exoshelf-9pr.7, ADR 0011): one press is one
  * engine move by one spread, settled as soon as the engine settles — no
  * transition, reduced motion or not. A failed move settles nothing: the
  * turn resolves null.

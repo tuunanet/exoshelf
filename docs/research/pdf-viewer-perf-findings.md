@@ -262,7 +262,7 @@ captured; it needs a trace taken during a heavy drag.
 ### Capture evidence (2026-10-24, trusted thumb drag, committed mixed-size fixture)
 
 The owed mixed-size capture exists now as a committed, rerunnable
-procedure (issue tuxbooks-x27.4):
+procedure (issue exoshelf-x27.4):
 
 - **Fixture** `tests/fixtures/books/thumb-capture-mixed.pdf`, sha256
   `4349ac0a7e0c8628ddd0a2d7aad0501f0708504632fb81c93715318476b6b0fb`,
@@ -331,7 +331,7 @@ runs on 2026-10-24, same shape both times:
   trace taken during a heavy drag; both runs lost the same 36-38% of
   predicted travel while corrections were landing.
 
-Fix ticket: tuxbooks-x27.5 (fix only if the user's UAT reproduction
+Fix ticket: exoshelf-x27.5 (fix only if the user's UAT reproduction
 agrees; the capture covers the mixed-size half of the owed evidence).
 
 ### Fix (2026-10-25, branch perf/pdf-thumb-reference)
@@ -418,17 +418,17 @@ the bench rerun rides the next scheduled bench run.
 
 ## Existing tracker issues (adopted into this effort's review)
 
-- `tuxbooks-d4k` (P2): PERF-2 p95 re-baseline at reference conditions.
+- `exoshelf-d4k` (P2): PERF-2 p95 re-baseline at reference conditions.
   Mechanism context: contributor 3 above; baseline feeds its evidence.
-- `tuxbooks-4yc` (P2): stale pre-resize base x1.2 under load in the
+- `exoshelf-4yc` (P2): stale pre-resize base x1.2 under load in the
   wheel-zoom fit pipeline. Confirm against baseline; zoom path, adjacent to
   this effort's symptoms.
-- `tuxbooks-u8q` (P3): an `unloaded` slot after `scrollToSlot` never enters
+- `exoshelf-u8q` (P3): an `unloaded` slot after `scrollToSlot` never enters
   the render window within 60 s on unmodified main. Mechanism context: entry
   paths are the IntersectionObserver sets and the anchor
   (`usePdfVirtualization.ts:40-70`, `PdfReader.tsx:790`); both failing for a
   page is the same family as Symptom 1's starvation. Confirm via baseline.
-- `tuxbooks-j56` (P3): axis-locked wheel scrolling. Confirm relevance;
+- `exoshelf-j56` (P3): axis-locked wheel scrolling. Confirm relevance;
   likely out of scope for these two symptoms.
 
 ## Papers proposals vs this mechanism
@@ -478,7 +478,7 @@ against our own evidence):
    in-flight rasters of the visible page, settles once per page instead of
    per effect re-run, and guarantees a started raster gets blitted. It can
    also add direction-ordered preload (R8).
-3. **Wake safety net (`tuxbooks-u8q`).** `unloaded` was rare on GeoTopo
+3. **Wake safety net (`exoshelf-u8q`).** `unloaded` was rare on GeoTopo
    (1% of samples), but u8q's never-wakes path is the same family.
    Re-check the render window on scroll-stop so a page missed by both
    entry paths cannot stay `unloaded`.

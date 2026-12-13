@@ -1,7 +1,7 @@
 import { nextSpreadPageIndex, previousSpreadPageIndex } from "./pdfLayout";
 
 /**
- * The turn adapter seam (tuxbooks-9pr.5): book mode asks it to advance or
+ * The turn adapter seam (exoshelf-9pr.5): book mode asks it to advance or
  * retreat by one spread and receives the settled spread through its host.
  * The shell's keyboard and the view's edge/corner zones both call the same
  * registered instance, so every turn settles through one path. Stage 1's
@@ -45,7 +45,7 @@ export interface PdfBookTurnHost {
 }
 
 /**
- * Stage 1's instant turn adapter (tuxbooks-9pr): one press steps by
+ * Stage 1's instant turn adapter (exoshelf-9pr): one press steps by
  * spread through the pdfLayout closed forms and settles immediately — no
  * transition, reduced motion or not. The target is computed per call from
  * the host's current page, so a press always sees the latest position.

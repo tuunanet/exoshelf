@@ -1,5 +1,5 @@
 //! Unlinking removes one edition relation and nothing else (ADR 0014 D9,
-//! tuxbooks-qdje.3). The relation is symmetric, so either side can name the
+//! exoshelf-qdje.3). The relation is symmetric, so either side can name the
 //! pair; both books keep every kind of state the link never moved.
 
 mod support;

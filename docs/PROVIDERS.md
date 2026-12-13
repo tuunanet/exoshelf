@@ -126,7 +126,7 @@ finished status never finishes a book locally.
 the stored match from `provider_match_cache`, and records a miss in
 `provider_match_miss`, so auto-match stays quiet for 30 days after a manual
 unlink. It does not call the provider and does not delete remote history.
-Forget (ticket tuxbooks-ip6.7) calls this operation before the durable record
+Forget (ticket exoshelf-ip6.7) calls this operation before the durable record
 goes away. Deleting a durable record without calling it also cascades the local
 link, but Forget must use the explicit operation so the intent is recorded.
 
@@ -176,7 +176,7 @@ Outside this module, the Hardcover adapter owns:
    and on finish.
 
 Cross-device provider links and full sync durability are ticket
-tuxbooks-ip6.9. Cross-edition relink is ticket tuxbooks-ip6.8: a confirmed
+exoshelf-ip6.9. Cross-edition relink is ticket exoshelf-ip6.8: a confirmed
 link only records that two books are editions of one work. It never moves a
 provider link or cached status to the other edition. Moving a link between
 linked editions is its own confirmed action, `move_provider_links`: the

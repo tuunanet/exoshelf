@@ -9,7 +9,7 @@ use super::support::{dirty_count, durable_book, insert_dirty, op_count, pool_in}
 /// op_id, same device, entity, and write-time clock). The seam must re-drive
 /// the recorded op instead of writing a second file for the same write —
 /// two files for one tombstone is the flaky 101-vs-100 count CI saw under
-/// load (tuxbooks-a3y).
+/// load (exoshelf-a3y).
 #[tokio::test]
 async fn a_republished_write_reuses_its_recorded_op() {
     let tmp = tempfile::tempdir().unwrap();

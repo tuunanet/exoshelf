@@ -9,7 +9,7 @@ export function systemPrefersReducedMotion(win: Window): boolean {
 
 /**
  * The OS reduced-motion preference, live. The book view reads it and
- * passes the flag into its turn adapter (spec tuxbooks-9pr → Reduced
+ * passes the flag into its turn adapter (spec exoshelf-9pr → Reduced
  * motion): consumers of the flag never read the media query themselves.
  */
 export function usePrefersReducedMotion(): boolean {

@@ -210,7 +210,7 @@ are a deliberate cycle for the primitives only. A service call into any other
 part of `sync/` is a design change, not a convenience. One such change is
 recorded here: `hash_backfill` names `sync::kind::SyncIssueKind` because
 `repository::sync_issues::record` and `ensure` take the enum instead of a kind
-string (tuxbooks-k3u.9), and the type carries no behavior beyond the closed
+string (exoshelf-k3u.9), and the type carries no behavior beyond the closed
 kind set.
 
 Wiring (sidecar startup, pool init, method registration, IPC channel)

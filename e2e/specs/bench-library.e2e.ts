@@ -13,7 +13,7 @@ import { LIBRARY_CORPUS_BOOK_COUNT, libraryBenchCorpusDir } from "../setup/fixtu
 
 /**
  * Headed, opt-in measurement for the 10,000-book All Books Grid report
- * (tuxbooks-ht9). Run `just bench-library`; E2E setup generates the
+ * (exoshelf-ht9). Run `just bench-library`; E2E setup generates the
  * gitignored corpus with scripts/make-epub-corpus.py and the spec imports it
  * through the real bulk path.
  *

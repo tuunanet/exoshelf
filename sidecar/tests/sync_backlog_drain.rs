@@ -1,4 +1,4 @@
-//! A capture backlog that cannot fit in one pass (tuxbooks-fx2): the
+//! A capture backlog that cannot fit in one pass (exoshelf-fx2): the
 //! engine has to carry dirty rows across passes until the queue is empty,
 //! without dropping or duplicating an operation. Per docs/TESTING.md this
 //! lives in its own file rather than joining the journey suites.

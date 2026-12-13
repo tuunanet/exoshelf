@@ -97,7 +97,7 @@ export const RENDER_MS_SAMPLE_COUNT = 5;
 const RENDER_SETTLE_MS = 150;
 
 /**
- * One render commitment for a fixed set of inputs (issue tuxbooks-x27.2).
+ * One render commitment for a fixed set of inputs (issue exoshelf-x27.2).
  * `cancelled` is set only by genuine supersession (inputs changed) or
  * unmount — never by a budget reshuffle or a scroll-driven region move.
  */
@@ -160,7 +160,7 @@ export interface RegionTarget {
  * The imperative render pipeline, captured per effect run: everything a
  * pass needs to raster, present, and report, without reaching back into
  * the component. Split out of the render effect so each stage stays one
- * readable unit (issue tuxbooks-x27.2).
+ * readable unit (issue exoshelf-x27.2).
  */
 export interface RenderPipeline {
   canvas: HTMLCanvasElement;
@@ -314,7 +314,7 @@ export function presentPrevious(pipeline: RenderPipeline): void {
  * the LATEST region (region moves with scroll; the loop re-reads the ref),
  * and a move during a pass queues the next pass instead of discarding this
  * one. The settle arms once per pass, and a started raster always reaches
- * its blit (issue tuxbooks-x27.2).
+ * its blit (issue exoshelf-x27.2).
  */
 export async function runRenderCommitment(pipeline: RenderPipeline): Promise<void> {
   const { canvas, pageNumber, scale, dpr, preview, renderVariant, bitmapCache, regionMode } =
@@ -338,7 +338,7 @@ export async function runRenderCommitment(pipeline: RenderPipeline): Promise<voi
       const target = regionRef.current;
 
       if (regionMode) {
-        // Region vanished mid-commitment (regionRef zeroed without supersession); a 0x0 clip trips the engine guard (tuxbooks-39o).
+        // Region vanished mid-commitment (regionRef zeroed without supersession); a 0x0 clip trips the engine guard (exoshelf-39o).
         if (!(target.regionWidth > 0) || !(target.regionHeight > 0)) {
           break;
         }

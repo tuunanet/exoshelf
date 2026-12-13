@@ -124,7 +124,7 @@ With sync enabled, Forget is a shared delete. Ordinary annotation and
 collection deletes keep their existing 30-day trash; Forget uses the same
 window for the whole book.
 
-(Amended 2026-11-25, tuxbooks-t9p: A forgotten book whose file is gone is
+(Amended 2026-11-25, exoshelf-t9p: A forgotten book whose file is gone is
 restored with a file the user picks. Bytes matching one of the snapshot's
 content hashes prove the same book, and the file attaches to the restored
 record. Different bytes never merge. ADR 0019's lossless choices apply, and a
@@ -136,7 +136,7 @@ metadata overrides, provider links, and edition links, the same six Locate
 File counts. The sentence "a restore always has exactly one current book to
 attach to" describes only a book forgotten with a file.)
 
-(Amended 2026-11-26, tuxbooks-cb5: A Forgotten books row offers Erase beside
+(Amended 2026-11-26, exoshelf-cb5: A Forgotten books row offers Erase beside
 Restore. Erase discards the snapshot before its 30-day window expires, closing
 the entry with the same shared discard a Keep or Merge publishes, so the
 record and its state cannot come back on any machine.)
@@ -181,7 +181,7 @@ current edition, and left annotations with the original book. The new edition
 started without annotations. Text-anchored annotation migration is a later
 feature.
 
-Amendment (tuxbooks-qdje.4): an edition link is a pure same-work relation,
+Amendment (exoshelf-qdje.4): an edition link is a pure same-work relation,
 navigation and provenance only. It transfers no state, ever. The percentage
 copy and the provider-link and reading-status move described above are
 removed; each edition keeps the reading position, provider link, and
@@ -225,7 +225,7 @@ status, accepts remote updates into durable state, and emits no page-turn
 updates until a file is open. Forget unlinks. This is the contract #281 builds
 on.
 
-Amendment (tuxbooks-qcax.6): queued turns and their acknowledgement also key on
+Amendment (exoshelf-qcax.6): queued turns and their acknowledgement also key on
 `book_uid`, and the acknowledgement is a compare-and-delete on the row's
 `queued_at` so a turn queued during an in-flight request is not lost. The local
 file keeps the reading position; a provider position is applied only by an

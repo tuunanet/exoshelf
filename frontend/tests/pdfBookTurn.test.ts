@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { createInstantPdfBookTurn } from "@/components/reader/pdf/pdfBookTurn";
 
 /**
- * The Stage 1 turn adapter (tuxbooks-9pr.5): advance/retreat step by
+ * The Stage 1 turn adapter (exoshelf-9pr.5): advance/retreat step by
  * spread through the pdfLayout closed forms, the host receives the
  * settled spread as its anchor page, and the reduced-motion flag rides
  * along without the adapter ever reading the media query.

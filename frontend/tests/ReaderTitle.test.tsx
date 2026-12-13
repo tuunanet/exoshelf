@@ -78,7 +78,7 @@ function renderPdfReader() {
   );
 }
 
-describe("Reader header title (tuxbooks-8ahd)", () => {
+describe("Reader header title (exoshelf-8ahd)", () => {
   it("reveals the full title on hover only while it is truncated", async () => {
     renderPdfReader();
     await screen.findByTestId("pdf-canvas");

@@ -115,7 +115,7 @@ pub async fn mark_metadata_available(pool: &SqlitePool, durable_id: i64) -> Resu
 /// End a book's library membership: delete every file row that points at it.
 /// The durable book record, its reading progress, and its annotations stay.
 /// The record keeps the Last known path of the copy the reader opened
-/// (tuxbooks-t9p.1) until a file attaches again.
+/// (exoshelf-t9p.1) until a file attaches again.
 ///
 /// IMMEDIATE, not deferred: the path read must sit in the same write
 /// snapshot as the delete, and a deferred read-then-write upgrade fails
@@ -190,7 +190,7 @@ pub(crate) async fn remember_last_known_path(
 /// Delete one file row (one copy inside a folder being unwatched). When it
 /// was the book's last row, the durable record keeps the Last known path of
 /// the copy the reader opened, which may be another row deleted in the same
-/// unwatch (tuxbooks-t9p.1). IMMEDIATE transaction, like [`delete_book`].
+/// unwatch (exoshelf-t9p.1). IMMEDIATE transaction, like [`delete_book`].
 pub async fn delete_file_row(pool: &SqlitePool, file_id: i64) -> Result<bool, AppError> {
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     let uid: Option<String> = sqlx::query_scalar("SELECT book_uid FROM books WHERE id = ?1")

@@ -79,7 +79,7 @@ export type ReaderFontFamily = EpubFontFamily;
   theme: ReaderTheme;
   layout: ReaderLayout;
   /**
-   * Book mode (spec tuxbooks-9pr): two facing pages instead of one. One
+   * Book mode (spec exoshelf-9pr): two facing pages instead of one. One
    * shared flag for whichever reader is open; for the EPUB the surface
    * derives a paginated two-column flow from it (`epubBookModeLayout`,
    * `epubBookModeColumnCount`) without mutating the stored layout and

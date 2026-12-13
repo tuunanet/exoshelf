@@ -4,11 +4,11 @@ import { seededBookTitles } from "../setup/fixtures.js";
 import { ensureLibrary, closeSettings, openHistory, waitForLibraryView } from "./helpers.js";
 
 /**
- * Forget and restore (ADR 0014 D5, ticket tuxbooks-ip6.7): Forget moves the
+ * Forget and restore (ADR 0014 D5, ticket exoshelf-ip6.7): Forget moves the
  * old identity to the 30-day trash and keeps the library entry under a fresh
  * identity. Reading the fresh book and then restoring offers the deliberate
  * Replace / Keep / Merge choice; Merge keeps the newer progress and both
- * annotations. The restore-with-a-file journeys (tuxbooks-t9p.6) run after
+ * annotations. The restore-with-a-file journeys (exoshelf-t9p.6) run after
  * that test: they re-seed from the library and depend on an empty trash, and
  * the last one erases its entry, then re-imports a fresh copy so the seeded
  * five-book library stays pinned.

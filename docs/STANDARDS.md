@@ -77,7 +77,7 @@ Comments explain a constraint, trap, root cause, or decision that code cannot ex
   engine package (`@embedpdf/pdfium`), its worker module, or its WASM URL
   (`virtual:pdfium-wasm-url`). Reader components depend on the seam's
   re-exported types and helpers, never on an engine directly. ESLint
-  `no-restricted-imports` enforces this (ADR 0002, `tuxbooks-koe.10`); add a
+  `no-restricted-imports` enforces this (ADR 0002, `exoshelf-koe.10`); add a
   new engine package to the rule when the engine changes.
 - React Compiler's rule (`react-hooks/refs`) bans reading refs during render:
   read adapter and feature refs inside event handlers and effects, never in

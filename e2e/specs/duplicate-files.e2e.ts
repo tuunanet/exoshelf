@@ -6,7 +6,7 @@ import { seededBookTitles } from "../setup/fixtures.js";
 import { ensureLibrary, openBookDetail, waitForLibraryView } from "./helpers.js";
 
 /**
- * Duplicate file copies (ADR 0014 D7, ticket tuxbooks-ip6.6): a second file
+ * Duplicate file copies (ADR 0014 D7, ticket exoshelf-ip6.6): a second file
  * with identical bytes joins the existing durable book, the library keeps one
  * entry, the details list both locations, storage counts both files' bytes,
  * and removing one copy leaves the book and its reading state intact.

@@ -1,6 +1,6 @@
 use crate::common::*;
 
-/// The incident trigger (tuxbooks-z67): the folder held operations from an
+/// The incident trigger (exoshelf-z67): the folder held operations from an
 /// older device identity, and a reconnect replayed them as remote changes
 /// onto books whose local state had moved on. Stale identities are expected
 /// to keep accumulating in the folder (no pruning exists today), so the

@@ -14,7 +14,7 @@ use std::time::Duration;
 /// gives up on it. A bulk run shares the database with the sync engine's
 /// drain (one transaction per dirty row; WAL writers serialize), so a busy
 /// write is a "try again in a moment", not a reason to abort a 1,000-book
-/// run halfway (tuxbooks-nj2).
+/// run halfway (exoshelf-nj2).
 const BULK_BUSY_RETRIES: usize = 5;
 const BULK_BUSY_BACKOFF_MS: u64 = 400;
 
@@ -95,7 +95,7 @@ pub async fn unlink_book_edition(
 }
 
 /// Move the provider links one linked edition holds onto the other
-/// (ADR 0014 D9 amendment, tuxbooks-qdje.5). Links, cached statuses, and
+/// (ADR 0014 D9 amendment, exoshelf-qdje.5). Links, cached statuses, and
 /// queued page turns change owners; reading progress never moves. One
 /// repository transaction also clears the moved-off edition's stored match,
 /// stamps its fresh miss, and clears a stale miss on the receiver, so a
@@ -325,7 +325,7 @@ pub async fn forget_books(
 /// The bulk run itself: per book, retry transient write contention with
 /// backoff, count what landed, and abort on anything else. The per-book
 /// forget is injected and the bounds are parameters so the retry branches
-/// stay testable without a database or a minute-long lock (tuxbooks-ewu);
+/// stay testable without a database or a minute-long lock (exoshelf-ewu);
 /// production passes the constants and the real inner forget.
 pub(crate) async fn bulk_forget_run<F, Fut>(
     state: &AppState,

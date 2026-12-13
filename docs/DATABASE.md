@@ -209,7 +209,7 @@ The cached status is provider data, not a second reading status:
 ## Cross-edition links (migration 0024)
 
 A confirmed cross-edition relink records two durable books as editions of
-one work (ADR 0014 D9, tuxbooks-ip6.8). It is informational, never a merge: both
+one work (ADR 0014 D9, exoshelf-ip6.8). It is informational, never a merge: both
 books keep their own `book_records` row, file rows, progress, and annotations.
 
 - `book_edition_links` — `book_uid_a`, `book_uid_b`, `linked_at`, ordered

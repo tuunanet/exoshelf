@@ -1,4 +1,4 @@
--- Durable book records (ADR 0014, epic tuxbooks-ip6).
+-- Durable book records (ADR 0014, epic exoshelf-ip6).
 --
 -- A catalog row is about to become a *file* row: a location inside a watched
 -- folder. The durable book record is the thing that owns identity and, in the

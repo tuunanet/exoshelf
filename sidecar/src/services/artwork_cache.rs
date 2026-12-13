@@ -198,7 +198,7 @@ mod tests {
 
     #[tokio::test]
     async fn sweep_alone_deletes_covers_relocated_under_a_stale_prefix() {
-        // Tombstone for tuxbooks-osvs: after a snap refresh the rows keep
+        // Tombstone for exoshelf-osvs: after a snap refresh the rows keep
         // the old data-dir prefix, so the sweep reads every relocated file
         // as an orphan. Relocation must heal the rows before any sweep.
         let tmp = tempfile::tempdir().unwrap();

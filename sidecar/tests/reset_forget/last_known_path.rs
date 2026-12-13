@@ -1,4 +1,4 @@
-//! The Last known path of a detached record (ADR 0014 D5, tuxbooks-t9p.1).
+//! The Last known path of a detached record (ADR 0014 D5, exoshelf-t9p.1).
 //! When a book's last file row is deleted, the durable record keeps the path
 //! of the copy the reader opened, shows it on the Detached records row, keeps
 //! it through Forget into the trash, and clears it when a file attaches again.

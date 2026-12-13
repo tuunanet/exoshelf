@@ -3,7 +3,7 @@
 Status: accepted
 Date: 2026-10-28
 Decides: how the app separates "what a book file is" from "which reader draws it", and how far the EPUB reader and the PDF reader are expected to generalize
-Relates to: spec `tuxbooks-u67`, deferred capability work `tuxbooks-9xk`, [FORMATS.md](../FORMATS.md), [EPUB.md](../EPUB.md), [PDF.md](../PDF.md)
+Relates to: spec `exoshelf-u67`, deferred capability work `exoshelf-9xk`, [FORMATS.md](../FORMATS.md), [EPUB.md](../EPUB.md), [PDF.md](../PDF.md)
 
 ## Context
 
@@ -65,6 +65,6 @@ ADRs 0003 and 0004.
   supported extension, so the serializer treats `None` as an error rather than
   mislabeling the book.
 - Deferred: the reader's scattered `isPdf`/`isEpub` checks still branch on
-  format (`tuxbooks-9xk`). Revisit when a second reflowable format is scoped,
+  format (`exoshelf-9xk`). Revisit when a second reflowable format is scoped,
   because that is when the capability set becomes knowable.
 - The onboarding checklist lives in [FORMATS.md](../FORMATS.md).

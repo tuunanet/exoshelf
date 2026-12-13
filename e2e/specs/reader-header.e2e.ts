@@ -6,7 +6,7 @@ import { seededBookTitles } from "../setup/fixtures.js";
 import { openInReader, returnToLibrary } from "./helpers.js";
 
 /**
- * Reader header geometry (issue tuxbooks-8ahd): the book title shares one
+ * Reader header geometry (issue exoshelf-8ahd): the book title shares one
  * header row with the reader controls, so at any window width its box must
  * stay clear of both control groups, stay centered on the header, and
  * truncate progressively instead of overlapping — the full title stays
@@ -15,7 +15,7 @@ import { openInReader, returnToLibrary } from "./helpers.js";
  * This needs the real layout engine: the failure mode is a box intersection
  * between the centered title and the fixed-width control groups, which no
  * mocked DOM can reproduce (same reasoning as the library grid geometry
- * suite, tuxbooks-on71).
+ * suite, exoshelf-on71).
  */
 
 interface Rect {

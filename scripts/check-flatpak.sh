@@ -70,7 +70,7 @@ flatpak --user install -y --noninteractive "$bundle" ||
   fail "flatpak install failed (unresolvable runtime refs? log above)"
 
 # --- boot probe ----------------------------------------------------------------
-# The tuxbooks-0f36.5-proven pattern (scripts/check-appimage.sh):
+# The exoshelf-0f36.5-proven pattern (scripts/check-appimage.sh):
 # EXOSHELF_BOOT_PROBE=1 with scratch TEST_DATABASE_PATH / TEST_LIBRARY_PATH
 # and a bounded timeout; a healthy run prints "[boot] renderer mounted" and
 # the exoshelf:// probe results, then quits (EXOSHELF_BOOT_PROBE=1 exits after
@@ -84,7 +84,7 @@ flatpak --user install -y --noninteractive "$bundle" ||
 # The session bus wraps only the probe. Running install and probe under one
 # continuous bus hung the app on GitHub runners (silent 180s, then
 # "error: app ... not installed") while the same bundle booted fine when
-# the probe ran under a fresh bus (v0.2.4, bd tuxbooks-k7ld), so
+# the probe ran under a fresh bus (v0.2.4, bd exoshelf-k7ld), so
 # dbus-run-session starts here, after the install.
 boot_log="$work/boot.log"
 mkdir -p "$probe_home/library"

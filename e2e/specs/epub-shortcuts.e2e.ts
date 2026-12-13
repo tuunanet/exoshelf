@@ -46,7 +46,7 @@ test("panel shortcuts work with focus inside the EPUB content frame", async ({ p
   } finally {
     // The seeded phase shares one app per worker: even a failed run must
     // end in the library so the next spec's waitForLibraryView finds it
-    // (issue tuxbooks-k5m).
+    // (issue exoshelf-k5m).
     await ensureLibrary(page);
   }
 });

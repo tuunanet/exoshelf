@@ -11,7 +11,7 @@ import {
 } from "./library-thumb-harness.js";
 
 /**
- * Regression test for tuxbooks-y9s: on the 10,000-book All Books Grid, a
+ * Regression test for exoshelf-y9s: on the 10,000-book All Books Grid, a
  * held native scrollbar-thumb drag diverges from the cursor's y position
  * over long scrolls — the thumb lags the cursor by hundreds of track px and
  * can stop following entirely mid-drag.
@@ -44,7 +44,7 @@ import {
  * geometry is deterministic.
  */
 
-test.describe.serial("10,000-book scrollbar thumb drag (tuxbooks-y9s)", () => {
+test.describe.serial("10,000-book scrollbar thumb drag (exoshelf-y9s)", () => {
   // One app per file, tests in order: the import lands once; later tests skip.
   let importedOnce = false;
 

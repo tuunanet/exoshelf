@@ -10,7 +10,7 @@ permission set; updates through Flathub's `x-checker-data` bot; and app
 data separated per delivery format with a documented copy-over
 Relates to: ADR 0020 (the snap, the previous channel decision),
 `docs/SUPPLY_CHAIN.md` (S-1), `docs/RELEASE.md` ("Deliberate deferrals",
-the Flatpak bullet this reverses; the app-ID table), bd tuxbooks-0f36
+the Flatpak bullet this reverses; the app-ID table), bd exoshelf-0f36
 Supersedes: the "Flatpak: not planned" bullet in `docs/RELEASE.md`
 "Deliberate deferrals"
 
@@ -107,7 +107,7 @@ one-time copy-over, documented.
   buildbot builds it, then a manual review of metadata, permissions, and
   desktop integration that runs days to weeks. Until the app is live, the
   README and RELEASE.md keep their current claims; flipping them is a
-  later ticket gated on acceptance (bd tuxbooks-0f36.7).
+  later ticket gated on acceptance (bd exoshelf-0f36.7).
 - The runtime pins a date: `org.freedesktop` 26.08 is supported to
   2028-09, and bumping it before then is deliberate maintenance.
 - There is one more metainfo variant, and it diverges from the native one
@@ -119,11 +119,11 @@ one-time copy-over, documented.
 ## Update: self-distribution, Flathub store deferred (2026-12-04)
 
 The channel decision changed the same day: the Flathub store submission is
-deferred (bd tuxbooks-0f36.6), and the Flatpak ships as a
-self-distributed GitHub release artifact instead (bd tuxbooks-0f36.8).
+deferred (bd exoshelf-0f36.6), and the Flatpak ships as a
+self-distributed GitHub release artifact instead (bd exoshelf-0f36.8).
 The cause is Flathub's Generative AI policy, which forbids AI-authored
 content in submitted manifests: the manifest recipe here is
-agent-validated (tuxbooks-0f36.5), and re-authoring the submitted
+agent-validated (exoshelf-0f36.5), and re-authoring the submitted
 manifest by hand is the user's call, not the agent's. The submission can
 be revisited when the policy changes or that re-authoring happens.
 

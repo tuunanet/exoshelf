@@ -3,7 +3,7 @@
 Status: accepted
 Date: 2026-10-27
 Decides: whether the EPUB book-mode turn animates in Stage 1, and what any future animated EPUB turn has to solve
-Relates to: spec `tuxbooks-9pr`, `tuxbooks-9pr.7`, `tuxbooks-2ir`, `docs/EPUB.md`, pagecurl-gl `docs/research/exoshelf-integration-findings.md`
+Relates to: spec `exoshelf-9pr`, `exoshelf-9pr.7`, `exoshelf-2ir`, `docs/EPUB.md`, pagecurl-gl `docs/research/exoshelf-integration-findings.md`
 
 ## Context
 
@@ -72,7 +72,7 @@ The view still reads `usePrefersReducedMotion` and passes the flag into the
 adapter, and the adapter still never reads the media query itself. Both paths
 behave the same today; the flag is plumbing for Stage 2's renderer.
 
-**D5. The animated EPUB turn reopens as `tuxbooks-2ir`.**
+**D5. The animated EPUB turn reopens as `exoshelf-2ir`.**
 That ticket carries the visual target and the constraints above.
 
 ## Considered options
@@ -98,17 +98,17 @@ Pick A or B, rebuild the animation behind `EpubBookTurnAdapter`
 (`reducedMotion`, `advance()`, `retreat()` resolving the settled locator), and
 keep the instant path as the reduced-motion and capture-failure fallback. The
 zone, keyboard, and preference plumbing from D3 are the attachment points and
-should not need to change. Follow `tuxbooks-2ir` for the acceptance criteria.
+should not need to change. Follow `exoshelf-2ir` for the acceptance criteria.
 
 ## Consequences
 
 - PDF and EPUB book mode now behave the same: the spread changes instantly,
   and reduced motion runs the same code path as everything else.
 - Stories 22 and 23 of the spec (EPUB turn animation, suppressed under reduced
-  motion) are not delivered in Stage 1. The spec ticket and `tuxbooks-9pr.7`
+  motion) are not delivered in Stage 1. The spec ticket and `exoshelf-9pr.7`
   carry comments recording the supersession.
 - Nothing in the app animates a page turn until Stage 2: `pagecurl-gl` for PDF,
-  `tuxbooks-2ir` for EPUB.
+  `exoshelf-2ir` for EPUB.
 - About 300 lines of phase, timer, and keyframe code left the tree.
 
 ## Evidence
@@ -130,4 +130,4 @@ should not need to change. Follow `tuxbooks-2ir` for the acceptance criteria.
 - `e2e/specs/book-mode.e2e.ts`: the MutationObserver phase log became a
   `turnPhaseAttributes` counter that reads 0 right after a zone click and after
   the position moves, and the reduced-motion emulation case still runs.
-- The constraint analysis in Context is recorded for Stage 2 in `tuxbooks-2ir`.
+- The constraint analysis in Context is recorded for Stage 2 in `exoshelf-2ir`.

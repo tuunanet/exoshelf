@@ -1,5 +1,5 @@
 //! Provider match cache, miss cache, and cover/page-count commands
-//! (tuxbooks-qcax.3): the JSON-RPC methods the Hardcover adapter and the
+//! (exoshelf-qcax.3): the JSON-RPC methods the Hardcover adapter and the
 //! renderer drive. No network call anywhere.
 
 mod support;

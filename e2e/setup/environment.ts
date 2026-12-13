@@ -143,7 +143,7 @@ function generateLibraryBenchCorpus(): void {
 }
 
 /**
- * Same corpus shape for the thumb-drag regression loop (tuxbooks-y9s), but
+ * Same corpus shape for the thumb-drag regression loop (exoshelf-y9s), but
  * without covers: card geometry is CSS-fixed, and the cheaper import keeps
  * the regression loop quick.
  *

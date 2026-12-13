@@ -1,10 +1,10 @@
-//! Confirmed cross-edition links (ADR 0014 D9, ticket tuxbooks-ip6.8).
+//! Confirmed cross-edition links (ADR 0014 D9, ticket exoshelf-ip6.8).
 //!
 //! Two different editions stay two durable books. Linking them records the
 //! relation and nothing else: progress, provider links, annotations, files,
 //! collections, and metadata overrides all stay where they are. Moving a
 //! provider link between linked editions is a separate, explicit action
-//! (ADR 0014 D9 amendment, tuxbooks-qdje.5).
+//! (ADR 0014 D9 amendment, exoshelf-qdje.5).
 
 use std::collections::BTreeMap;
 
@@ -139,7 +139,7 @@ pub async fn unlink_editions(
 }
 
 /// Move every provider link one edition holds onto its linked edition
-/// (ADR 0014 D9 amendment, tuxbooks-qdje.5). Each link changes owner with its
+/// (ADR 0014 D9 amendment, exoshelf-qdje.5). Each link changes owner with its
 /// cached status and its queued page turn, atomically; reading progress,
 /// annotations, and files never move. Rejected when the pair is not linked,
 /// the source holds no provider link, or the target already tracks the same

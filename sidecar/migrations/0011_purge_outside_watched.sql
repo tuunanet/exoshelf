@@ -1,4 +1,4 @@
--- One-time purge (epic tuxbooks-7dx): the library is a strict mirror of the
+-- One-time purge (epic exoshelf-7dx): the library is a strict mirror of the
 -- watched folders. Books already sitting outside every watched location —
 -- left over from the retired loose-books behaviour — leave the catalog on
 -- this upgrade. Files on disk are never touched; only catalog rows go, and

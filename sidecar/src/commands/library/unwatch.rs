@@ -47,7 +47,7 @@ impl Drop for UnwatchBlockGuard {
 /// folders were actually listed.
 ///
 /// Per book the doomed rows are deleted unavailable-first, reader's-copy-last
-/// (tuxbooks-t9p.1): a single-row delete remembers the path only when it
+/// (exoshelf-t9p.1): a single-row delete remembers the path only when it
 /// empties the book, so folder order must not decide which copy is remembered.
 ///
 /// A folder inside another watched folder is refused (ADR 0010). The folder

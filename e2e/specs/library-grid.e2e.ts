@@ -6,7 +6,7 @@ import { libraryDir } from "../setup/environment.js";
 import { repoRoot } from "../setup/fixtures.js";
 
 /**
- * Library grid card geometry (tuxbooks-on71, exoshelf#499).
+ * Library grid card geometry (exoshelf-on71, exoshelf#499).
  *
  * Blink lays out a <button> shrink-to-fit, floored at its content's
  * min-content width. The card's button has no intrinsic width of its own, so

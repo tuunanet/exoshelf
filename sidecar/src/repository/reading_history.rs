@@ -36,7 +36,7 @@ pub async fn list(
 
 /// Drop the stale file rows and record the entry that owns the picked bytes,
 /// in one transaction. The durable record stays for Reading history and keeps
-/// the Last known path of the copy the reader opened (tuxbooks-t9p.1).
+/// the Last known path of the copy the reader opened (exoshelf-t9p.1).
 /// IMMEDIATE, not deferred, like the other deletion sites: the read-then-write
 /// must sit in one write snapshot (watcher, sync pass).
 pub async fn detach_duplicate(

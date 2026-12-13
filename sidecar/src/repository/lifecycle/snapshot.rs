@@ -131,7 +131,7 @@ pub(super) struct SnapshotRow {
     pub(super) expires_at: String,
 }
 
-// Shared Forget and restore (ADR 0014 D3/D5, ticket tuxbooks-ip6.9)
+// Shared Forget and restore (ADR 0014 D3/D5, ticket exoshelf-ip6.9)
 // ---------------------------------------------------------------------------
 
 pub(super) fn parse_snapshot(json: &str) -> Result<BookSnapshot, AppError> {
@@ -154,7 +154,7 @@ pub async fn shared_snapshot_json(
     let mut snapshot = parse_snapshot(local_json)?;
     snapshot.book_id = 0;
     snapshot.providers.clear();
-    // The Last known path is machine-local (tuxbooks-t9p.1): it names this
+    // The Last known path is machine-local (exoshelf-t9p.1): it names this
     // machine's folders, so it never crosses the sync boundary.
     snapshot.book.last_known_path = None;
     for collection in &mut snapshot.collections {

@@ -1,5 +1,5 @@
 -- Forgettable books and their 30-day restore snapshot (ADR 0014 D5,
--- ticket tuxbooks-ip6.7).
+-- ticket exoshelf-ip6.7).
 --
 -- Forget removes a durable book's identity and state and, when the book still
 -- has a file row, rebinds that file to a fresh identity so the library entry

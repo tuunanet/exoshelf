@@ -1,4 +1,4 @@
--- Matched provider edition and the "nothing found" cache (tuxbooks-qcax.3).
+-- Matched provider edition and the "nothing found" cache (exoshelf-qcax.3).
 --
 -- `provider_match_cache` stores, beside the provider link, the matched remote
 -- edition and the facts the Hardcover section renders from it (JSON), plus the

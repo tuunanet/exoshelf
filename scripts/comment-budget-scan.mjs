@@ -1,4 +1,4 @@
-// Comment scanning for the per-file comment budget (tuxbooks-hxl).
+// Comment scanning for the per-file comment budget (exoshelf-hxl).
 //
 // Kept separate from the gate so each file stays under the repo's 500-line
 // limit. The lexers skip strings, templates, raw strings, chars, lifetimes,

@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 use sqlx::SqlitePool;
 
 /// The portable shared snapshot shape: every field `BookSnapshot`
-/// declares, exactly as a peer writes it (tuxbooks-5a1).
+/// declares, exactly as a peer writes it (exoshelf-5a1).
 fn shared_json(uid: &str, title: &str) -> String {
     json!({
         "book_id": 7,
@@ -67,7 +67,7 @@ async fn reload_marker(pool: &SqlitePool) -> Option<String> {
 /// A shared Forget and a shared restore both take a record away from the
 /// renderer: the forgotten one, then the fresh identity the restore
 /// replaces. Neither can be spelled as a per-book upsert, so both have to
-/// leave the reload marker for the pass to flush (tuxbooks-jpj).
+/// leave the reload marker for the pass to flush (exoshelf-jpj).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_shared_forget_and_restore_ask_for_a_library_reload() {
     let tmp = tempfile::tempdir().unwrap();
@@ -142,7 +142,7 @@ async fn snapshot_with_unknown_fields_still_applies() {
 /// A snapshot missing a required field must degrade into a visible
 /// issue on the forget path, with the delete still applied, and into an
 /// Err on the restore path (the project layer turns that into
-/// `book_lifecycle_failed`, pinned by tuxbooks-z67). Never a crash and
+/// `book_lifecycle_failed`, pinned by exoshelf-z67). Never a crash and
 /// never a half-written row.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_snapshot_missing_a_required_field_degrades_to_an_issue() {
@@ -190,7 +190,7 @@ async fn a_snapshot_missing_a_required_field_degrades_to_an_issue() {
 }
 /// The 30-day promise (ADR 0014 D5): an expired entry leaves the
 /// trash listing and cannot be restored by id, while a live entry
-/// still restores (tuxbooks-9fk).
+/// still restores (exoshelf-9fk).
 #[tokio::test(flavor = "multi_thread")]
 async fn expired_trash_is_hidden_and_unrestorable() {
     let tmp = tempfile::tempdir().unwrap();
@@ -297,7 +297,7 @@ async fn list_trash_reports_whether_the_replacement_still_has_a_file() {
 }
 
 /// A trash row snapshotted before the Last known path existed stays
-/// readable and simply has no path (tuxbooks-t9p.1). One bad row must not
+/// readable and simply has no path (exoshelf-t9p.1). One bad row must not
 /// fail the whole listing.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_trash_row_from_before_the_last_known_path_stays_readable() {
@@ -325,7 +325,7 @@ async fn a_trash_row_from_before_the_last_known_path_stays_readable() {
 
 /// The machine-portable snapshot that sync exchanges carries no Last known
 /// path: the folder names of one machine never cross to another
-/// (tuxbooks-t9p.1).
+/// (exoshelf-t9p.1).
 #[tokio::test(flavor = "multi_thread")]
 async fn the_shared_snapshot_strips_the_last_known_path() {
     let tmp = tempfile::tempdir().unwrap();

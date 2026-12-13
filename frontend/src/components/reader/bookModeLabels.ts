@@ -1,5 +1,5 @@
 /**
- * Shared book-mode labels (tuxbooks-9pr review): the EPUB and PDF book
+ * Shared book-mode labels (exoshelf-9pr review): the EPUB and PDF book
  * surfaces must read the same to assistive tech, and the E2E journey
  * asserts the same strings, so one module owns them — imported by both
  * readers, their zones, their tests, and e2e/specs/book-mode.e2e.ts.

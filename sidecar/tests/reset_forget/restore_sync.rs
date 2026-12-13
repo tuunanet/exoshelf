@@ -1,4 +1,4 @@
-//! Restore-plus-attach with sync connected (tuxbooks-t9p.4). The mirror's
+//! Restore-plus-attach with sync connected (exoshelf-t9p.4). The mirror's
 //! tombstone for the forgotten uid stays open until a pass publishes the
 //! restore; the combined command must close it before the picked file's
 //! hash is bound, or the file lands on a freshly minted identity.

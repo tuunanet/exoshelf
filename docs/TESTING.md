@@ -164,12 +164,12 @@ phases:
 | security (`test:security`)                             | `epub-content-security.e2e.ts`, `app-hardening.e2e.ts` | hostile EPUBs generated at runtime: a scripted book opens with its scripts inert, a book carrying active content opens with sanitized CSP-fenced frames and no completed external request (#82); X-1..X-5 window hardening on the production load path — no Node.js in the renderer, the app CSP enforcing, permissions denied by default with fullscreen granted to the reader, unsafe `window.open` spawning nothing, top-frame navigation unable to leave the app origin (#85) | the hostile books must never appear in the seeded suites' book counts                                                                                                                                                                       |
 | seeded (`test:seeded`, `E2E_SEED_LIBRARY=1`)           | ten specs, below                                       | imports the committed fixtures (`minimal.epub`, `minimal.pdf`, `large.pdf` — 100 pages with a nested 15-entry outline, `mixed.pdf` — six page sizes, `long-title.pdf` — a real-world-length title) on startup and exercises the readers on them                                                                                                                                                                                                                                   | —                                                                                                                                                                                                                                           |
 | collections (`test:collections`, `E2E_SEED_LIBRARY=1`) | `collections-journey.e2e.ts`                           | create, pin and unpin, drag reorder inside Pinned and across the Pinned/Unpinned boundary, Ctrl/Shift multi-select and the union title, Added-to-collection sorting, rename, confirmed delete, command-palette collection selection; a relaunch proves the per-device pin state and custom order persist                                                                                                                                                                          | the restart closes and relaunches the worker's app                                                                                                                                                                                          |
-| grid (`test:grid`)                                     | `library-grid.e2e.ts`                                  | card geometry invariants in the real grid (tuxbooks-on71): two PDFs whose embedded titles drive the card — one unbreakable token, one two letters, both without a cover (the phase has no PDFium) — must render buttons exactly as wide as their cell, with no card painted over another; Chromium sizes a `<button>` shrink-to-fit floored at its content's min-content width, so this needs the real layout engine                                                              | the runtime imports must not shift the seeded suites' book counts                                                                                                                                                                           |
+| grid (`test:grid`)                                     | `library-grid.e2e.ts`                                  | card geometry invariants in the real grid (exoshelf-on71): two PDFs whose embedded titles drive the card — one unbreakable token, one two letters, both without a cover (the phase has no PDFium) — must render buttons exactly as wide as their cell, with no card painted over another; Chromium sizes a `<button>` shrink-to-fit floored at its content's min-content width, so this needs the real layout engine                                                              | the runtime imports must not shift the seeded suites' book counts                                                                                                                                                                           |
 
 Seeded specs and what they pin:
 
 - `books.e2e.ts` — library navigation: cards, stats, EPUB detail, PDF reader shell.
-- `reader-header.e2e.ts` — reader header title geometry: the long-title fixture's box stays clear of both control groups and centered on the header at every window width down to the 900×600 floor, truncates at the measured cap, and reveals the full title on hover (tuxbooks-8ahd).
+- `reader-header.e2e.ts` — reader header title geometry: the long-title fixture's box stays clear of both control groups and centered on the header at every window width down to the 900×600 floor, truncates at the measured cap, and reveals the full title on hover (exoshelf-8ahd).
 - `engine-smoke.e2e.ts` — each renderer initializes end to end (engine ready → metadata/geometry → visible content → location/progression); PDF adds worker-asset reachability, page navigation, zoom. Fails fast when an engine or asset breaks.
 - `pdf-reader.e2e.ts` — fit-width canvas geometry, scroll-driven page tracking, bounded canvas count while scrolling a 100-page document with eviction, deep-zoom position preservation, mixed page sizes, outline navigation, the bounded virtualized thumbnails sidebar with current-page synchronization, reopen-restore persistence, bitmap-cache budget after the scroll-oscillation stress.
 - `epub-reader.e2e.ts` — chapter navigation, arrow-key page turns, MathML, appearance preferences, reopen-restore, in-book search, exact-locator persistence (the engine's CFI captured before close must come back identical on reopen).
@@ -215,14 +215,14 @@ sidecar the recipe uses is slower), so a single bulk call cannot clear the
 guard. Import big corpora one partitioned subdirectory per call — the pattern
 in `generateLibraryThumbCorpus` (e2e/setup/environment.ts); per-file calls are
 quadratic because each file's parent takes the folder treatment. The bench
-spec's own single-call import exceeds the guard as written (tuxbooks-grk).
+spec's own single-call import exceeds the guard as written (exoshelf-grk).
 Timings carry no machine-independent assertion; set `BENCH_ENFORCE_P95_MS` to
 enforce one locally (`BENCH_ENFORCE_P95_MS=32 just bench-library`).
 
 ### Scrollbar thumb-drag regression (opt-in)
 
 `just test-e2e-library-thumb` is the regression loop for the 10,000-book
-scrollbar thumb fix (tuxbooks-y9s): a trusted grab of the Grid's real native
+scrollbar thumb fix (exoshelf-y9s): a trusted grab of the Grid's real native
 scrollbar thumb, dragged the length of the track downward from the top and
 upward from the bottom (on a freshly remounted view), asserting the thumb
 stays under the held cursor — the unfixed build diverged hundreds of track px
@@ -261,7 +261,7 @@ finishes so a late failure or worker restart cannot wipe earlier results,
 plus one summary line per run in `bench-trend.jsonl` for drift comparison.
 Timing thresholds are opt-in (`BENCH_ENFORCE_P95_MS`) — never CI policy.
 
-### Thumb-drag capture (opt-in, issue tuxbooks-x27.4)
+### Thumb-drag capture (opt-in, issue exoshelf-x27.4)
 
 `just test-e2e-capture` runs `thumb-drag-capture.e2e.ts` against a one-book
 scratch library: the committed mixed-size fixture

@@ -19,11 +19,11 @@ import type { BookFormat } from "@/types/domain";
  * Only this module's worker imports the `@embedpdf/pdfium` package, so no
  * reader component touches an engine.
  *
- * Open, page sizes, whole-page raster, range-backed open (`tuxbooks-koe.5`),
- * viewport-clipped region render at device resolution (`tuxbooks-koe.6`),
+ * Open, page sizes, whole-page raster, range-backed open (`exoshelf-koe.5`),
+ * viewport-clipped region render at device resolution (`exoshelf-koe.6`),
  * structured-text lines for the text layer, selection, and in-book search
- * (`tuxbooks-koe.7`), the document outline (`tuxbooks-koe.8`), and the dark
- * colour scheme (`tuxbooks-koe.9`). The seam's `smartColors` palette is mapped
+ * (`exoshelf-koe.7`), the document outline (`exoshelf-koe.8`), and the dark
+ * colour scheme (`exoshelf-koe.9`). The seam's `smartColors` palette is mapped
  * onto PDFium's `FPDF_COLORSCHEME` (`colorSchemeFromPalette`), which recolors
  * path and text categories while leaving images intact.
  */

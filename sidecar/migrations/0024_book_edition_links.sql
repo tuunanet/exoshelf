@@ -1,4 +1,4 @@
--- Confirmed cross-edition links (ADR 0014 D9, ticket tuxbooks-ip6.8).
+-- Confirmed cross-edition links (ADR 0014 D9, ticket exoshelf-ip6.8).
 --
 -- Two different editions of one work stay two durable books. This table only
 -- records that the user confirmed they belong together; it never merges

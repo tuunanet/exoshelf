@@ -1,7 +1,7 @@
 //! A shared Forget or restore deletes the record the other machine's renderer
 //! is showing, and the book can come back under a different public id. No
 //! per-book upsert can drop that card, so the pass that applies one has to ask
-//! for the settled list, or the file shows up twice (tuxbooks-jpj).
+//! for the settled list, or the file shows up twice (exoshelf-jpj).
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};

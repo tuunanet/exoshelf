@@ -9,7 +9,7 @@ import { PdfiumEngine, type PageClip } from "@/lib/pdf/pdfiumCore";
 import { colorSchemeFromPalette, hexToRgb01, type Rgb } from "@/lib/pdf/smartColors";
 
 /**
- * Real PDFium-WASM integration (tuxbooks-koe.5, .7, .8). Loading the browser
+ * Real PDFium-WASM integration (exoshelf-koe.5, .7, .8). Loading the browser
  * build under vitest's jsdom is impractical (the Emscripten glue wants a
  * Worker or Node fs), so this test runs in the Node environment against the
  * package's Node build and drives the same `PdfiumEngine` the worker uses:

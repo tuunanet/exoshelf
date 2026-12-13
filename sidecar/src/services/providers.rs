@@ -35,7 +35,7 @@ pub async fn list_links(pool: &SqlitePool, book_uid: &str) -> Result<Vec<Provide
     providers::list_links(pool, book_uid).await
 }
 
-/// Unlink one provider. Called by Forget (ticket tuxbooks-ip6.7) before the
+/// Unlink one provider. Called by Forget (ticket exoshelf-ip6.7) before the
 /// durable record goes away; it removes only local state, never the provider's
 /// remote history.
 pub async fn unlink_book(

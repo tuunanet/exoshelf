@@ -1,6 +1,6 @@
 /**
  * Regression test for the bench report writer (e2e/setup/bench-report.ts,
- * issue tuxbooks-x27.1). Runs in the seeded phase so it executes on every
+ * issue exoshelf-x27.1). Runs in the seeded phase so it executes on every
  * `just test-e2e`; it needs no app, so it imports Playwright's base test —
  * the electron-app fixture's auto fixtures would launch the app for a test
  * that only touches files.

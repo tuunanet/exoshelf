@@ -179,9 +179,9 @@ async fn upgrade_preserves_mirror_clocks_and_does_not_rebaseline() {
 }
 
 /// Migration 0029 heals the id-0 book_records row a sync-replayed restore
-/// created on the affected install (tuxbooks-kcm): rows with id <= 0 re-id
+/// created on the affected install (exoshelf-kcm): rows with id <= 0 re-id
 /// to MAX(id)+1, the row keeps its identity and state, and a healthy row is
-/// untouched. Built with the migrator-through pattern (tuxbooks-qsj), so
+/// untouched. Built with the migrator-through pattern (exoshelf-qsj), so
 /// the next data-heal migration can copy this test as-is.
 #[tokio::test(flavor = "multi_thread")]
 async fn migration_0029_reids_a_zero_book_record_row() {

@@ -3,7 +3,7 @@ import { describe, expect, test } from "vite-plus/test";
 import { PdfRangeSource, type RangeFetcher } from "@/lib/pdf/pdfRangeSource";
 
 /**
- * The PDFium range source (tuxbooks-koe.5): a bounded read-ahead chunk cache
+ * The PDFium range source (exoshelf-koe.5): a bounded read-ahead chunk cache
  * over range requests. The tests use an injected fetcher, so they pin the
  * cache's external behaviour (chunk reuse, LRU bound, never reading the whole
  * file) without a worker or the `exoshelf://` handler.

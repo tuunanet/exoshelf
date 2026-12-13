@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Per-file explanatory comment budget (tuxbooks-hxl).
+// Per-file explanatory comment budget (exoshelf-hxl).
 //
 // Counts comment lines in tracked Rust and TypeScript files and enforces a
 // flat cap of CAP. A file already over the cap at the merge base may stay at

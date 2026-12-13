@@ -1,5 +1,5 @@
 //! Matched-edition, miss-cache, and cover-cache commands — the RPC surface
-//! the Hardcover adapter and the renderer drive (tuxbooks-qcax.3).
+//! the Hardcover adapter and the renderer drive (exoshelf-qcax.3).
 
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
