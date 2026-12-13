@@ -29,6 +29,7 @@ export function createHardcoverSurface(
     pasteLink: (request) => matcher.pasteLink(request),
     readUserBook: (request) => matcher.readUserBook(request),
     setRating: (request) => matcher.setRating(request),
+    setStatus: (request) => matcher.setStatus(request),
     readComparison: (request) => compare.readComparison(request),
     applyMetadata: (request) => compare.applyMetadata(request),
   };

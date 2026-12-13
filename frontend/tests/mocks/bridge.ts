@@ -6,6 +6,7 @@ import type {
   HardcoverPasteRequest,
   HardcoverRatingRequest,
   HardcoverSearchRequest,
+  HardcoverStatusRequest,
   HardcoverUserBookRequest,
 } from "../../../electron/shared/hardcoverRequests";
 import type {
@@ -109,6 +110,9 @@ export const hardcoverReadUserBookMock: Mock<
 export const hardcoverSetRatingMock: Mock<
   (request: HardcoverRatingRequest) => Promise<HardcoverUserBook>
 > = vi.fn(async () => ({ rating: null, status: null }));
+export const hardcoverSetStatusMock: Mock<
+  (request: HardcoverStatusRequest) => Promise<HardcoverUserBook>
+> = vi.fn(async () => ({ rating: null, status: null }));
 
 const EMPTY_METADATA_FORM: HardcoverMetadataForm = {
   title: "",
@@ -202,6 +206,7 @@ export function installExoShelfMock(): void {
     hardcoverReadUserBook: (request: HardcoverUserBookRequest) =>
       hardcoverReadUserBookMock(request),
     hardcoverSetRating: (request: HardcoverRatingRequest) => hardcoverSetRatingMock(request),
+    hardcoverSetStatus: (request: HardcoverStatusRequest) => hardcoverSetStatusMock(request),
     hardcoverReadComparison: (request: HardcoverComparisonRequest) =>
       hardcoverReadComparisonMock(request),
     hardcoverApplyMetadata: (request: HardcoverApplyMetadataRequest) =>

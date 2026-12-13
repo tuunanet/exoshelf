@@ -50,6 +50,7 @@ function harness(): {
       pasteLink: vi.fn(),
       readUserBook: vi.fn(),
       setRating: vi.fn(),
+      setStatus: vi.fn(),
       readComparison: vi.fn(),
       applyMetadata: vi.fn(),
     },

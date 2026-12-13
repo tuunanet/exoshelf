@@ -14,6 +14,7 @@ import type {
   HardcoverPasteRequest,
   HardcoverRatingRequest,
   HardcoverSearchRequest,
+  HardcoverStatusRequest,
   HardcoverUserBookRequest,
 } from "../shared/hardcoverRequests";
 import type {
@@ -216,6 +217,14 @@ const api = {
   hardcoverSetRating(request: HardcoverRatingRequest): Promise<HardcoverUserBook> {
     return ipcRenderer.invoke(
       IPC_CHANNELS.hardcoverSetRating,
+      request,
+    ) as Promise<HardcoverUserBook>;
+  },
+
+  /** Write the status the reader picked in the Overview; remote-only. */
+  hardcoverSetStatus(request: HardcoverStatusRequest): Promise<HardcoverUserBook> {
+    return ipcRenderer.invoke(
+      IPC_CHANNELS.hardcoverSetStatus,
       request,
     ) as Promise<HardcoverUserBook>;
   },
