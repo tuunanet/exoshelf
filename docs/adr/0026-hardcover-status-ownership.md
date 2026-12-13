@@ -10,7 +10,8 @@ Relates to: ADR 0014 D11 (provider links hang off the book), ADR 0025
 `docs/PROVIDERS.md` ("Status mapping", "Reading sync (outward)"),
 `CONTEXT.md` (Provider link, Hardcover status, Did Not Finish)
 Supersedes: the outward status wording in `docs/PROVIDERS.md` that set
-Currently Reading on every progress push and Read on every finish
+Currently Reading on the first progress push and Read on finish; the
+behavior behind that wording wrote the status on every push
 
 ## Context
 
