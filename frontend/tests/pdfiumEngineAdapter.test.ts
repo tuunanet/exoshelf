@@ -4,7 +4,7 @@ import { findPageMatches } from "@/lib/pdf/pdfSearch";
 import { PdfRenderCancelledError } from "@/lib/pdf/pdfEngineTypes";
 
 /**
- * The PDFium main-thread adapter (tuxbooks-koe.5, .7, .8) against a fake
+ * The PDFium main-thread adapter (exoshelf-koe.5, .7, .8) against a fake
  * worker: the seam shape (open → page sizes → whole-page render → text lines →
  * outline), the transform ratio, and outline/search routing. The real WASM
  * load is covered by pdfiumEngine.node.test.ts and the engine's E2E smoke;

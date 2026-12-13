@@ -1,4 +1,4 @@
--- Third-party provider links (ADR 0014 D11, ticket tuxbooks-ip6.3).
+-- Third-party provider links (ADR 0014 D11, ticket exoshelf-ip6.3).
 --
 -- A provider link belongs to the durable book, never to a file row, so it
 -- survives unwatch, Remove, and re-import. The provider's own reading status

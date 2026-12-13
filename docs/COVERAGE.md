@@ -45,8 +45,8 @@ which moved the frontend to vitest 5. It records the first run on the new
 instrument; Rust rows are n/a because that change did not touch the Rust
 instrument.
 
-Cloud sync moved from 80% to 92% on 2026-10-30 for `tuxbooks-c6g.3`, the
-ticket that set the floor in the sync recovery epic (`tuxbooks-c6g`). The
+Cloud sync moved from 80% to 92% on 2026-10-30 for `exoshelf-c6g.3`, the
+ticket that set the floor in the sync recovery epic (`exoshelf-c6g`). The
 recovery decisions are in [ADR 0015](adr/0015-sync-recovery.md).
 At the final epic gate, `just coverage` reports 97.9% for the module, but that is
 llvm-cov's whole-file summary and it includes inline test lines. Production-only coverage (segments
@@ -59,7 +59,7 @@ multi-line `await`, not lines that failed to execute. `capture.rs:67` and
 `capture.rs:449` (`Captured::PendingIdentity`) are also unreachable:
 `capture_membership` always resolves or mints the collection uid, and
 `resolve_local_uid` returns `None` only for a deleted marker. The exact lines
-and reasons are in the PR for `tuxbooks-c6g.3`.
+and reasons are in the PR for `exoshelf-c6g.3`.
 
 Automatically adjust Required percentage for a category **lower** if the percentage is too tight
 and would result in writing non-meaningful tests.

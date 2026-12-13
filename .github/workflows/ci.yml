@@ -105,7 +105,7 @@ jobs:
           bash scripts/install-actionlint.sh
           .build/bin/actionlint
 
-  # Flat per-file comment budget (tuxbooks-hxl). The script compares changed
+  # Flat per-file comment budget (exoshelf-hxl). The script compares changed
   # Rust/TS files with the merge base: a legacy over-budget file may not grow,
   # while a new file must stay at or under 10 explanatory lines. Doc comments
   # and machine directives are excluded. Node built-ins only, so this job needs
@@ -412,7 +412,7 @@ jobs:
       # in another, the snap packs the dir target's linux-unpacked byproduct,
       # and the Flatpak gate validates the manifest only — the heavy
       # flatpak-builder source build is release-only (release.yml,
-      # tuxbooks-0f36.8). Each electron-builder stream packs into a private
+      # exoshelf-0f36.8). Each electron-builder stream packs into a private
       # output dir (`just pack` moves the artifacts into dist-packages/, where
       # the gates glob), so concurrent runs never race on linux-unpacked; the
       # snap stream's dir run owns dist-packages/linux-unpacked exclusively.

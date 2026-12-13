@@ -161,7 +161,7 @@ async fn a_no_file_forget_still_propagates_and_restores_on_the_machine_with_the_
 
 /// The Last known path is machine-local: the sender's trash row remembers
 /// where its file was, the snapshot a peer receives does not name the
-/// sender's folders (tuxbooks-t9p.1).
+/// sender's folders (exoshelf-t9p.1).
 #[tokio::test(flavor = "multi_thread")]
 async fn the_last_known_path_never_crosses_devices() {
     let sync_dir = tempfile::tempdir().unwrap();

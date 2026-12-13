@@ -108,7 +108,7 @@ export function BookCard({
             min-content width: an unbreakable title or author pushes the card
             out of its cell, and a cover-less short title shrinks below it.
             w-full pins the button to the cell; wrap-anywhere lets that text
-            wrap (tuxbooks-on71). */}
+            wrap (exoshelf-on71). */}
         <button
           type="button"
           data-testid="book-card"

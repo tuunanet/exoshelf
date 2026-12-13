@@ -8,7 +8,7 @@ Decides: the snap launcher pins `XDG_DATA_HOME` to `$SNAP_USER_COMMON/data`
 and moves an existing revision-local data dir into it before exec, and the
 sidecar startup rewrites stale `cover_path` rows into the current covers dir
 before the sweep, on every platform
-Relates to: ADR 0022, ADR 0023 (strict snap, launcher), bd tuxbooks-osvs
+Relates to: ADR 0022, ADR 0023 (strict snap, launcher), bd exoshelf-osvs
 
 ## Context
 

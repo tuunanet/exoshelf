@@ -5,7 +5,7 @@ use exoshelf_lib::sync::kind::SyncIssueKind;
 /// the local trash snapshot with book_id 0 (the record was absent at apply
 /// time). Restoring that snapshot used to bind the 0 and insert rowid 0,
 /// which the id policy rejects and which every later sync-replayed restore
-/// collides against (tuxbooks-kcm). Restore must allocate a fresh id.
+/// collides against (exoshelf-kcm). Restore must allocate a fresh id.
 #[tokio::test(flavor = "multi_thread")]
 async fn restored_sync_snapshot_allocates_a_fresh_record_id() {
     let env = setup().await;
@@ -97,7 +97,7 @@ async fn restored_sync_snapshot_allocates_a_fresh_record_id() {
 }
 
 /// Record ids at or below zero after a lifecycle step, the poisoned shape
-/// this whole class of wedge produced (tuxbooks-kcm).
+/// this whole class of wedge produced (exoshelf-kcm).
 async fn assert_no_nonpositive_ids(env: &Env) {
     let zeros: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM book_records WHERE id <= 0")
         .fetch_one(&env.pool)
@@ -130,12 +130,12 @@ async fn uid_record_ids(env: &Env, uid: &str) -> Vec<i64> {
         .collect()
 }
 
-/// The tuxbooks-kcm wedge class, replayed in full: shared lifecycle
+/// The exoshelf-kcm wedge class, replayed in full: shared lifecycle
 /// projections applied onto books whose local state moved on, with the
 /// poisoned snapshot shape (book_id 0) that `local_snapshot_json` rebuilds
 /// when the record is absent. Forget and restore alternate through both
 /// surfaces the app uses, the renderer command and the shared replay
-/// (ticket tuxbooks-yf5). After every step every `book_records` id is
+/// (ticket exoshelf-yf5). After every step every `book_records` id is
 /// above zero, no UNIQUE collision fires, and the trash matches the last
 /// transition; a poisoned shared mirror row still replays through Retry.
 #[tokio::test(flavor = "multi_thread")]

@@ -1,4 +1,4 @@
-# Flathub manifest for ExoShelf (bd tuxbooks-0f36.5; ADR 0021,
+# Flathub manifest for ExoShelf (bd exoshelf-0f36.5; ADR 0021,
 # docs/adr/0021-flathub.md). Flathub-only, and diverging from the native
 # packaging on purpose:
 #   - app id io.github.tuunanet.exoshelf, required by Flathub's ID rules;

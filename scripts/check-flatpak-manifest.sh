@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The PR-job slice of the Flatpak gate (tuxbooks-0f36.8). The heavy
+# The PR-job slice of the Flatpak gate (exoshelf-0f36.8). The heavy
 # flatpak-builder source build is release-only (.github/workflows/release.yml)
 # — it would roughly double CI's packaging job on every packaging-relevant
 # change — so pull requests validate the recipe instead:

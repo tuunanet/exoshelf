@@ -1,5 +1,5 @@
 /**
- * Book-mode journeys (tuxbooks-9pr.8, spec tuxbooks-9pr → E2E): the full
+ * Book-mode journeys (exoshelf-9pr.8, spec exoshelf-9pr → E2E): the full
  * PDF reader journey over the minimal fixture — cover alone, facing
  * spread, keyboard turn, restore across reopen, and the scroll view
  * unchanged off — plus the EPUB spread change, instant with no turn

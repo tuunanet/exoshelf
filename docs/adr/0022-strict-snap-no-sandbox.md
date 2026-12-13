@@ -8,7 +8,7 @@ classic snap remains the renderer-sandboxed store entry, and the strict
 entry publishes through the store's automated path with no classic review
 Relates to: ADR 0020 (classic confinement, D3/D5), ADR 0021 (the
 self-distribution precedent for parallel store entries), `docs/RELEASE.md`
-(Snap specifics), bd tuxbooks-6g1.7
+(Snap specifics), bd exoshelf-6g1.7
 
 ## Context
 
@@ -83,7 +83,7 @@ ADR gains an update; until then, re-litigating the confinement is noise.
   authority; the Chromium layer provides nothing there. Users picking
   between the two entries trade renderer isolation (classic) for process
   confinement plus review-free availability (strict).
-- The classic snap's review request (bd tuxbooks-6g1.3) remains necessary
+- The classic snap's review request (bd exoshelf-6g1.3) remains necessary
   and unchanged; this ADR does not touch it.
 - The first `exoshelf-strict` upload is itself the last unverified claim:
   the store's automated path is expected to accept it (peers publish this

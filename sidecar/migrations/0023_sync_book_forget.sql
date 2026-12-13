@@ -1,5 +1,5 @@
 -- Shared Forget and durable-state capture (ADR 0014 D3/D5, ticket
--- tuxbooks-ip6.9).
+-- exoshelf-ip6.9).
 --
 -- Forgotten books take the same shared-delete path as an annotation, but a
 -- whole book is not a per-entity trash row. `sync_book_trash` is the mirror's

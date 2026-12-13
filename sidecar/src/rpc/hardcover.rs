@@ -1,5 +1,5 @@
 //! Hardcover settings (per-device switch and sign-in state) and the
-//! matched-edition storage commands (tuxbooks-qcax.3).
+//! matched-edition storage commands (exoshelf-qcax.3).
 
 use serde::de::DeserializeOwned;
 use serde_json::Value;

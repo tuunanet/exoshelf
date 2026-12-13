@@ -44,7 +44,7 @@ interface ReaderHeaderProps {
 /**
  * Cap for the absolutely-centered reader title: half its box must stay clear
  * of the nearest control on each side of the header, or the title paints over
- * the controls once the window narrows (tuxbooks-8ahd). Measured rather than
+ * the controls once the window narrows (exoshelf-8ahd). Measured rather than
  * hard-coded because the flanking groups differ per format (the PDF zoom
  * cluster vs the icon row) and change size with content. Children classify by
  * their own center, so a group wide enough to cross the header midpoint still
@@ -217,7 +217,7 @@ export function ReaderHeader({
         </TooltipContent>
       </Tooltip>
 
-      {/* Book mode (spec tuxbooks-9pr, stories 25/26): the header twin of the
+      {/* Book mode (spec exoshelf-9pr, stories 25/26): the header twin of the
           appearance popover's viewer/book segment group, same shared flag, so
           one control behaves identically in both readers. Its pressed state
           mirrors the popover segment: the icon fills while on. */}

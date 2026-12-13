@@ -210,4 +210,4 @@ pub(super) async fn merge_into(
 }
 
 // ---------------------------------------------------------------------------
-// Shared Forget and restore (ADR 0014 D3/D5, ticket tuxbooks-ip6.9)
+// Shared Forget and restore (ADR 0014 D3/D5, ticket exoshelf-ip6.9)

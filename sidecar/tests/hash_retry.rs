@@ -1,4 +1,4 @@
-//! Automatic retry of failed content hashes (ticket tuxbooks-c6g.6): the
+//! Automatic retry of failed content hashes (ticket exoshelf-c6g.6): the
 //! bounded backoff, the manual retry, and the sync issue lifecycle.
 
 use std::path::{Path, PathBuf};

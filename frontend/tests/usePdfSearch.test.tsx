@@ -13,7 +13,7 @@ import { getPdfPageText, type PdfDocument } from "@/lib/pdf/pdfEngine";
 import { usePdfSearch } from "@/components/reader/pdf/hooks/usePdfSearch";
 
 /**
- * In-book search contract (tuxbooks-koe.8): the engine-agnostic hook streams
+ * In-book search contract (exoshelf-koe.8): the engine-agnostic hook streams
  * one group per page and stops once the total reaches the 500-match cap, so a
  * pathological document cannot flood the drawer. The text itself comes through
  * the seam (`getPdfPageText`), which the adapter test proves routes through

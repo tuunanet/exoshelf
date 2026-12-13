@@ -1,5 +1,5 @@
 //! Reset, Forget, and the 30-day book trash (ADR 0014 D5, ticket
-//! tuxbooks-ip6.7).
+//! exoshelf-ip6.7).
 //!
 //! Reset keeps the durable identity and clears what the user owns. Forget
 //! snapshots the whole book, deletes the identity, and, when a file row is

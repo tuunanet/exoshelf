@@ -10,7 +10,7 @@ import {
 } from "./helpers.js";
 
 /**
- * Reading history (ADR 0014, ticket tuxbooks-ip6.5): a book with no file row
+ * Reading history (ADR 0014, ticket exoshelf-ip6.5): a book with no file row
  * leaves the membership-only library, appears in its own view with the
  * durable state, and returns to the library when the same bytes are imported
  * again. The native Relink picker itself is covered by sidecar and component

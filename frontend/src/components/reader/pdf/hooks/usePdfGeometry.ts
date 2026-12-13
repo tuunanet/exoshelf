@@ -10,7 +10,7 @@ import { estimatePageSizes, medianPageSize, type PageSize } from "../pdfLayout";
  * the lazy-page limit (5000) mirroring common viewer practice. Slot
  * heights therefore stop correcting long before a user can move to the
  * scrollbar, so the native thumb's mapping never sees scrollHeight move
- * mid-drag — the confirmed jump mechanism (T1, ticket tuxbooks-x27.5,
+ * mid-drag — the confirmed jump mechanism (T1, ticket exoshelf-x27.5,
  * capture evidence in docs/research/pdf-viewer-perf-findings.md, Symptom
  * 2). Documents above the limit stay on the lazy on-approach correction.
  */

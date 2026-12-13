@@ -216,7 +216,7 @@ pub async fn erase(pool: &SqlitePool, trash_id: i64) -> Result<bool, AppError> {
 }
 
 /// Restore the entry detached, for the lossless different-bytes choices
-/// (tuxbooks-t9p.3): the record comes back under its own uid with no file,
+/// (exoshelf-t9p.3): the record comes back under its own uid with no file,
 /// the picked file and every library book are left alone, and the trash
 /// entry is consumed.
 pub async fn restore_detached(
@@ -344,7 +344,7 @@ pub(super) async fn restore_conflict(
     let Some(uid) = uid else {
         return Ok(None);
     };
-    // All six kinds of user state ask the question (tuxbooks-t9p), the same
+    // All six kinds of user state ask the question (exoshelf-t9p), the same
     // set Locate File counts before it merges.
     let state = books::user_state(pool, &uid).await?;
     if !state.has_state() {

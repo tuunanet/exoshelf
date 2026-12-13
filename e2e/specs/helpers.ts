@@ -35,7 +35,7 @@ export async function waitForLibraryView(page: Page): Promise<void> {
 }
 
 /**
- * Opens Settings → History (tuxbooks-37j). The section lives in the Settings
+ * Opens Settings → History (exoshelf-37j). The section lives in the Settings
  * window, which overlays the library; `closeSettings` returns the library to
  * clickable state.
  */
@@ -239,7 +239,7 @@ export async function waitForRendered(
 }
 
 /**
- * The book-mode render signal (tuxbooks-9pr.6): while the book is up the
+ * The book-mode render signal (exoshelf-9pr.6): while the book is up the
  * book view replaces the scroll view's slot attributes and publishes the
  * painted spread pages as a comma-joined list on its container, so this
  * is `waitForRendered`'s book-mode sibling — same poll shape, the spread's

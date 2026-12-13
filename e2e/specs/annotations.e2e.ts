@@ -491,7 +491,7 @@ test.describe("reading annotations", () => {
         await window.exoshelf!.invoke("delete_annotation", { id });
       }, seeded.id);
       // Even a failed run must leave the library at page 1: closing the reader at
-      // page 2 saves that position by design (issue tuxbooks-k5m).
+      // page 2 saves that position by design (issue exoshelf-k5m).
       await ensureLibrary(page);
       await pinProgressToFirstPage(page, seeded.bookId);
     }

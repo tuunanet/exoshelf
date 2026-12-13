@@ -5,7 +5,7 @@ import {
 } from "@/components/reader/epub/epubBookTurn";
 
 /**
- * The instant turn adapter (tuxbooks-9pr.7, ADR 0011): advance/retreat
+ * The instant turn adapter (exoshelf-9pr.7, ADR 0011): advance/retreat
  * move the engine one spread and resolve with its settled locator, the
  * reduced-motion flag rides along, and the adapter never reads the media
  * query itself.
@@ -73,7 +73,7 @@ describe("createInstantEpubBookTurn", () => {
       const turn = createInstantEpubBookTurn(host);
       expect(turn.reducedMotion).toBe(true);
       // Stage 1 is instant either way; the flag is plumbing for the
-      // Stage 2 renderer (tuxbooks-2ir).
+      // Stage 2 renderer (exoshelf-2ir).
       return expect(turn.advance()).resolves.toBe(SETTLED_LOCATOR);
     } finally {
       matchMedia.mockRestore();

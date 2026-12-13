@@ -18,11 +18,11 @@
  *             relaunches the app, which must not share a worker)
  *   hidpi   — seeded reader scenarios at devicePixelRatio 2
  *   capture — the opt-in thumb-drag geometry capture (never CI; evidence
- *             for issue tuxbooks-x27.4, not an assertion suite)
+ *             for issue exoshelf-x27.4, not an assertion suite)
  *   bench   — the opt-in, headed reader performance benchmark (never CI)
  *   bench-library — the opt-in, headed 10,000-book Grid scroll benchmark
  *   library-thumb — the opt-in, headed 10,000-book scrollbar thumb-drag
- *             regression loop (tuxbooks-y9s; own cover-less corpus via
+ *             regression loop (exoshelf-y9s; own cover-less corpus via
  *             E2E_PHASE)
  *
  * The environment is phase-global (E2E_PHASE / E2E_SEED_LIBRARY /

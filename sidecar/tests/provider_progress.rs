@@ -1,4 +1,4 @@
-//! Reading-sync sidecar contract (tuxbooks-qcax.6): queued-turn events,
+//! Reading-sync sidecar contract (exoshelf-qcax.6): queued-turn events,
 //! compare-and-delete acknowledgement, Mark as finished, reader open/close,
 //! and the explicit "Go there" write.
 

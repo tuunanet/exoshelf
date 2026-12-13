@@ -1,4 +1,4 @@
--- Write-time operation clocks (ADR 0017 D3, ticket tuxbooks-0b2.2).
+-- Write-time operation clocks (ADR 0017 D3, ticket exoshelf-0b2.2).
 --
 -- A sync_dirty row used to carry only the canonical snapshot; build_op minted
 -- the op clock from `next_hlc` when the capture pass drained the queue. A

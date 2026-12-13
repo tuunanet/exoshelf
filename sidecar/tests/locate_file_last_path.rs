@@ -1,4 +1,4 @@
-//! The Last known path written by the Locate duplicate detach (tuxbooks-t9p.1).
+//! The Last known path written by the Locate duplicate detach (exoshelf-t9p.1).
 //! Split from `locate_file.rs` to keep each test crate under the file limit.
 
 use std::path::{Path, PathBuf};
@@ -72,7 +72,7 @@ async fn file_id(pool: &SqlitePool, book_id: i64) -> i64 {
 }
 
 /// The Locate duplicate detach remembers where the candidate's file was, so
-/// the record can show "Was at <path>" (tuxbooks-t9p.1).
+/// the record can show "Was at <path>" (exoshelf-t9p.1).
 #[tokio::test(flavor = "multi_thread")]
 async fn detaching_a_duplicate_remembers_where_its_file_was() {
     let env = setup().await;

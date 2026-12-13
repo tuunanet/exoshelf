@@ -9,7 +9,7 @@ packages electron-builder's `linux-unpacked` output, the root-owned SUID
 publishing flow
 Relates to: ADR 0001 (sandboxed document worker), `docs/BUILD.md` (Packaging;
 Electron runtime binary; Release sidecar ABI floor), `docs/RELEASE.md` (Snap
-specifics), bd tuxbooks-6g1
+specifics), bd exoshelf-6g1
 
 ## Context
 
@@ -147,7 +147,7 @@ Changed: D4's mechanism — "the release workflow … publishes it to
 `latest/edge`" no longer holds; the edge publish happens when the
 maintainer runs the dispatch, not when the tag does. The `workflow_call`
 trigger is reserved for the strict-confinement experiment (bd
-tuxbooks-6g1.7): strict would remove D5's manual review, which is the only
+exoshelf-6g1.7): strict would remove D5's manual review, which is the only
 thing standing between this store target and unattended publishing.
 
 ## Update: the store entry is the strict recipe; classic is retired from publishing (2026-12-05)

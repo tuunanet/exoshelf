@@ -319,7 +319,7 @@ get a remapped `$HOME` and a private `/tmp`). `just check-snap` gates the
 packed payload: zero setuid/setgid entries, no `chrome-sandbox`, the
 launcher's `--no-sandbox` locked, strict/stable metadata. The store listing
 and the first `stable` promotion are tracked separately (bd
-tuxbooks-6g1.5).
+exoshelf-6g1.5).
 
 The store listing is dashboard state, not recipe state. Media and taxonomy
 (icon, screenshots, featured banner, video, categories) have no
@@ -349,7 +349,7 @@ the pin and `package.json`'s version drift (docs/BUILD.md "Pin
 discipline"). It ships as a self-distributed release artifact:
 it installs with `flatpak install --user ./exoshelf-<version>-x86_64.flatpak`,
 **not** through the Flathub store — that submission is deferred
-(docs/adr/0021-flathub.md "Update", bd tuxbooks-0f36.6).
+(docs/adr/0021-flathub.md "Update", bd exoshelf-0f36.6).
 
 The runtimes are not in the bundle: at install time flatpak resolves
 `org.freedesktop.Platform//26.08`, the Electron BaseApp and their
@@ -399,7 +399,7 @@ the release workflow, like the snap's pack-and-gate path.
   release artifact (see "Flatpak specifics" above), but publication in the
   Flathub store is deferred until Flathub's Generative AI policy changes:
   it forbids AI-authored content in submitted manifests, and this
-  manifest recipe is agent-validated (bd tuxbooks-0f36.6,
+  manifest recipe is agent-validated (bd exoshelf-0f36.6,
   docs/adr/0021-flathub.md "Update"). The `exoshelf` snap name was
   registered on the Snap Store (2026-12-03) before the packaging work, so
   nobody else could take it.

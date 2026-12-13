@@ -57,7 +57,7 @@ shaded ones. At dpr 2 the plot renders at device scale ~22 instead of 43
 
 **D4. Prefer option B next.**
 Cap only pages that actually contain a shading, so text PDFs keep sharp deep
-zoom. Tracked as `tuxbooks-c5h`. It is a refinement of the same cap, not a new
+zoom. Tracked as `exoshelf-c5h`. It is a refinement of the same cap, not a new
 mechanism.
 
 ## Considered options
@@ -116,7 +116,7 @@ mechanism.
 - `pdfZoomTelemetry` already records `canvasRegion`, `canvasBuffer`, and scale,
   and the worker reports `heapBytes` per request, so the next tuning pass has
   the data.
-- Option B is tracked as `tuxbooks-c5h`.
+- Option B is tracked as `exoshelf-c5h`.
 
 ## Evidence
 

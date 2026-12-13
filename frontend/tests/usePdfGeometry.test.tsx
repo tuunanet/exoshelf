@@ -6,7 +6,7 @@ import type { PdfDocument } from "@/lib/pdf/pdfEngine";
 
 /**
  * Page geometry for the continuous layout, focused on the eager
- * full-document sweep (the scrollbar fix, tuxbooks-x27.5): waves, the
+ * full-document sweep (the scrollbar fix, exoshelf-x27.5): waves, the
  * over-limit lazy fallback, document-switch
  * cancellation, and carrying on past failed waves. Reader-level
  * integration lives in PdfReader.test.tsx.

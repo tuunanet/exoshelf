@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Scheduled hygiene for the GitHub Actions cache store (tuxbooks-68l).
+# Scheduled hygiene for the GitHub Actions cache store (exoshelf-68l).
 #
 # The store sits under a 10 GB quota. At the ceiling GitHub's own LRU
 # eviction starts thrashing the hot set mid-build, so this frees quota

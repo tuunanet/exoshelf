@@ -20,7 +20,7 @@ import {
 import { pageToPosition } from "./pdfPages";
 
 /**
- * Persisted-highlight drawing inputs for the spread (tuxbooks-9pr
+ * Persisted-highlight drawing inputs for the spread (exoshelf-9pr
  * review): the page map and the palette identity travel together — a
  * spread page without its family would draw the wrong wash, so the one
  * prop keeps them from drifting apart.
@@ -35,7 +35,7 @@ export interface PdfBookHighlights {
 }
 
 /**
- * The reader theme's paint over the spread (tuxbooks-9pr review): the
+ * The reader theme's paint over the spread (exoshelf-9pr review): the
  * filter and the paper tint are one theme decision; see lib/pdf/theme.ts.
  */
 export interface PdfBookThemePaint {
@@ -79,7 +79,7 @@ interface PdfBookViewProps {
   /** The reader theme's filter/tint over the spread (undefined = as-is). */
   themePaint?: PdfBookThemePaint;
   /**
-   * Injected turn adapter (the component-test seam; tuxbooks-9pr.5). When
+   * Injected turn adapter (the component-test seam; exoshelf-9pr.5). When
    * provided it replaces the Stage 1 instant adapter this view would
    * otherwise create from the reading position.
    */
@@ -103,7 +103,7 @@ const TURN_CORNER_SIZE_PX = 72;
 type TurnDirection = keyof typeof BOOK_TURN_LABELS;
 
 /**
- * The book-mode reading surface (tuxbooks-9pr): the spread containing the
+ * The book-mode reading surface (exoshelf-9pr): the spread containing the
  * current page, painted through the existing raster path. It is a separate
  * view mounted in place of the continuous document while book mode is on —
  * never a mode inside the scroll view's virtualization — and it shares the

@@ -1,5 +1,5 @@
 //! Command-surface journeys for duplicate file copies (ADR 0014 D7, ticket
-//! tuxbooks-ip6.6): identical bytes share one library entry, every location is
+//! exoshelf-ip6.6): identical bytes share one library entry, every location is
 //! visible on the details, state is shared, removing one copy keeps the book,
 //! and storage keeps counting every file's bytes.
 

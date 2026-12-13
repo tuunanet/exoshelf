@@ -12,7 +12,7 @@ classic-confinement review), and the snap lane consolidates to one recipe,
 one gate, one probe at the canonical locations
 Relates to: ADR 0020 (classic decision; D4/D5 become moot for the store),
 ADR 0022 (the `--no-sandbox` decision and its mitigations carry over
-unchanged), docs/RELEASE.md, docs/BUILD.md, bd tuxbooks-6g1, tuxbooks-6g1.7
+unchanged), docs/RELEASE.md, docs/BUILD.md, bd exoshelf-6g1, exoshelf-6g1.7
 
 ## Context
 

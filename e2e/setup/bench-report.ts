@@ -53,7 +53,7 @@ export interface PdfInteractionResult {
 }
 
 /**
- * The rapid-scroll capture promoted into the suite (issue tuxbooks-x27.1).
+ * The rapid-scroll capture promoted into the suite (issue exoshelf-x27.1).
  * Counts are over the sampled motion window; the baseline recorded in
  * docs/research/pdf-viewer-perf-findings.md is 98% rendering share, an
  * 8,400 ms longest white streak, and 314 ms stop-to-sharp.

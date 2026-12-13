@@ -242,7 +242,7 @@ jobs:
           just package "deb pacman AppImage"
 
       # The snap packages electron-builder's dist-packages/linux-unpacked
-      # byproduct of the step above (tuxbooks-6g1): the hand-authored
+      # byproduct of the step above (exoshelf-6g1): the hand-authored
       # snap/snapcraft.yaml dumps that tree, so packing builds nothing new.
       # Store snapcraft is classic-confined and the runners ship snapd with
       # passwordless sudo.
@@ -253,7 +253,7 @@ jobs:
           snapcraft --version
 
       # Pack the snap from the linux-unpacked byproduct instead of running
-      # electron-builder's snap target (tuxbooks-6g1.1): no second Electron
+      # electron-builder's snap target (exoshelf-6g1.1): no second Electron
       # build, and none of electron-builder#9704's classic-launcher breakage.
       # Destructive mode is fine on a disposable runner; the recipe handles
       # the flag.
@@ -268,7 +268,7 @@ jobs:
 
       # The Flatpak ships on the same release as a single-file bundle
       # (ADR 0021 as amended: self-distribution; the Flathub store
-      # submission is deferred, bd tuxbooks-0f36.6). The manifest rebuilds
+      # submission is deferred, bd exoshelf-0f36.6). The manifest rebuilds
       # the app from source inside the sandbox, so this does not reuse the
       # electron-builder payload above — it is the one artifact whose build
       # exists only here and in `just package Flatpak` locally.

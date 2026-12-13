@@ -1,13 +1,13 @@
 name: Cache cleanup
 
-# Keeps the GitHub Actions cache store under quota (tuxbooks-68l). The
+# Keeps the GitHub Actions cache store under quota (exoshelf-68l). The
 # store previously sat at 9.94/10 GB, where GitHub's LRU eviction
 # thrashes the hot set mid-build; this runs weekly to free quota
 # proactively. It only ever deletes regenerable caches, and never touches
 # default-branch (main) entries accessed within the last 3 days except
 # when the 8 GB quota valve fires. Rules and guardrails:
 # scripts/cleanup-action-caches.sh.
-# Durable semantics supersede the one-shot guardrail from the tuxbooks-68l claim: main entries older than 7 days are by definition not hot and age out; the valve may touch 24h-3d main entries only above 8 GiB; dead-ref caches die regardless of age because their refs can never run again.
+# Durable semantics supersede the one-shot guardrail from the exoshelf-68l claim: main entries older than 7 days are by definition not hot and age out; the valve may touch 24h-3d main entries only above 8 GiB; dead-ref caches die regardless of age because their refs can never run again.
 #
 # gh CLI only — zero third-party actions, not even checkout. The script
 # is fetched via the contents API, SHA-pinned to the exact commit this

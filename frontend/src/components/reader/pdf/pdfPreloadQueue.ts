@@ -24,7 +24,7 @@ interface PdfPreloadQueueParams {
  * Rasters the queued neighbour bitmaps into the shared cache — one at a
  * time, failures silent — so navigation blits a finished bitmap instead
  * of paying the raster. Shared by the presentation and book preloads
- * (tuxbooks-9pr review), whose target derivations differ but whose run
+ * (exoshelf-9pr review), whose target derivations differ but whose run
  * is identical: a superseded run stops before its next target and
  * cancels the in-flight raster; a miss stays silent because live
  * rendering still covers it. The returned function cancels the run.

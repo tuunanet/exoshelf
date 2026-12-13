@@ -5,7 +5,7 @@ import { openInReader } from "./helpers.js";
 import { openReaderNavigation } from "./helpers.js";
 
 /**
- * Reader navigation drawer geometry (issue tuxbooks-j355): the book title in
+ * Reader navigation drawer geometry (issue exoshelf-j355): the book title in
  * the drawer header must stay clear of the close button pinned to the
  * drawer's top-right corner at any title length. The drawer is a fixed 320px
  * sheet, so this does not depend on the window width; the long-title fixture

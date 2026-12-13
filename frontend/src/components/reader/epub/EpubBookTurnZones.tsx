@@ -1,5 +1,5 @@
 /**
- * Book-mode turn affordances for the EPUB surface (tuxbooks-9pr.7): an
+ * Book-mode turn affordances for the EPUB surface (exoshelf-9pr.7): an
  * edge strip per side plus a triangular bottom-corner zone per direction,
  * overlaid pointer-transparent except on the zones themselves so interior
  * clicks and text selection stay untouched. Chrome buttons, mirroring the

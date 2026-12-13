@@ -161,7 +161,7 @@ pub struct BookFile {
 }
 
 /// The six kinds of user state a durable book can hold, counted the same way
-/// for Locate File and Restore (ADR 0019 D2, tuxbooks-t9p): progress,
+/// for Locate File and Restore (ADR 0019 D2, exoshelf-t9p): progress,
 /// annotations, collections, metadata overrides, provider links, and edition
 /// links. Last-opened alone is not content and does not count.
 #[derive(Debug, Default, Clone, PartialEq, Serialize)]
@@ -216,7 +216,7 @@ pub struct ReadingHistoryBook {
     #[sqlx(default)]
     pub duplicate_of_title: Option<String>,
     /// Path of the copy the reader opened, kept from the last file-row
-    /// deletion (Last known path, tuxbooks-t9p.1). NULL for records detached
+    /// deletion (Last known path, exoshelf-t9p.1). NULL for records detached
     /// before the change.
     #[sqlx(default)]
     pub last_known_path: Option<String>,

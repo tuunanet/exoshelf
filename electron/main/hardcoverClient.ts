@@ -62,7 +62,7 @@ interface TokenPayload {
 /**
  * `me` is a list in Hardcover's schema (`[users!]!`), while older answers
  * looked like an object: accept both and keep null on an empty result
- * (tuxbooks-qcax.7).
+ * (exoshelf-qcax.7).
  */
 function readMeUsername(data: { me?: unknown }): string | null {
   const me = Array.isArray(data.me) ? data.me[0] : data.me;

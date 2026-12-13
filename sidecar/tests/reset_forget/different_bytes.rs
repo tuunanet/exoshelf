@@ -1,4 +1,4 @@
-//! Different-bytes picks (tuxbooks-t9p.3): restore never merges bytes it
+//! Different-bytes picks (exoshelf-t9p.3): restore never merges bytes it
 //! cannot prove, and answers with the lossless choices instead.
 
 use crate::common::*;

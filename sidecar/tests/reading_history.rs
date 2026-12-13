@@ -1,5 +1,5 @@
 //! Command-surface journeys for Reading history and relink (ADR 0014,
-//! ticket tuxbooks-ip6.5): a book whose file rows are gone appears in the
+//! ticket exoshelf-ip6.5): a book whose file rows are gone appears in the
 //! separate view, an unavailable file row stays in the library, and relinking
 //! a chosen file returns the book with its durable state.
 

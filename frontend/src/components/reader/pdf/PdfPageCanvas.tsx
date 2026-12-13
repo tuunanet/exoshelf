@@ -161,7 +161,7 @@ export function PdfPageCanvas({
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    // Inputs identity excludes the render budget and region moves on purpose: superseding on either kept slots white through scroll (tuxbooks-x27.2).
+    // Inputs identity excludes the render budget and region moves on purpose: superseding on either kept slots white through scroll (exoshelf-x27.2).
     regionRef.current = {
       regionKey,
       regionLeft,

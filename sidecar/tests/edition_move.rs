@@ -1,5 +1,5 @@
 //! Moving a provider link between linked editions is an explicit action
-//! (ADR 0014 D9 amendment, tuxbooks-qdje.5). The link, its cached status,
+//! (ADR 0014 D9 amendment, exoshelf-qdje.5). The link, its cached status,
 //! and its queued page-turn change owners together; reading progress and
 //! annotations never move.
 

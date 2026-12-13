@@ -117,7 +117,7 @@ async fn build_op(
 /// apply — that order is what keeps the folder and the ledger coherent. A
 /// failed apply leaves the op published and ledgered, so the row's
 /// recapture finds it and re-drives the recorded op instead of minting a
-/// twin file (tuxbooks-a3y); a failed ledger write compensates by removing
+/// twin file (exoshelf-a3y); a failed ledger write compensates by removing
 /// the file, since nothing has consumed the write yet.
 async fn write_and_apply(
     pool: &SqlitePool,
@@ -160,7 +160,7 @@ async fn write_and_apply(
         // between the file and this row, an orphan survives the recapture
         // cannot match and the next pass mints a twin. Bounding the window
         // to one statement is the most this seam can do without a folder
-        // transaction (tuxbooks-a3y).
+        // transaction (exoshelf-a3y).
         let _ = std::fs::remove_file(root.join(&relative));
         return Err(err.into());
     }

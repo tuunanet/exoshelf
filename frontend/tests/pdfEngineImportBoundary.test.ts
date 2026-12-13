@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { afterAll, describe, expect, test } from "vite-plus/test";
 
 /**
- * The engine import boundary (tuxbooks-koe.10, ADR 0002). These cases run the
+ * The engine import boundary (exoshelf-koe.10, ADR 0002). These cases run the
  * real Oxlint config through `vp lint`, so a regression in the rule fails the
  * test, not just a config diff. Only the PDF engine adapters under
  * `src/lib/pdf/` may import an engine package or its bundler assets; reader

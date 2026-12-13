@@ -1,4 +1,4 @@
-//! Migration 0033 last-known-path default (ADR 0014 D5, tuxbooks-t9p.1).
+//! Migration 0033 last-known-path default (ADR 0014 D5, exoshelf-t9p.1).
 //! Split from `durable_books.rs` to keep each test crate under the file limit.
 
 use std::path::Path;

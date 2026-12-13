@@ -1,4 +1,4 @@
-//! "Update from Hardcover" metadata surface (tuxbooks-qcax.5): the
+//! "Update from Hardcover" metadata surface (exoshelf-qcax.5): the
 //! adapter-internal overrides-only apply and cover-from-bytes commands at the
 //! JSON-RPC line boundary. Nothing here touches the network.
 

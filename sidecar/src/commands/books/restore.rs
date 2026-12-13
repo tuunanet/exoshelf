@@ -74,7 +74,7 @@ pub async fn restore_book(
         picked.as_ref().and_then(|pick| pick.replacement),
     )
     .await?;
-    // Announce removed ids, or one file stays on the grid twice (tuxbooks-jpj).
+    // Announce removed ids, or one file stays on the grid twice (exoshelf-jpj).
     for book_id in &outcome.replaced_book_ids {
         events.emit(
             "library-changed",
@@ -122,7 +122,7 @@ struct ValidatedPick {
     replacement: Option<i64>,
 }
 
-/// Validate a picked file before anything is written (tuxbooks-t9p.2). The
+/// Validate a picked file before anything is written (exoshelf-t9p.2). The
 /// replacement is resolved from the path here, so a caller cannot name an
 /// arbitrary book. A pick on an entry that is no longer restorable skips the
 /// file checks; the restore call then reports NotFound and writes nothing.
@@ -179,7 +179,7 @@ async fn validate_pick(
 /// holds the old uid's tombstone open until a pass publishes the restore,
 /// and binding the picked file's hash before that resolves no live identity
 /// and mints a fresh one, so the file lands off the restored record
-/// (tuxbooks-t9p.4). A pass here drains the restore's dirty row; the op
+/// (exoshelf-t9p.4). A pass here drains the restore's dirty row; the op
 /// carries the write-time clock the trash trigger stamped, so nothing is
 /// fabricated, and it publishes a restore, never a shared delete. If the
 /// pass fails, attaching would fork the identity, so the pick is refused;
@@ -196,7 +196,7 @@ async fn publish_restore(state: &AppState) -> Result<(), AppError> {
     service.run_pass().await
 }
 
-/// Run the different-bytes flow (tuxbooks-t9p.3). With no mode, report the
+/// Run the different-bytes flow (exoshelf-t9p.3). With no mode, report the
 /// lossless choices and change nothing. `without_file` and `link_edition`
 /// restore the record detached; `link_edition` then records that it is an
 /// edition of the book that owns the pick. The link moves no state: the

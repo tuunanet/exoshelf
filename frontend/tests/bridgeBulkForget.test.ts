@@ -9,7 +9,7 @@ import { invokeMock } from "./mocks/bridge";
  * electron/main/ipcPolicy.ts rejects any forget_books invoke carrying more
  * than MAX_BULK_BOOK_IDS ids with "invalid bookIds". The renderer must chunk
  * large selections across several invokes, or "Forget selected" on a big
- * Reading history always fails (tuxbooks-2ec).
+ * Reading history always fails (exoshelf-2ec).
  */
 const MAX_BULK_BOOK_IDS = 1000;
 

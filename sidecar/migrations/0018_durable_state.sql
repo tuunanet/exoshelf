@@ -1,4 +1,4 @@
--- Durable reading state (ADR 0014, ticket tuxbooks-ip6.2).
+-- Durable reading state (ADR 0014, ticket exoshelf-ip6.2).
 --
 -- Reading progress and annotations stop belonging to a file row and start
 -- belonging to the durable book record from 0017. The public numeric book id

@@ -81,7 +81,7 @@ updates:
       # DoS; alert #49, re-raised as #50): the only fix is minimatch 11,
       # a new major no parent range admits (app-builder-lib ^10.2.5,
       # @electron/universal ^9.0.3, @ts-morph/common ^10.0.1). The
-      # 2026-12-03 Dependabot sweep (tuxbooks-l6xu) landed the override
+      # 2026-12-03 Dependabot sweep (exoshelf-l6xu) landed the override
       # this entry anticipated: pnpm-workspace.yaml holds minimatch at
       # 11.0.8 for the in-range majors (>=7.4.0), which fixes #50 and the
       # newer medium GHSA-c859-jr93-m5j4 (#65). The ignore stays so

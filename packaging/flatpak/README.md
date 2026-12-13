@@ -1,7 +1,7 @@
 # Flathub packaging (io.github.tuunanet.exoshelf)
 
 The Flathub manifest set for ExoShelf (ADR 0021,
-`docs/adr/0021-flathub.md`; bd tuxbooks-0f36). Flathub-only on purpose:
+`docs/adr/0021-flathub.md`; bd exoshelf-0f36). Flathub-only on purpose:
 the native formats (deb, pacman, AppImage, snap) keep
 `com.exoshelf.app`; this build carries the `io.github.tuunanet.exoshelf`
 ID Flathub's rules require and ships from source on the
@@ -68,6 +68,6 @@ uvx flatpak-builder-lint packaging/flatpak/io.github.tuunanet.exoshelf.yml
 ```
 
 Submission (the flathub/flathub PR) is deferred, not dead: the Generative
-AI policy pause is recorded in bd tuxbooks-0f36.6 and ADR 0021's
+AI policy pause is recorded in bd exoshelf-0f36.6 and ADR 0021's
 "Update" section, and until it resolves the bundle ships as a GitHub
-release artifact built from these files (bd tuxbooks-0f36.8).
+release artifact built from these files (bd exoshelf-0f36.8).

@@ -328,7 +328,7 @@ describe("SettingsShell", () => {
   });
 
   it("offers no book mode control in either defaults editor", async () => {
-    // Book mode is a toolbar control only (tuxbooks-9pr.10): the shared
+    // Book mode is a toolbar control only (exoshelf-9pr.10): the shared
     // appearance controls carry no book mode section for either reader.
     renderSettings();
 

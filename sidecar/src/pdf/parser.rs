@@ -161,7 +161,7 @@ fn count_pages_bounded(doc: &Document, limits: &ResourceLimits) -> Result<usize,
 /// The bounded page count of a PDF on disk: the same load options, deadline,
 /// and page-tree budgets a full parse enforces (R-2), without producing
 /// metadata. Used for the section's "Your file: N pages" row
-/// (tuxbooks-qcax.3); a file the parser rejects is a typed error the caller
+/// (exoshelf-qcax.3); a file the parser rejects is a typed error the caller
 /// turns into "no count".
 pub fn count_pdf_pages(path: &Path, limits: &ResourceLimits) -> Result<usize, PdfError> {
     limits.check_source_file(std::fs::metadata(path)?.len())?;

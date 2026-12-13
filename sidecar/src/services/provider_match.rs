@@ -1,7 +1,7 @@
 //! Matched-edition storage beside the provider links: cover writes into the
 //! artwork cache, edition validation against the cached facts, the reader's
 //! rating/status merge, and the "nothing found" stamp that gates auto-match
-//! for 30 days (tuxbooks-qcax.3).
+//! for 30 days (exoshelf-qcax.3).
 
 use std::path::Path;
 

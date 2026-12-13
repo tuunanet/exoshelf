@@ -32,7 +32,7 @@ interface LibraryScrollAreaProps {
  * `overflow-anchor` is off, mirroring ReaderShell: Chromium's scroll
  * anchoring adjusts scrollTop when virtualizer height corrections land above
  * the viewport (upward scrolls), double-compensating against the
- * deferred-measurement flush (tuxbooks-y9s).
+ * deferred-measurement flush (exoshelf-y9s).
  */
 export function LibraryScrollArea({
   visible,

@@ -1,4 +1,4 @@
--- Last known path on the durable record (ADR 0014 D5, tuxbooks-t9p.1).
+-- Last known path on the durable record (ADR 0014 D5, exoshelf-t9p.1).
 --
 -- When a book's last file row is deleted, the durable record keeps the path
 -- of the copy the reader opened, so Detached records and trash rows can show

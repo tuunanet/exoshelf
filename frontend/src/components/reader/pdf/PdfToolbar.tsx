@@ -37,7 +37,7 @@ interface PdfToolbarProps {
   onTogglePresentation?: () => void;
   presentationActive?: boolean;
   /**
-   * Hides the zoom combo (tuxbooks-9pr.5): book mode is fit-the-pair
+   * Hides the zoom combo (exoshelf-9pr.5): book mode is fit-the-pair
    * only, so its zoom controls would act on scroll-view-only state. The
    * page navigation stays.
    */

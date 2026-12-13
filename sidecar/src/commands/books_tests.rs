@@ -104,7 +104,7 @@ async fn seed_book(state: &AppState, name: &str, tag: &str) -> (i64, String) {
 /// Forget and restore each delete a public id the renderer can still be
 /// showing: the forgotten identity, then the fresh one the restore
 /// replaces. Both ride out as `removed`, so one file cannot stay on the
-/// grid twice (tuxbooks-jpj).
+/// grid twice (exoshelf-jpj).
 #[tokio::test(flavor = "multi_thread")]
 async fn forget_and_restore_announce_the_ids_that_died() {
     let tmp = tempfile::tempdir().unwrap();
@@ -243,7 +243,7 @@ fn busy_error() -> AppError {
 
 /// Contention that outlasts the whole budget surfaces the error after
 /// the bounded attempts instead of hanging, and the run stops there:
-/// books after the failure are never attempted (tuxbooks-ewu).
+/// books after the failure are never attempted (exoshelf-ewu).
 #[tokio::test(flavor = "multi_thread")]
 async fn exhaustion_surfaces_the_error_in_bounded_time_and_stops_the_run() {
     let tmp = tempfile::tempdir().unwrap();
@@ -285,7 +285,7 @@ async fn exhaustion_surfaces_the_error_in_bounded_time_and_stops_the_run() {
 /// The saw_transient branch: a book whose forget committed on an
 /// earlier attempt but whose post-commit bookkeeping lost the race
 /// surfaces as NotFound on the retry. The run counts it without a
-/// trash id and without an event, and keeps going (tuxbooks-ewu).
+/// trash id and without an event, and keeps going (exoshelf-ewu).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_transient_then_missing_book_counts_without_a_trash_id() {
     let tmp = tempfile::tempdir().unwrap();
@@ -357,8 +357,8 @@ async fn a_missing_book_without_contention_is_not_counted() {
 /// The bounded-failure path against a real database: contention that
 /// outlasts the budget surfaces the error (never a hang), the books the
 /// run already forgot stay forgotten as a reloadable prefix, and the
-/// survivors keep their records untouched (tuxbooks-nj2,
-/// tuxbooks-ewu).
+/// survivors keep their records untouched (exoshelf-nj2,
+/// exoshelf-ewu).
 #[tokio::test(flavor = "multi_thread")]
 async fn exhaustion_with_a_real_database_keeps_the_forgotten_prefix() {
     let tmp = tempfile::tempdir().unwrap();

@@ -317,7 +317,7 @@ describe("PdfPageCanvas scale-and-swap", () => {
   });
 });
 
-describe("PdfPageCanvas render commitment (issue tuxbooks-x27.2)", () => {
+describe("PdfPageCanvas render commitment (issue exoshelf-x27.2)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
@@ -400,7 +400,7 @@ describe("PdfPageCanvas render commitment (issue tuxbooks-x27.2)", () => {
     }
   });
 
-  it("skips a 0x0 region raster when the region disappears mid-commitment, then recovers when it returns (tuxbooks-39o)", async () => {
+  it("skips a 0x0 region raster when the region disappears mid-commitment, then recovers when it returns (exoshelf-39o)", async () => {
     vi.spyOn(window, "devicePixelRatio", "get").mockReturnValue(2);
     const doc = makeFakePdfDocument(1, undefined, { holdRenderFor: [1] });
     const onPageError = vi.fn();

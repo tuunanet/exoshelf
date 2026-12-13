@@ -1,4 +1,4 @@
-//! Restore with a picked file (tuxbooks-t9p.2): the command validates the
+//! Restore with a picked file (exoshelf-t9p.2): the command validates the
 //! pick before anything is written, restores onto the library book that owns
 //! the picked path, and asks Replace / Keep / Merge whenever that book holds
 //! any of the six kinds of user state.

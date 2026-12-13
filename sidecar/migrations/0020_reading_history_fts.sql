@@ -1,4 +1,4 @@
--- Reading-history search (ADR 0014, ticket tuxbooks-ip6.5).
+-- Reading-history search (ADR 0014, ticket exoshelf-ip6.5).
 --
 -- The 0019 `books_fts_books_ad` trigger deleted a book's index row when its
 -- last file row was removed and re-inserted it only while another file

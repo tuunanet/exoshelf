@@ -1,4 +1,4 @@
-//! Provider-link contract (ADR 0014 D11, ticket tuxbooks-ip6.3).
+//! Provider-link contract (ADR 0014 D11, ticket exoshelf-ip6.3).
 //!
 //! These journeys drive the same JSON-RPC methods the renderer and a future
 //! Hardcover adapter use. The provider half is a `FakeProvider`: it records

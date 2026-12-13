@@ -16,7 +16,7 @@ Put those together and a watched folder inside another watched folder does not
 hold. Unwatch the inner one and its books leave the catalog, while the folder
 above still watches the same files recursively, so the next modify re-imports
 them as rows of the folder above — a new id, so the reading progress and
-annotations the purge destroyed do not come back with them (bd tuxbooks-yof).
+annotations the purge destroyed do not come back with them (bd exoshelf-yof).
 The reconciler cannot help: a stale queued event and honest new activity look
 the same, and the guard on the watch list deliberately passes this case,
 because the folder above is still registered.
@@ -25,7 +25,7 @@ The inner row also buys nothing. The folder above already watches the whole
 subtree and the startup and catch-up reconcile already walk it, so the row
 adds no coverage, no import, and no sync. What it adds is a row the user can
 select and then cannot unwatch on their own — the shape that produced
-tuxbooks-yof twice over in UAT, first when unwatching took the siblings with
+exoshelf-yof twice over in UAT, first when unwatching took the siblings with
 it, and again when the dialog offered to take the folder above.
 
 Holding the books out with a recorded exclusion was the other way to make an
@@ -67,7 +67,7 @@ and the user has no way to see or undo the decision.
   progress, and the annotations destroyed, which is neither keeping the
   promise nor keeping the book.
 - Offer to unwatch the folder above as well, as an earlier version of this
-  ADR did. Rejected after UAT (bd tuxbooks-yof). It is honest, but it makes
+  ADR did. Rejected after UAT (bd exoshelf-yof). It is honest, but it makes
   removing one subfolder cost the folder above it, and a user who wanted one
   row gone is asked to give up watching its parent. The question also
   multiplied: a folder with watched folders inside it needed a second question

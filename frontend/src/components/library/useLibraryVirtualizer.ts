@@ -114,7 +114,7 @@ export function useLibraryVirtualizer({
    * one row while ~1100 unmeasured rows keep the stale guess, and the
    * scrollbar geometry (total size) keeps moving under a held thumb drag —
    * on a 10k library the thumb visibly walks away from the cursor
-   * (tuxbooks-y9s). estimateSize is re-read for every unmeasured row on
+   * (exoshelf-y9s). estimateSize is re-read for every unmeasured row on
    * each measurement, so the ratio re-prices the whole unmeasured suffix
    * after the first few rows land and total size settles almost
    * immediately.
@@ -128,7 +128,7 @@ export function useLibraryVirtualizer({
    * Deferred measurements: while the view is actively scrolling, a real row
    * height landing in the virtualizer rewrites the total size, and that
    * breaks Chromium's in-flight native scrollbar drag (the thumb lags the
-   * cursor, then stops following entirely on a 10k library; tuxbooks-y9s).
+   * cursor, then stops following entirely on a 10k library; exoshelf-y9s).
    * So while scrolling, `measureElement` reports the row's last reported
    * size (delta 0, total size frozen) and queues the node; 200 ms after the
    * last scroll event the queued nodes re-measure and the corrections land

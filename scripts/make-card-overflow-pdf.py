@@ -5,7 +5,7 @@ deck name and leave /Author empty, so the library shows that token verbatim
 with "Unknown author". The filename fallback would humanize underscores, which
 is exactly why the fixture must carry the title in metadata instead.
 
-Used by e2e/specs/library-grid.e2e.ts (tuxbooks-on71).
+Used by e2e/specs/library-grid.e2e.ts (exoshelf-on71).
 
 Usage: make-card-overflow-pdf.py <output.pdf> [title]
 """
