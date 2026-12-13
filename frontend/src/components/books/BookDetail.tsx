@@ -71,6 +71,7 @@ export function BookDetail() {
     resetReadingData,
     forgetBookFromLibrary,
     retryIndexing,
+    markFinished,
   } = useBookActions();
   const [resetOpen, setResetOpen] = useState(false);
   const [forgetOpen, setForgetOpen] = useState(false);
@@ -263,6 +264,7 @@ export function BookDetail() {
             onRemoveFile={(fileId) => void removeFile(fileId)}
             onReset={() => setResetOpen(true)}
             onForget={() => setForgetOpen(true)}
+            onFinish={() => void markFinished(book.id)}
           />
         </TabsContent>
 
@@ -327,6 +329,8 @@ type BookOverviewTabProps = {
   onRemoveFile: (fileId: number) => void;
   onReset: () => void;
   onForget: () => void;
+  /** The existing local finish action, for the Hardcover status picker. */
+  onFinish: () => void;
 };
 
 function BookOverviewTab({
@@ -338,6 +342,7 @@ function BookOverviewTab({
   onRemoveFile,
   onReset,
   onForget,
+  onFinish,
 }: BookOverviewTabProps) {
   const hardcover = useHardcover();
   const showHardcover = showsHardcoverSurfaces(hardcover?.status ?? null);
@@ -366,6 +371,7 @@ function BookOverviewTab({
               book={book}
               state={match.state}
               onChangeMatch={() => setChanging(true)}
+              onFinish={onFinish}
             />
           ) : (
             <HardcoverMatchPanel

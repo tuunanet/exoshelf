@@ -58,7 +58,9 @@ function setOnline(online: boolean): void {
 }
 
 function renderSection(state: HardcoverMatchState) {
-  return render(<HardcoverSection book={makeBook()} state={state} onChangeMatch={vi.fn()} />);
+  return render(
+    <HardcoverSection book={makeBook()} state={state} onChangeMatch={vi.fn()} onFinish={vi.fn()} />,
+  );
 }
 
 beforeEach(() => {

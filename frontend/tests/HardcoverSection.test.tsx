@@ -60,7 +60,14 @@ function makeState(overrides: Partial<HardcoverMatchState> = {}): HardcoverMatch
 }
 
 function renderSection(state: HardcoverMatchState = makeState(), onChangeMatch = vi.fn()) {
-  return render(<HardcoverSection book={makeBook()} state={state} onChangeMatch={onChangeMatch} />);
+  return render(
+    <HardcoverSection
+      book={makeBook()}
+      state={state}
+      onChangeMatch={onChangeMatch}
+      onFinish={vi.fn()}
+    />,
+  );
 }
 
 beforeEach(() => {
@@ -92,7 +99,7 @@ describe("HardcoverSection", () => {
     expect(edition).toHaveTextContent("Ace");
     expect(edition).toHaveTextContent("9780441013593");
     expect(screen.getByTestId("hardcover-section-reader-rating")).toHaveTextContent("4.5 out of 5");
-    expect(screen.getByTestId("hardcover-section-status")).toHaveTextContent("Reading");
+    expect(screen.getByTestId("hardcover-section-status-select")).toHaveValue("reading");
     expect(screen.queryByTestId("hardcover-section-sync")).not.toBeInTheDocument();
     await user.click(screen.getByTestId("hardcover-section-sync-toggle"));
     expect(screen.getByTestId("hardcover-section-sync")).toHaveTextContent(
@@ -157,6 +164,7 @@ describe("HardcoverSection", () => {
         book={makeBook({ format: "pdf", path: "/tmp/library/dune.pdf" })}
         state={makeState()}
         onChangeMatch={vi.fn()}
+        onFinish={vi.fn()}
       />,
     );
 
@@ -182,6 +190,7 @@ describe("HardcoverSection", () => {
         book={makeBook({ format: "pdf", path: "/tmp/library/dune.pdf" })}
         state={makeState()}
         onChangeMatch={vi.fn()}
+        onFinish={vi.fn()}
       />,
     );
 
@@ -196,9 +205,7 @@ describe("HardcoverSection", () => {
     renderSection(makeState({ userBook: null }));
 
     expect(screen.getByTestId("hardcover-section-reader-rating")).toHaveTextContent("Not rated");
-    expect(screen.getByTestId("hardcover-section-status")).toHaveTextContent(
-      "Not in your Hardcover library yet",
-    );
+    expect(screen.getByTestId("hardcover-section-status-select")).toHaveValue("");
     await user.click(screen.getByTestId("hardcover-section-sync-toggle"));
     expect(screen.getByTestId("hardcover-section-sync")).toHaveTextContent(
       "Reading progress syncs to Hardcover from this device.",
@@ -270,6 +277,7 @@ describe("HardcoverSection", () => {
           },
         })}
         onChangeMatch={vi.fn()}
+        onFinish={vi.fn()}
       />,
     );
 
@@ -296,6 +304,7 @@ describe("HardcoverSection", () => {
           },
         })}
         onChangeMatch={vi.fn()}
+        onFinish={vi.fn()}
       />,
     );
 
@@ -316,6 +325,7 @@ describe("HardcoverSection", () => {
           },
         })}
         onChangeMatch={vi.fn()}
+        onFinish={vi.fn()}
       />,
     );
 
@@ -333,11 +343,15 @@ describe("HardcoverSection", () => {
 
   it("spells the dropped status Did Not Finish, whatever form arrives", () => {
     const slug = renderSection(makeState({ userBook: { rating: 4.5, status: "dropped" } }));
-    expect(screen.getByTestId("hardcover-section-status")).toHaveTextContent("Did Not Finish");
+    const select = screen.getByTestId("hardcover-section-status-select");
+    expect(select).toHaveValue("dropped");
+    expect(within(select).getByRole("option", { selected: true })).toHaveTextContent(
+      "Did Not Finish",
+    );
     slug.unmount();
 
     renderSection(makeState({ userBook: { rating: 4.5, status: "Dropped" } }));
-    expect(screen.getByTestId("hardcover-section-status")).toHaveTextContent("Did Not Finish");
+    expect(screen.getByTestId("hardcover-section-status-select")).toHaveValue("dropped");
     expect(screen.queryByText(/dropped/i)).not.toBeInTheDocument();
   });
 
