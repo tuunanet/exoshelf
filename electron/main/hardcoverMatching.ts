@@ -38,6 +38,7 @@ import type {
   HardcoverPasteRequest,
   HardcoverRatingRequest,
   HardcoverSearchRequest,
+  HardcoverStatusRequest,
   HardcoverUserBookRequest,
 } from "../shared/hardcoverRequests";
 
@@ -128,6 +129,15 @@ export class HardcoverMatcher {
    */
   setRating(request: HardcoverRatingRequest): Promise<HardcoverUserBook> {
     return this.enqueue(() => this.library.setRating(request));
+  }
+
+  /**
+   * Write the status the reader picked in the Overview: insert the entry
+   * when missing, update in place otherwise. Queueing keeps this write
+   * behind any in-flight match for the same book.
+   */
+  setStatus(request: HardcoverStatusRequest): Promise<HardcoverUserBook> {
+    return this.enqueue(() => this.library.setStatus(request));
   }
 
   private enqueue<T>(task: () => Promise<T>): Promise<T> {

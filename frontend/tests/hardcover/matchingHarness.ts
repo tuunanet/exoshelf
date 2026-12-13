@@ -69,6 +69,15 @@ export interface HarnessOptions {
   mutationData?: "object" | "null";
 }
 
+/** The label Hardcover's site keeps for each status id, used by the fakes. */
+const STATUS_LABELS: Record<number, string> = {
+  1: "Want to Read",
+  2: "Currently Reading",
+  3: "Read",
+  4: "Paused",
+  5: "Did Not Finish",
+};
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -138,6 +147,7 @@ function operationOf(query: string): string {
     "ReaderProgress",
     "InsertRatedUserBook",
     "UpdateUserBookRating",
+    "InsertStatusUserBook",
     "InsertProgressUserBook",
     "UpdateUserBookStatus",
     "InsertUserBookRead",
@@ -242,6 +252,26 @@ async function answerCatalog(
           },
         },
       };
+    case "InsertStatusUserBook": {
+      const object = (variables?.object ?? {}) as Record<string, unknown>;
+      const bookId = Number(object.book_id);
+      if (options.library) {
+        const bucket = options.library[bookId] ?? [];
+        bucket.push({
+          id: 8100,
+          rating: null,
+          status: STATUS_LABELS[Number(object.status_id)] ?? null,
+        });
+        options.library[bookId] = bucket;
+      }
+      return {
+        body: {
+          data: {
+            insert_user_book: { error: options.mutationError ?? null, id: 8100 },
+          },
+        },
+      };
+    }
     case "InsertUserBookRead": {
       const object = (variables?.userBookRead ?? {}) as Record<string, unknown>;
       return {

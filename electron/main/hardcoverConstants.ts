@@ -57,6 +57,26 @@ export const PAUSED_STATUS_ID = 4;
 export const DROPPED_STATUS_ID = 5;
 export const READING_LABEL = "Currently Reading";
 export const READ_LABEL = "Read";
+export const PAUSED_LABEL = "Paused";
+export const DROPPED_LABEL = "Did Not Finish";
+
+/** The statuses the reader can set deliberately, keyed by stored slug. */
+export const STATUS_ID_BY_SLUG: Record<string, number> = {
+  want_to_read: WANT_TO_READ_STATUS_ID,
+  reading: READING_STATUS_ID,
+  read: READ_STATUS_ID,
+  paused: PAUSED_STATUS_ID,
+  dropped: DROPPED_STATUS_ID,
+};
+
+/** The label each status id carries in the cached library entry. */
+export const STATUS_LABEL_BY_ID: Record<number, string> = {
+  [WANT_TO_READ_STATUS_ID]: WANT_TO_READ_LABEL,
+  [READING_STATUS_ID]: READING_LABEL,
+  [READ_STATUS_ID]: READ_LABEL,
+  [PAUSED_STATUS_ID]: PAUSED_LABEL,
+  [DROPPED_STATUS_ID]: DROPPED_LABEL,
+};
 
 /** `editions.reading_format_id` value for audio editions. */
 export const AUDIOBOOK_READING_FORMAT_ID = 2;
@@ -167,6 +187,10 @@ export const INSERT_PROGRESS_USER_BOOK_MUTATION = `mutation InsertProgressUserBo
 
 export const UPDATE_USER_BOOK_STATUS_MUTATION = `mutation UpdateUserBookStatus($id: Int!, $object: UserBookUpdateInput!) {
   update_user_book(id: $id, object: $object) { error id }
+}`;
+
+export const INSERT_STATUS_USER_BOOK_MUTATION = `mutation InsertStatusUserBook($object: UserBookCreateInput!) {
+  insert_user_book(object: $object) { error id }
 }`;
 
 export const INSERT_USER_BOOK_READ_MUTATION = `mutation InsertUserBookRead($userBookId: Int!, $userBookRead: DatesReadInput!) {

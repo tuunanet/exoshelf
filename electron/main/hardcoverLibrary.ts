@@ -1,13 +1,18 @@
 import {
   HARDCOVER_PROVIDER,
   INSERT_RATED_USER_BOOK_MUTATION,
+  INSERT_STATUS_USER_BOOK_MUTATION,
   READER_USER_BOOK_QUERY,
+  STATUS_ID_BY_SLUG,
+  STATUS_LABEL_BY_ID,
   UPDATE_USER_BOOK_RATING_MUTATION,
+  UPDATE_USER_BOOK_STATUS_MUTATION,
   WANT_TO_READ_STATUS_ID,
 } from "./hardcoverConstants";
 import { firstMe, numberOrNull } from "./hardcoverFacts";
+import { mutationError } from "./hardcoverProgressRows";
 import type { HardcoverFacts, HardcoverUserBook } from "../shared/hardcoverMatch";
-import type { HardcoverRatingRequest } from "../shared/hardcoverRequests";
+import type { HardcoverRatingRequest, HardcoverStatusRequest } from "../shared/hardcoverRequests";
 
 interface StoredMatch {
   editionId: number | null;
@@ -75,6 +80,30 @@ export class HardcoverLibrary {
     } else {
       userBook = await this.updateRated(entry, request.rating);
     }
+    await this.writeUserBook(request.bookUid, userBook);
+    return userBook;
+  }
+
+  /**
+   * Write a status the reader picked deliberately: insert the entry when the
+   * book is on no shelf, update it in place otherwise, and refresh the cache.
+   * Nothing here touches local progress or the read rows; that is the
+   * progress sync's business (ADR 0026).
+   */
+  async setStatus(request: HardcoverStatusRequest): Promise<HardcoverUserBook> {
+    const state = await this.deps.matchState(request.bookUid);
+    const match = state.match;
+    if (match === null) throw new Error("This book is not matched to Hardcover.");
+    const statusId = STATUS_ID_BY_SLUG[request.status];
+    if (statusId === undefined)
+      throw new Error(`Hardcover does not know the status ${request.status}.`);
+    const bookId = match.facts.hardcoverBookId;
+    const matchEditionId = match.editionId ?? match.facts.edition?.id ?? null;
+    const entry = await this.readEntry(bookId);
+    const userBook =
+      entry === null
+        ? await this.insertStatus(bookId, matchEditionId, statusId, request.status)
+        : await this.updateStatus(entry, matchEditionId, statusId, request.status);
     await this.writeUserBook(request.bookUid, userBook);
     return userBook;
   }
@@ -156,6 +185,50 @@ export class HardcoverLibrary {
       },
     );
     return payloadUserBook(mutationPayload(data, "update_user_book"));
+  }
+
+  private async insertStatus(
+    bookId: number,
+    editionId: number | null,
+    statusId: number,
+    slug: string,
+  ): Promise<HardcoverUserBook> {
+    const object: Record<string, unknown> = { book_id: bookId, status_id: statusId };
+    if (editionId !== null) object.edition_id = editionId;
+    const data = await this.deps.graphql<Record<string, unknown>>(
+      INSERT_STATUS_USER_BOOK_MUTATION,
+      { object },
+    );
+    const payload = (data as { insert_user_book?: { id?: unknown } | null }).insert_user_book;
+    if (mutationError(payload) !== null) {
+      throw new Error(`Hardcover could not save your status: ${mutationError(payload)}`);
+    }
+    const id = numberOrNull(payload?.id);
+    if (id === null) throw new Error("Hardcover did not return the library entry id.");
+    return { rating: null, status: STATUS_LABEL_BY_ID[statusId] ?? slug, userBookId: id };
+  }
+
+  private async updateStatus(
+    entry: HardcoverLibraryEntry,
+    matchEditionId: number | null,
+    statusId: number,
+    slug: string,
+  ): Promise<HardcoverUserBook> {
+    if (entry.id === null) {
+      throw new Error("Hardcover did not return the library entry id for this book.");
+    }
+    const editionId = entry.userBook.editionId ?? matchEditionId;
+    const object: Record<string, unknown> = { status_id: statusId };
+    if (editionId !== null) object.edition_id = editionId;
+    const data = await this.deps.graphql<Record<string, unknown>>(
+      UPDATE_USER_BOOK_STATUS_MUTATION,
+      { id: entry.id, object },
+    );
+    const payload = (data as { update_user_book?: { id?: unknown } | null }).update_user_book;
+    if (mutationError(payload) !== null) {
+      throw new Error(`Hardcover could not save your status: ${mutationError(payload)}`);
+    }
+    return { ...entry.userBook, status: STATUS_LABEL_BY_ID[statusId] ?? slug };
   }
 }
 
