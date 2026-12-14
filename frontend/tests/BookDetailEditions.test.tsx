@@ -203,7 +203,7 @@ describe("BookDetail editions", () => {
     );
 
     await screen.findByTestId("detail-title");
-    await userEvent.click(screen.getByTestId("detail-edition-unlink-41"));
+    await userEvent.click(await screen.findByTestId("detail-edition-unlink-41"));
 
     const dialog = await screen.findByTestId("unlink-edition-dialog");
     expect(dialog).toHaveTextContent(/removes the confirmed relation/i);
@@ -360,7 +360,7 @@ describe("BookDetail editions", () => {
     );
 
     await screen.findByTestId("detail-title");
-    await userEvent.click(screen.getByTestId("detail-edition-move-41"));
+    await userEvent.click(await screen.findByTestId("detail-edition-move-41"));
 
     const dialog = await screen.findByTestId("move-provider-link-dialog");
     expect(dialog).toHaveTextContent(
