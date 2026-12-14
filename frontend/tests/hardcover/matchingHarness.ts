@@ -60,7 +60,14 @@ interface ReadSeed {
 export interface HarnessOptions {
   sidecar?: SidecarOptions;
   library?: Record<number, Array<{ id?: number; rating?: number | null; status?: string | null }>>;
-  reads?: Record<number, ReadSeed>;
+  /**
+   * A sequence serves its entries to successive ReaderProgress queries,
+   * modeling a read record that appears, changes, or vanishes between
+   * fetches; the last entry repeats once exhausted.
+   */
+  reads?: Record<number, ReadSeed | Array<ReadSeed | null>>;
+  /** Read record ids whose update mutation answers `user_book_read: null`, error-free. */
+  deadReadIds?: number[];
   searchIds?: number[];
   graphqlDelayMs?: number;
   userBookShape?: "list" | "object";
@@ -154,11 +161,12 @@ function catalogResponder(
   options: HarnessOptions,
   counters: { inFlight: number; max: number },
 ): GraphqlResponder {
+  const progressFetches = new Map<number, number>();
   return async ({ query, variables }) => {
     counters.inFlight += 1;
     counters.max = Math.max(counters.max, counters.inFlight);
     try {
-      return await answerCatalog(catalog, options, { query, variables });
+      return await answerCatalog(catalog, options, progressFetches, { query, variables });
     } finally {
       counters.inFlight -= 1;
     }
@@ -168,6 +176,7 @@ function catalogResponder(
 async function answerCatalog(
   catalog: BookRow[],
   options: HarnessOptions,
+  progressFetches: Map<number, number>,
   request: { query: string; variables?: Record<string, unknown> },
 ): Promise<{ body: object } | undefined> {
   const { query, variables } = request;
@@ -211,16 +220,21 @@ async function answerCatalog(
       return { body: { data: { books: catalog.filter((book) => book.id === variables?.id) } } };
     case "ReaderUserBook":
     case "ReaderProgress": {
-      const read = options.reads?.[Number(variables?.bookId)] ?? null;
-      const userBooks = (options.library?.[Number(variables?.bookId)] ?? []).map(
-        (entry, index) => ({
-          id: entry.id ?? 5000 + index,
-          edition_id: read?.edition_id ?? null,
-          rating: entry.rating ?? null,
-          user_book_status: { status: entry.status ?? WANT_TO_READ_LABEL, slug: "want_to_read" },
-          user_book_reads: read ? [read] : [],
-        }),
-      );
+      const bookId = Number(variables?.bookId);
+      const seed = options.reads?.[bookId] ?? null;
+      const fetchIndex = progressFetches.get(bookId) ?? 0;
+      progressFetches.set(bookId, fetchIndex + 1);
+      const read =
+        seed === null || Array.isArray(seed)
+          ? (seed?.[Math.min(fetchIndex, (seed?.length ?? 1) - 1)] ?? null)
+          : seed;
+      const userBooks = (options.library?.[bookId] ?? []).map((entry, index) => ({
+        id: entry.id ?? 5000 + index,
+        edition_id: read?.edition_id ?? null,
+        rating: entry.rating ?? null,
+        user_book_status: { status: entry.status ?? WANT_TO_READ_LABEL, slug: "want_to_read" },
+        user_book_reads: read ? [read] : [],
+      }));
       const me =
         options.userBookShape === "object"
           ? { user_books: userBooks }
@@ -283,17 +297,20 @@ async function answerCatalog(
     }
     case "UpdateUserBookRead": {
       const object = (variables?.object ?? {}) as Record<string, unknown>;
+      const dead = options.deadReadIds?.includes(Number(variables?.id)) ?? false;
       return {
         body: {
           data: {
             update_user_book_read: {
               error: options.mutationError ?? null,
-              id: variables?.id,
-              user_book_read: {
-                id: variables?.id,
-                progress_pages: object.progress_pages ?? null,
-                finished_at: object.finished_at ?? null,
-              },
+              id: dead ? null : variables?.id,
+              user_book_read: dead
+                ? null
+                : {
+                    id: variables?.id,
+                    progress_pages: object.progress_pages ?? null,
+                    finished_at: object.finished_at ?? null,
+                  },
             },
           },
         },

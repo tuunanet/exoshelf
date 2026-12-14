@@ -3,19 +3,16 @@ import { firstMe, numberOrNull } from "./hardcoverFacts";
 import {
   HARDCOVER_PROVIDER,
   INSERT_PROGRESS_USER_BOOK_MUTATION,
-  INSERT_USER_BOOK_READ_MUTATION,
   READER_PROGRESS_QUERY,
   READING_LABEL,
   READING_STATUS_ID,
   READ_LABEL,
   READ_STATUS_ID,
-  UPDATE_USER_BOOK_READ_MUTATION,
   UPDATE_USER_BOOK_STATUS_MUTATION,
   WANT_TO_READ_STATUS_ID,
 } from "./hardcoverConstants";
 import {
   isAudiobook,
-  isoDate,
   mutationError,
   statusIdOf,
   statusLabelOf,
@@ -25,6 +22,7 @@ import {
   type StoredMatchState,
   type UserBookRow,
 } from "./hardcoverProgressRows";
+import { PositionEchoError, writePosition } from "./hardcoverReadEcho";
 import { findEdition, pageForPercent } from "../shared/hardcoverPosition";
 import type { HardcoverFacts } from "../shared/hardcoverMatch";
 
@@ -359,10 +357,8 @@ export class HardcoverProgressSync {
     let statusLabel = readState.statusLabel;
     let statusChanged = false;
 
-    // The cached status may be stale. Before any automatic status write,
-    // re-fetch the current remote status so the reader's newest choice on the
-    // site wins; when the fetch fails, the cached status drives the whitelist
-    // and the position push is never blocked (ADR 0026 D3).
+    // Re-fetch the remote status before any automatic status write; on fetch
+    // failure the cached status drives the whitelist (ADR 0026 D3).
     const writePlanned = userBookId === null || statusWriteAllowed(finished, statusLabel);
     if (writePlanned && readStateWasCached) {
       try {
@@ -417,44 +413,19 @@ export class HardcoverProgressSync {
       readState = await this.reloadReadState(facts, state);
     }
 
-    const page = pageForPercent(percent, readState.pages, finished);
+    let page = pageForPercent(percent, readState.pages, finished);
     if (page !== null) {
-      const object: Record<string, unknown> = { progress_pages: page };
-      if (readState.editionId !== null) object.edition_id = readState.editionId;
-      if (finished) object.finished_at = isoDate(this.now());
-      if (readState.readId === null) {
-        const userBookRead = {
-          ...object,
-          started_at: readState.startedAt ?? isoDate(this.now()),
-        };
-        const data = await this.deps.graphql<Record<string, unknown>>(
-          INSERT_USER_BOOK_READ_MUTATION,
-          { userBookId, userBookRead },
-        );
-        const payload = data.insert_user_book_read;
-        const error = mutationError(payload);
-        if (error !== null) throw new Error(`Hardcover could not save the position: ${error}`);
-        const saved = (
-          payload as { user_book_read?: { id?: unknown; progress_pages?: unknown } } | null
-        )?.user_book_read;
-        if (numberOrNull(saved?.progress_pages) !== page) {
-          throw new Error("Hardcover did not save the position.");
-        }
-        readState.readId = numberOrNull(saved?.id);
-        readState.startedAt ??= userBookRead.started_at;
-      } else {
-        const data = await this.deps.graphql<Record<string, unknown>>(
-          UPDATE_USER_BOOK_READ_MUTATION,
-          { id: readState.readId, object },
-        );
-        const payload = data.update_user_book_read;
-        const error = mutationError(payload);
-        if (error !== null) throw new Error(`Hardcover could not save the position: ${error}`);
-        const saved = (payload as { user_book_read?: { progress_pages?: unknown } } | null)
-          ?.user_book_read;
-        if (numberOrNull(saved?.progress_pages) !== page) {
-          throw new Error("Hardcover did not save the position.");
-        }
+      try {
+        await writePosition(this.deps.graphql, this.now, userBookId, readState, page, finished);
+      } catch (error) {
+        if (!(error instanceof PositionEchoError)) throw error;
+        console.warn("[hardcover] read echo mismatch; read state may be stale, retrying once");
+        readState = await this.reloadReadState(facts, state);
+        statusLabel = readState.statusLabel;
+        if (readState.userBookId !== null) userBookId = readState.userBookId;
+        page = pageForPercent(percent, readState.pages, finished);
+        if (page === null) throw error;
+        await writePosition(this.deps.graphql, this.now, userBookId, readState, page, finished);
       }
     }
 
@@ -487,9 +458,9 @@ export class HardcoverProgressSync {
 }
 
 /**
- * The automatic status write whitelist (ADR 0026): an explicit local finish
- * sets Read whatever the old status was, and otherwise only an unset or
- * Want-to-Read book upgrades to Currently Reading on the first progress.
+ * The automatic status whitelist (ADR 0026): an explicit local finish sets Read
+ * whatever the old status was; otherwise only unset or Want-to-Read upgrades to
+ * Currently Reading on the first progress.
  */
 function statusWriteAllowed(finished: boolean, statusLabel: string | null): boolean {
   return finished
