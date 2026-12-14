@@ -102,6 +102,8 @@ export function HardcoverSection({ book, state, onChangeMatch, onFinish }: Hardc
   const online = useOnlineStatus();
   const bookUid = book.bookUid ?? null;
   const cachedRating = state.userBook?.rating ?? null;
+  const removedOnSite = state.userBook?.removedOnSite === true;
+  const cachedStatus = removedOnSite ? null : statusValueOf(state.userBook?.status ?? null);
   const match = state.match;
 
   useEffect(() => {
@@ -111,10 +113,10 @@ export function HardcoverSection({ book, state, onChangeMatch, onFinish }: Hardc
   }, [pendingRating, cachedRating]);
 
   useEffect(() => {
-    if (pendingStatus !== null && pendingStatus === statusValueOf(state.userBook?.status ?? null)) {
+    if (pendingStatus !== null && pendingStatus === cachedStatus) {
       setPendingStatus(null);
     }
-  }, [pendingStatus, state.userBook?.status]);
+  }, [pendingStatus, cachedStatus]);
 
   useEffect(() => {
     if (book.format !== "pdf" || bookUid === null) return;
@@ -162,10 +164,10 @@ export function HardcoverSection({ book, state, onChangeMatch, onFinish }: Hardc
         ];
   const currentEditionId = match.editionId ?? edition?.id ?? null;
   const rating = pendingRating !== undefined ? pendingRating : cachedRating;
-  const cachedStatus = statusValueOf(state.userBook?.status ?? null);
   const statusValue = pendingStatus !== null ? pendingStatus : cachedStatus;
-  const remotePercent = remotePercentFor(state.userBook, facts);
-  const positionDiffersNow = positionDiffers(state.userBook, facts, book.progressPercent ?? null);
+  const remotePercent = removedOnSite ? null : remotePercentFor(state.userBook, facts);
+  const positionDiffersNow =
+    !removedOnSite && positionDiffers(state.userBook, facts, book.progressPercent ?? null);
 
   const changeRating = (rating: number | null) => {
     if (bookUid === null) return;
@@ -351,7 +353,9 @@ export function HardcoverSection({ book, state, onChangeMatch, onFinish }: Hardc
           >
             {statusValue === null && (
               <option value="" disabled>
-                Not in your Hardcover library yet
+                {removedOnSite
+                  ? "Removed from your Hardcover library"
+                  : "Not in your Hardcover library yet"}
               </option>
             )}
             {STATUS_OPTIONS.map((option) => (
@@ -360,10 +364,19 @@ export function HardcoverSection({ book, state, onChangeMatch, onFinish }: Hardc
               </option>
             ))}
           </select>
+          {removedOnSite && pendingStatus === null && (
+            <p
+              data-testid="hardcover-section-status-note"
+              className="mt-1 text-sm text-muted-foreground"
+            >
+              Removed from your Hardcover library. It is no longer on the shelf. Pick a status to
+              add it back.
+            </p>
+          )}
         </dd>
         <dt className="text-muted-foreground">Hardcover position</dt>
         <dd data-testid="hardcover-section-position">
-          {remotePositionLabel(state.userBook, facts)}
+          {removedOnSite ? "—" : remotePositionLabel(state.userBook, facts)}
         </dd>
       </dl>
       {!online && (

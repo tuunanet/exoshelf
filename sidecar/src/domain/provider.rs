@@ -71,6 +71,12 @@ pub struct ProviderUserBook {
     pub progress_pages: Option<i64>,
     #[serde(default)]
     pub edition_id: Option<i64>,
+    /// The reader removed the book from their Hardcover shelf on site:
+    /// automatic progress pushes offer a position but must not re-insert it
+    /// until the reader re-shelves it deliberately or re-matches the book
+    /// (exoshelf-q46d.7).
+    #[serde(default)]
+    pub removed_on_site: bool,
 }
 
 /// One merge into the cached user book. `None` keeps the stored value;
@@ -83,6 +89,7 @@ pub struct ProviderUserBookPatch {
     pub progress: Option<Option<f64>>,
     pub progress_pages: Option<Option<i64>>,
     pub edition_id: Option<Option<i64>>,
+    pub removed_on_site: Option<Option<bool>>,
 }
 
 /// One unsent local page-turn, as the adapter drains it. `queued_at` is the

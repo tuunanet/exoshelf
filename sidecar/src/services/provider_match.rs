@@ -69,8 +69,38 @@ pub async fn set_match(
         cover_path.as_deref(),
     )
     .await?;
+    clear_removed_marker(pool, book_uid, provider).await?;
     repo::delete_miss(pool, book_uid, provider).await?;
     get_state(pool, book_uid, provider).await
+}
+
+/// Re-matching a book is a deliberate act, so it clears the negative marker
+/// that suppressed automatic re-shelving after a site-side removal.
+async fn clear_removed_marker(
+    pool: &SqlitePool,
+    book_uid: &str,
+    provider: &str,
+) -> Result<(), AppError> {
+    let Some(mut user_book) = repo::get_user_book(pool, book_uid, provider).await? else {
+        return Ok(());
+    };
+    if !user_book.removed_on_site {
+        return Ok(());
+    }
+    user_book.removed_on_site = false;
+    save_user_book(pool, book_uid, provider, &user_book).await?;
+    Ok(())
+}
+
+async fn save_user_book(
+    pool: &SqlitePool,
+    book_uid: &str,
+    provider: &str,
+    user_book: &ProviderUserBook,
+) -> Result<bool, AppError> {
+    let stored = serde_json::to_string(user_book)
+        .map_err(|err| AppError::InvalidInput(format!("user book is not serializable: {err}")))?;
+    repo::update_user_book(pool, book_uid, provider, &stored).await
 }
 
 /// Move the match to another edition. The switch list is the cached
@@ -132,6 +162,7 @@ pub async fn set_user_book(
             progress: None,
             progress_pages: None,
             edition_id: None,
+            removed_on_site: false,
         });
     if let Some(rating) = patch.rating {
         user_book.rating = rating;
@@ -151,9 +182,10 @@ pub async fn set_user_book(
     if let Some(edition_id) = patch.edition_id {
         user_book.edition_id = edition_id;
     }
-    let stored = serde_json::to_string(&user_book)
-        .map_err(|err| AppError::InvalidInput(format!("user book is not serializable: {err}")))?;
-    if !repo::update_user_book(pool, book_uid, provider, &stored).await? {
+    if let Some(removed_on_site) = patch.removed_on_site {
+        user_book.removed_on_site = removed_on_site.unwrap_or(false);
+    }
+    if !save_user_book(pool, book_uid, provider, &user_book).await? {
         return Err(AppError::NotFound);
     }
     get_state(pool, book_uid, provider).await

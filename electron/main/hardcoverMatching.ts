@@ -11,7 +11,7 @@ import {
   SEARCH_IDS_QUERY,
   SLUG_BOOKS_QUERY,
 } from "./hardcoverConstants";
-import { HardcoverLibrary } from "./hardcoverLibrary";
+import { clearRemovalMarker, HardcoverLibrary } from "./hardcoverLibrary";
 import {
   buildFacts,
   cleanIsbn,
@@ -115,9 +115,20 @@ export class HardcoverMatcher {
   /** The reader's own library entry for one Hardcover book, or null. */
   readUserBook(request: HardcoverUserBookRequest): Promise<HardcoverUserBook | null> {
     return this.enqueue(async () => {
+      const state = await this.matchState(request.bookUid);
       const entry = await this.library.readEntry(request.hardcoverBookId);
       const userBook = entry?.userBook ?? null;
-      await this.library.writeUserBook(request.bookUid, userBook);
+      const previous = state.userBook;
+      if (userBook === null) {
+        const shouldMarkRemoved = previous?.removedOnSite === true || previous?.userBookId != null;
+        await this.library.writeUserBook(
+          request.bookUid,
+          null,
+          shouldMarkRemoved ? { removedOnSite: true } : undefined,
+        );
+      } else {
+        await this.library.writeUserBook(request.bookUid, userBook, clearRemovalMarker(previous));
+      }
       return userBook;
     });
   }

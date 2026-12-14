@@ -1,7 +1,7 @@
 # ADR 0026: The reader owns the Hardcover status
 
 Status: accepted
-Date: 2026-12-13
+Date: 2026-12-13 (amended 2026-12-15 for deliberate removals, exoshelf-q46d.7)
 Decides: who may change the Hardcover status, which automatic pushes may
 write it, how the reader sets it from ExoShelf, and what the interface says
 about the rating side effect
@@ -55,6 +55,20 @@ later without data damage. The guard also makes the in-flight race
 harmless: a push already in flight when the reader picks a status carries
 position only.
 
+The whitelist distinguishes an unset book that was never shelved from a
+book the reader removed from their Hardcover shelf on site. A book the
+reader never shelved has no remembered library entry id and still takes
+the auto-insert path on its first progress (story 7). If a re-fetch returns
+no library entry for a `user_book_id` the provider link previously stored,
+the link gets a negative `removedOnSite` marker: automatic pushes never
+insert or change the status while it is set. The queued position is held
+in `book_provider_pending_progress` without being sent or discarded, so it
+syncs once the reader re-shelves the book; it is not surfaced as a sync
+issue. The marker clears when the reader re-shelves the book deliberately:
+picking any status in the Overview's Hardcover section, rating a book that
+is on no shelf (which inserts it as Want to Read), or re-matching the book.
+A display read that finds the entry again also clears it.
+
 ### D3. The newest remote choice wins
 
 Before any automatic status write, the sync re-fetches the current remote
@@ -69,7 +83,9 @@ to Read, Currently Reading, Read, Paused, and Did Not Finish. It renders
 only for matched books and keeps working while the file is missing, because
 it goes through the link, not the file. On a matched book with no Hardcover
 library entry, picking a status inserts the entry with that status; on an
-existing entry it updates the entry in place.
+existing entry it updates the entry in place. While the removal marker is
+set, the section says the book was removed from the Hardcover library
+instead of showing the stale cached status, and a pick clears the marker.
 
 Picking Read routes through the existing local finish action, so progress
 hits 100, the book lands in the Finished section, a turn queues for
@@ -84,10 +100,11 @@ restores the previous label.
 ### D5. The rating side effect stays, and is disclosed
 
 Rating a book that is on no Hardcover shelf still inserts the entry as Want
-to Read together with the rating. The section gains a one-line disclosure
-saying so, so shelving is never a surprise. Every user-facing label for the
-dropped value says Did Not Finish, the words Hardcover itself uses. The
-canonical stored value is unchanged.
+to Read together with the rating, and clears any removal marker because the
+reader has shelved it again. The section gains a one-line disclosure saying
+so, so shelving is never a surprise. Every user-facing label for the dropped
+value says Did Not Finish, the words Hardcover itself uses. The canonical
+stored value is unchanged.
 
 ### Today's behavior
 
@@ -152,6 +169,15 @@ sequenceDiagram
     E->>H: write status only
     Note over E: label updates at once, nothing local changes, an error shows inline and reverts the label
 
+    R->>H: removes the book from their shelf on site
+    R->>E: turns a page
+    E->>H: re-fetch finds no entry for the remembered user_book_id
+    Note over E: set removedOnSite, hold the position, no automatic insert
+
+    R->>E: picks a status in the Hardcover section
+    E->>H: insert the entry with the chosen status
+    Note over E: marker clears, the held position syncs to the re-shelved book
+
     R->>E: rates a book that is on no Hardcover shelf
     Note over R,E: the section says the rating adds it to Want to Read
 ```
@@ -184,5 +210,9 @@ whitelist decision and still pushes the position.
   records for rereads, is future work.
 - Fewer status mutations reach the API, which eases rate-limit pressure and
   keeps the retry ladder quiet.
+- Respecting a deliberate removal means position pushes have nowhere to
+  write while the book is off the Hardcover shelf. The latest position waits
+  in the pending queue until the reader re-shelves the book, so the cost is
+  delayed position sync rather than a silent re-shelve.
 - `docs/PROVIDERS.md`'s "Status mapping" section carries the whitelist
   matrix, and `CONTEXT.md` defines Hardcover status and Did Not Finish.

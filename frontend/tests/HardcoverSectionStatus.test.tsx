@@ -102,6 +102,20 @@ describe("HardcoverSection status picker", () => {
     expect(within(statusSelect()).getByText("Not in your Hardcover library yet")).toBeDisabled();
   });
 
+  it("shows the book was removed instead of a stale cached status", () => {
+    renderSection(
+      makeState({
+        userBook: { rating: 4.5, status: "reading", removedOnSite: true },
+      }),
+    );
+
+    expect(statusSelect()).toHaveValue("");
+    expect(within(statusSelect()).getByText("Removed from your Hardcover library")).toBeDisabled();
+    expect(screen.getByTestId("hardcover-section-status-note")).toHaveTextContent(
+      "Removed from your Hardcover library. It is no longer on the shelf. Pick a status to add it back.",
+    );
+  });
+
   it("calls the bridge exactly once with the chosen value", async () => {
     const user = userEvent.setup();
     renderSection();

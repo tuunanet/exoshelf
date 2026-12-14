@@ -60,14 +60,23 @@ export function fakeSidecar(options: SidecarOptions = {}): SidecarFake & {
           return links;
         case "link_provider_book":
           return { ...(params ?? {}) };
-        case "set_provider_match":
+        case "set_provider_match": {
           matches.set(uid(params), {
             editionId: params?.editionId ?? null,
             facts: params?.facts,
             coverPath: "/covers/stored.png",
           });
           misses.set(uid(params), null);
-          return { match: matches.get(uid(params)), missCheckedAt: null, userBook: null };
+          const existing = userBooks.get(uid(params));
+          if (existing?.removedOnSite === true) {
+            userBooks.set(uid(params), { ...existing, removedOnSite: false });
+          }
+          return {
+            match: matches.get(uid(params)),
+            missCheckedAt: null,
+            userBook: userBooks.get(uid(params)) ?? null,
+          };
+        }
         case "cache_provider_cover":
           cachedCovers += 1;
           return { path: `/covers/cached-${cachedCovers}.png` };
@@ -84,6 +93,7 @@ export function fakeSidecar(options: SidecarOptions = {}): SidecarFake & {
             "progress",
             "progressPages",
             "editionId",
+            "removedOnSite",
           ]) {
             if (params && key in params) entry[key] = params[key];
           }

@@ -50,6 +50,11 @@ export interface HardcoverUserBook {
   progressPages?: number | null;
   /** Edition the latest read is attached to. */
   editionId?: number | null;
+  /**
+   * The reader removed the book from their Hardcover shelf on site. While
+   * true, automatic pushes hold the position and never insert the book again.
+   */
+  removedOnSite?: boolean;
 }
 
 /** Cached match state for one book, as returned by `get_provider_match_state`. */
