@@ -9,7 +9,6 @@ import {
   READ_LABEL,
   READ_STATUS_ID,
   UPDATE_USER_BOOK_STATUS_MUTATION,
-  WANT_TO_READ_STATUS_ID,
 } from "./hardcoverConstants";
 import {
   isAudiobook,
@@ -22,44 +21,25 @@ import {
   type StoredMatchState,
   type UserBookRow,
 } from "./hardcoverProgressRows";
+import {
+  markRemovedOnSite,
+  statusWriteAllowed,
+  suppressedPush,
+  suppressedResult,
+  type BookState,
+  type HardcoverProgressDeps,
+  type SendResult,
+} from "./hardcoverProgressSupport";
 import { PositionEchoError, writePosition } from "./hardcoverReadEcho";
 import { findEdition, pageForPercent } from "../shared/hardcoverPosition";
 import type { HardcoverFacts } from "../shared/hardcoverMatch";
+
+export type { HardcoverProgressDeps } from "./hardcoverProgressSupport";
 
 export const PROGRESS_QUIET_MS = 60_000;
 export const PROGRESS_CAP_MS = 300_000;
 export const PROGRESS_FLOOR_MS = 15_000;
 export const PROGRESS_RETRY_MS = [60_000, 300_000, 900_000, 3_600_000, 21_600_000, 86_400_000];
-
-export interface HardcoverProgressDeps {
-  graphql<T>(query: string, variables?: Record<string, unknown>): Promise<T>;
-  sidecar: { call(method: string, params?: Record<string, unknown>): Promise<unknown> };
-  now?: () => number;
-  setTimer?: (fn: () => void, ms: number) => unknown;
-  clearTimer?: (handle: unknown) => void;
-}
-
-interface BookState {
-  firstQueuedAt: number | null;
-  lastEventAt: number | null;
-  lastSentAt: number | null;
-  lastSentPage: number | null;
-  lastSentFinished: boolean;
-  attempt: number;
-  timer: unknown;
-  sending: boolean;
-  immediate: boolean;
-  immediateUntil: number | null;
-  readState: ReadState | null;
-}
-
-interface SendResult {
-  sent: boolean;
-  unchanged: boolean;
-  deferred: boolean;
-  page: number | null;
-  finished: boolean;
-}
 
 export class HardcoverProgressSync {
   private readonly deps: HardcoverProgressDeps;
@@ -77,7 +57,6 @@ export class HardcoverProgressSync {
       deps.clearTimer ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>));
   }
 
-  /** Drain turns left queued by a previous run. */
   async start(): Promise<void> {
     this.stopped = false;
     const pending = await this.callList();
@@ -216,6 +195,14 @@ export class HardcoverProgressSync {
       return;
     }
     if (result === null) return;
+    if (result.suppressed) {
+      state.lastSentPage = null;
+      state.lastSentFinished = false;
+      state.readState = null;
+      state.attempt = 0;
+      this.resetQueue(state);
+      return;
+    }
     if (result.deferred) {
       state.attempt += 1;
       const index = Math.min(state.attempt, PROGRESS_RETRY_MS.length - 1);
@@ -290,15 +277,30 @@ export class HardcoverProgressSync {
   ): Promise<SendResult> {
     const stored = await this.storedState(bookUid);
     if (stored.match === null) {
-      return { sent: false, unchanged: false, deferred: true, page: null, finished: false };
+      return {
+        sent: false,
+        unchanged: false,
+        deferred: true,
+        suppressed: false,
+        page: null,
+        finished: false,
+      };
     }
+    if (stored.userBook?.removedOnSite === true) {
+      state.readState = null;
+      return suppressedResult();
+    }
+    const rememberedUserBookId = stored.userBook?.userBookId ?? null;
     const percent = pending.progressPercent;
     const finished = percent >= 100;
     const readStateWasCached = state.readState !== null;
     const readState = await this.ensureReadState(stored.match.facts, state);
+    if (await this.holdIfRemovedOnSite(bookUid, state, readState, rememberedUserBookId)) {
+      return suppressedResult();
+    }
     const page = pageForPercent(percent, readState.pages, finished);
     if (page !== null && page === state.lastSentPage && finished === state.lastSentFinished) {
-      return { sent: false, unchanged: true, deferred: false, page, finished };
+      return { sent: false, unchanged: true, deferred: false, suppressed: false, page, finished };
     }
 
     const pushed = await this.push(
@@ -309,8 +311,17 @@ export class HardcoverProgressSync {
       readState,
       state,
       readStateWasCached,
+      rememberedUserBookId,
     );
-    return { sent: true, unchanged: false, deferred: false, page: pushed.page, finished };
+    if (pushed.suppressed) return suppressedResult();
+    return {
+      sent: true,
+      unchanged: false,
+      deferred: false,
+      suppressed: false,
+      page: pushed.page,
+      finished,
+    };
   }
 
   private async ensureReadState(facts: HardcoverFacts, state: BookState): Promise<ReadState> {
@@ -351,22 +362,23 @@ export class HardcoverProgressSync {
     readState: ReadState,
     state: BookState,
     readStateWasCached: boolean,
-  ): Promise<{ page: number | null }> {
+    rememberedUserBookId: number | null,
+  ): Promise<{ page: number | null; suppressed: boolean }> {
     const bookId = facts.hardcoverBookId;
     let userBookId = readState.userBookId;
     let statusLabel = readState.statusLabel;
     let statusChanged = false;
 
-    // Re-fetch the remote status before any automatic status write; on fetch
-    // failure the cached status drives the whitelist (ADR 0026 D3).
     const writePlanned = userBookId === null || statusWriteAllowed(finished, statusLabel);
     if (writePlanned && readStateWasCached) {
-      try {
-        readState = await this.reloadReadState(facts, state);
+      const reloaded = await this.reloadReadState(facts, state).catch(() => null);
+      if (reloaded !== null) {
+        if (await this.holdIfRemovedOnSite(bookUid, state, reloaded, rememberedUserBookId)) {
+          return suppressedPush();
+        }
+        readState = reloaded;
         userBookId = readState.userBookId;
         statusLabel = readState.statusLabel;
-      } catch {
-        // Fall back to the cached status and carry on.
       }
     }
 
@@ -391,7 +403,6 @@ export class HardcoverProgressSync {
       readState.statusLabel = statusLabel;
       statusChanged = true;
     } else {
-      // Paused, Did Not Finish, and Read books get position only (ADR 0026).
       const target = finished ? READ_STATUS_ID : READING_STATUS_ID;
       const allowed = statusWriteAllowed(finished, statusLabel);
       if (allowed && statusIdOf(statusLabel) !== target) {
@@ -421,6 +432,9 @@ export class HardcoverProgressSync {
         if (!(error instanceof PositionEchoError)) throw error;
         console.warn("[hardcover] read echo mismatch; read state may be stale, retrying once");
         readState = await this.reloadReadState(facts, state);
+        if (await this.holdIfRemovedOnSite(bookUid, state, readState, rememberedUserBookId)) {
+          return suppressedPush();
+        }
         statusLabel = readState.statusLabel;
         if (readState.userBookId !== null) userBookId = readState.userBookId;
         page = pageForPercent(percent, readState.pages, finished);
@@ -437,7 +451,19 @@ export class HardcoverProgressSync {
       ...(page !== null ? { progressPages: page } : {}),
       ...(readState.editionId !== null ? { editionId: readState.editionId } : {}),
     });
-    return { page };
+    return { page, suppressed: false };
+  }
+
+  private async holdIfRemovedOnSite(
+    bookUid: string,
+    state: BookState,
+    readState: ReadState,
+    rememberedUserBookId: number | null,
+  ): Promise<boolean> {
+    if (readState.userBookId !== null || rememberedUserBookId === null) return false;
+    await markRemovedOnSite(this.deps.sidecar, bookUid);
+    state.readState = null;
+    return true;
   }
 
   private async readProgress(bookId: number): Promise<UserBookRow | null> {
@@ -455,15 +481,4 @@ export class HardcoverProgressSync {
     })) as Partial<StoredMatchState> | null;
     return { match: state?.match ?? null, userBook: state?.userBook ?? null };
   }
-}
-
-/**
- * The automatic status whitelist (ADR 0026): an explicit local finish sets Read
- * whatever the old status was; otherwise only unset or Want-to-Read upgrades to
- * Currently Reading on the first progress.
- */
-function statusWriteAllowed(finished: boolean, statusLabel: string | null): boolean {
-  return finished
-    ? statusIdOf(statusLabel) !== READ_STATUS_ID
-    : statusIdOf(statusLabel) === WANT_TO_READ_STATUS_ID;
 }

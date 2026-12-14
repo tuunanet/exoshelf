@@ -23,8 +23,11 @@ interface StoredMatch {
 export interface HardcoverLibraryDeps {
   graphql<T>(query: string, variables?: Record<string, unknown>): Promise<T>;
   sidecar: { call(method: string, params?: Record<string, unknown>): Promise<unknown> };
-  /** The stored match for one book, so writes can refuse unlinked books. */
-  matchState(bookUid: string): Promise<{ match: StoredMatch | null }>;
+  /** The stored match and cached user book for one book. */
+  matchState(bookUid: string): Promise<{
+    match: StoredMatch | null;
+    userBook?: HardcoverUserBook | null;
+  }>;
 }
 
 interface ReaderUserBookRow {
@@ -48,6 +51,12 @@ interface ReaderMe {
 interface HardcoverLibraryEntry {
   id: number | null;
   userBook: HardcoverUserBook;
+}
+
+export function clearRemovalMarker(
+  userBook: HardcoverUserBook | null | undefined,
+): { removedOnSite: false } | undefined {
+  return userBook?.removedOnSite === true ? { removedOnSite: false } : undefined;
 }
 
 /**
@@ -81,7 +90,12 @@ export class HardcoverLibrary {
     } else {
       userBook = await this.updateRated(entry, request.rating);
     }
-    await this.writeUserBook(request.bookUid, userBook);
+    const reshelved = entry !== null || userBook.status !== null;
+    await this.writeUserBook(
+      request.bookUid,
+      userBook,
+      reshelved ? clearRemovalMarker(state.userBook) : undefined,
+    );
     return userBook;
   }
 
@@ -116,7 +130,7 @@ export class HardcoverLibrary {
           ? { rating: null, status: statusLabelFor(statusId) }
           : await this.insertStatus(bookId, editionId, statusId)
         : await this.updateStatus(entry, editionId, statusId);
-    await this.writeUserBook(request.bookUid, userBook);
+    await this.writeUserBook(request.bookUid, userBook, clearRemovalMarker(state.userBook));
     return userBook;
   }
 
@@ -152,7 +166,11 @@ export class HardcoverLibrary {
     };
   }
 
-  async writeUserBook(bookUid: string, userBook: HardcoverUserBook | null): Promise<void> {
+  async writeUserBook(
+    bookUid: string,
+    userBook: HardcoverUserBook | null,
+    options?: { removedOnSite?: boolean },
+  ): Promise<void> {
     const params: Record<string, unknown> = {
       bookUid,
       provider: HARDCOVER_PROVIDER,
@@ -170,6 +188,7 @@ export class HardcoverLibrary {
       if (userBook.progressPages !== undefined) params.progressPages = userBook.progressPages;
       if (userBook.editionId !== undefined) params.editionId = userBook.editionId;
     }
+    if (options?.removedOnSite !== undefined) params.removedOnSite = options.removedOnSite;
     await this.deps.sidecar.call("set_provider_match_user_book", params);
   }
 

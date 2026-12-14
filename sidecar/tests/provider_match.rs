@@ -249,6 +249,57 @@ async fn user_book_rating_and_status_merge_into_the_match_state() {
     );
 }
 
+/// The site-side removal marker is part of the cached user book, can be set
+/// and cleared, and a re-match clears it.
+#[tokio::test(flavor = "multi_thread")]
+async fn removal_marker_round_trips_and_clears_on_rematch() {
+    let (env, uid) = linked_env().await;
+    env.set_match(&uid, 11, false).await;
+
+    let marked = env
+        .call(
+            "set_provider_match_user_book",
+            json!({ "bookUid": uid, "provider": PROVIDER,
+                    "status": "reading", "userBookId": 9, "removedOnSite": true }),
+        )
+        .await;
+    assert_eq!(marked["userBook"]["removedOnSite"], json!(true));
+    assert_eq!(marked["userBook"]["userBookId"], json!(9));
+
+    let kept = env
+        .call(
+            "set_provider_match_user_book",
+            json!({ "bookUid": uid, "provider": PROVIDER,
+                    "status": null, "userBookId": null, "removedOnSite": true }),
+        )
+        .await;
+    assert_eq!(kept["userBook"]["removedOnSite"], json!(true));
+    assert_eq!(kept["userBook"]["userBookId"], json!(null));
+    assert_eq!(kept["userBook"]["status"], json!(null));
+
+    let cleared = env
+        .call(
+            "set_provider_match_user_book",
+            json!({ "bookUid": uid, "provider": PROVIDER,
+                    "status": "paused", "removedOnSite": false }),
+        )
+        .await;
+    assert_eq!(cleared["userBook"]["removedOnSite"], json!(false));
+    assert_eq!(cleared["userBook"]["status"], json!("paused"));
+
+    env.call(
+        "set_provider_match_user_book",
+        json!({ "bookUid": uid, "provider": PROVIDER, "removedOnSite": true }),
+    )
+    .await;
+    env.set_match(&uid, 22, false).await;
+    assert_eq!(
+        env.state_of(&uid).await["userBook"]["removedOnSite"],
+        json!(false),
+        "re-matching the book clears the removal marker"
+    );
+}
+
 /// Sign-out forgets the account-specific cache: every cached user book goes,
 /// while matches and links stay.
 #[tokio::test(flavor = "multi_thread")]

@@ -188,6 +188,7 @@ pub(super) async fn dispatch(
                 progress: optional_field::<f64>(params, "progress")?,
                 progress_pages: optional_field::<i64>(params, "progressPages")?,
                 edition_id: optional_field::<i64>(params, "editionId")?,
+                removed_on_site: optional_field::<bool>(params, "removedOnSite")?,
             };
             let result = call!(commands::provider_match::set_provider_match_user_book(
                 state,

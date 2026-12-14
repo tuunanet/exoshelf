@@ -108,9 +108,23 @@ An unset or Want-to-Read status upgrades to Currently Reading on the first
 reading progress, and an explicit local finish sets Read unconditionally,
 whatever the previous status. Paused, Did Not Finish, and Read are never
 changed by an automatic push: those books receive page position only, and
-position pushes are unaffected by the guard. A book with no library entry
-yet is inserted as Currently Reading on the first progress, or as Read on
-finish.
+position pushes are unaffected by the guard.
+
+An unset status has two cases. A book that was never shelved has no
+remembered library entry id, and its first progress inserts it as Currently
+Reading (or as Read on finish). A book whose link previously stored a
+`user_book_id` but whose re-fetch now returns no library entry was removed
+from the shelf on site: the link gets a negative `removedOnSite` marker and
+automatic pushes neither insert the book nor write a status while it is
+set. The latest queued position is held in
+`book_provider_pending_progress` without being sent or discarded, so it
+syncs after the book is re-shelved; it is not recorded as a sync issue. The
+marker clears when the reader re-shelves the book deliberately: picking any
+status in the Overview's Hardcover section, rating an unshelved book (which
+inserts it as Want to Read), or re-matching the book. A display read that
+finds the entry again also clears it. The Overview shows that the book was
+removed from the Hardcover library instead of displaying the stale cached
+status while the marker is set.
 
 ### Manual status control
 
@@ -132,8 +146,8 @@ control updates its label optimistically and, on a failed write, shows the
 error inline and restores the previous label.
 
 Rating a book that is on no Hardcover shelf keeps its current behavior: the
-entry is inserted as Want to Read together with the rating. The section
-discloses that shelving in a one-line note.
+entry is inserted as Want to Read together with the rating and any removal
+marker clears. The section discloses that shelving in a one-line note.
 
 ## Absent books
 
@@ -178,12 +192,14 @@ status upgrades to Currently Reading on the first progress, an explicit local
 finish sets Read unconditionally, and Paused, Did Not Finish, and Read books
 receive position only. Before writing a status the adapter re-fetches the
 current remote status and falls back to the cached one if the fetch fails. The
-library entry is added when it is missing. The adapter asks for the
-latest read when a detail page or the reader opens (rating, status, and
-position); there is no periodic poll. When Hardcover's position differs by more
-than a page, the section offers "Go there", which writes that percent locally
-and clears the saved place. Nothing moves without the click, and a remote
-finished status never finishes a book locally.
+library entry is added when it is missing for a book that was never shelved;
+a link marked `removedOnSite` holds its queued position instead of inserting
+the entry again until the reader re-shelves or re-matches the book. The
+adapter asks for the latest read when a detail page or the reader opens
+(rating, status, and position); there is no periodic poll. When Hardcover's
+position differs by more than a page, the section offers "Go there", which
+writes that percent locally and clears the saved place. Nothing moves without
+the click, and a remote finished status never finishes a book locally.
 
 ## Unlink and Forget
 
@@ -239,11 +255,13 @@ Outside this module, the Hardcover adapter owns:
 9. Writing the open read through `update_user_book_read` with `progress_pages`
    and the read's edition, or `insert_user_book_read` when the entry has no
    open read. Both responses are checked for `error` and for the saved page.
-   A missing library entry is inserted with `insert_user_book` at Currently
-   Reading (or Read on finish); an existing entry's status is written only
-   when the whitelist allows it, the Want-to-Read upgrade on the first
-   progress and the Read override on finish, so Paused, Did Not Finish, and
-   Read entries receive position only.
+   A never-shelved library entry is inserted with `insert_user_book` at
+   Currently Reading (or Read on finish); a link whose remembered entry
+   disappeared gets `removedOnSite` and holds its queued position instead of
+   inserting. An existing entry's status is written only when the whitelist
+   allows it, the Want-to-Read upgrade on the first progress and the Read
+   override on finish, so Paused, Did Not Finish, and Read entries receive
+   position only.
 
 Cross-device provider links and full sync durability are ticket
 exoshelf-ip6.9. Cross-edition relink is ticket exoshelf-ip6.8: a confirmed
