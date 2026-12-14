@@ -128,6 +128,73 @@ describe("HardcoverMatcher setStatus", () => {
     ]);
   });
 
+  it("leaves an unshelved Read pick to the queued finish push", async () => {
+    current = await harness({
+      sidecar: {
+        match: MATCH,
+        pending: [
+          {
+            bookUid: UID_A,
+            provider: "hardcover",
+            progressPercent: 100,
+            queuedAt: "2026-01-01T00:01:00.000Z",
+          },
+        ],
+      },
+      library: {},
+    });
+
+    const result = await current.matcher.setStatus({ bookUid: UID_A, status: "read" });
+
+    expect(graphqlRequests(current, "InsertStatusUserBook")).toEqual([]);
+    expect(graphqlRequests(current, "UpdateUserBookStatus")).toEqual([]);
+    expect(result).toEqual({ rating: null, status: "Read" });
+    expect(await cachedUserBook(current)).toMatchObject({ status: "Read" });
+  });
+
+  it("the Read pick and the queued finish push insert the entry exactly once", async () => {
+    current = await harness({
+      sidecar: {
+        match: MATCH,
+        pending: [
+          {
+            bookUid: UID_A,
+            provider: "hardcover",
+            progressPercent: 100,
+            queuedAt: "2026-01-01T00:01:00.000Z",
+          },
+        ],
+      },
+      library: {},
+    });
+    const clock = new Clock();
+    sync = makeSync(current, clock);
+
+    await current.matcher.setStatus({ bookUid: UID_A, status: "read" });
+    await queue(sync, true);
+    await clock.advance(0);
+
+    expect(graphqlRequests(current, "InsertStatusUserBook")).toEqual([]);
+    const inserted = graphqlVariables(current, "InsertProgressUserBook");
+    expect(inserted).toHaveLength(1);
+    expect(inserted[0]?.object).toMatchObject({ book_id: 42, status_id: 3, edition_id: 101 });
+    expect(current.sidecar.pending.has(UID_A)).toBe(false);
+    expect(await cachedUserBook(current)).toMatchObject({ status: "Read", userBookId: 8100 });
+  });
+
+  it("inserts the Read entry itself when no finish push is queued", async () => {
+    current = await harness({ sidecar: { match: MATCH }, library: {} });
+
+    const result = await current.matcher.setStatus({ bookUid: UID_A, status: "read" });
+
+    expect(graphqlVariables(current, "InsertStatusUserBook")[0]?.object).toMatchObject({
+      book_id: 42,
+      status_id: 3,
+      edition_id: 101,
+    });
+    expect(result).toEqual({ rating: null, status: "Read", userBookId: 8100 });
+  });
+
   it("refuses a book without a match before any GraphQL", async () => {
     current = await harness({ sidecar: { match: null } });
 

@@ -124,6 +124,28 @@ describe("HardcoverSection status picker", () => {
     expect(hardcoverSetStatusMock).toHaveBeenCalledWith({ bookUid: BOOK_UID, status: "read" });
   });
 
+  it("the Read pick waits for the local finish before writing remotely", async () => {
+    const user = userEvent.setup();
+    let release!: () => void;
+    const onFinish = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    );
+    renderSection(makeState({ userBook: { rating: 4.5, status: "reading" } }), onFinish);
+
+    await user.selectOptions(statusSelect(), "read");
+
+    expect(onFinish).toHaveBeenCalledOnce();
+    expect(hardcoverSetStatusMock).not.toHaveBeenCalled();
+
+    release();
+    await waitFor(() =>
+      expect(hardcoverSetStatusMock).toHaveBeenCalledWith({ bookUid: BOOK_UID, status: "read" }),
+    );
+  });
+
   it("keeps the picked status visible while the write is in flight", async () => {
     const user = userEvent.setup();
     let finish!: (value: { rating: number | null; status: string | null }) => void;

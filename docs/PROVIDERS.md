@@ -119,13 +119,17 @@ five statuses: Want to Read, Currently Reading, Read, Paused, and Did Not
 Finish. It renders only for matched books and keeps working while the file
 is missing. Picking Read routes through the existing local finish action
 (progress 100, the Finished section, an immediate queue) and additionally
-writes Read remotely. The other four values are remote-only writes: no
-local progress, reader, or section state changes, and they never route
-through `apply_provider_reading_update`, which writes local progress. On a
-matched book with no library entry, picking a status inserts the entry with
-the chosen status; an entry already there is updated in place. The control
-updates its label optimistically and, on a failed write, shows the error
-inline and restores the previous label.
+writes Read remotely. That remote write runs only after the finish action
+has queued its push, and on a book with no library entry it leaves the
+insert to the queued push: `insert_user_book` documents no upsert
+semantics, so a second insert from the control could duplicate the entry.
+The other four values are remote-only writes: no local progress, reader,
+or section state changes, and they never route through
+`apply_provider_reading_update`, which writes local progress. On a matched
+book with no library entry, picking one of those four inserts the entry
+with the chosen status; an entry already there is updated in place. The
+control updates its label optimistically and, on a failed write, shows the
+error inline and restores the previous label.
 
 Rating a book that is on no Hardcover shelf keeps its current behavior: the
 entry is inserted as Want to Read together with the rating. The section
