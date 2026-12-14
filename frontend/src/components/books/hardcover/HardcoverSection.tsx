@@ -44,7 +44,7 @@ export interface HardcoverSectionProps {
   /** "Change match" — the parent swaps to the match panel. */
   onChangeMatch: () => void;
   /** The existing local finish action; picking Read routes through it. */
-  onFinish: () => void;
+  onFinish: () => void | Promise<void>;
 }
 
 const SYNC_COPY = "Reading progress syncs to Hardcover from this device.";
@@ -187,8 +187,13 @@ export function HardcoverSection({ book, state, onChangeMatch, onFinish }: Hardc
     setActionError(null);
     setPendingStatus(slug);
     setStatusPending(true);
-    if (slug === "read") onFinish();
-    void hardcoverSetStatus({ bookUid, status: slug })
+    const remoteWrite = (async () => {
+      // The Read pick queues the finish first: while its push is queued the
+      // sync owns the remote insert, so this write must not race ahead of it.
+      if (slug === "read") await onFinish();
+      return hardcoverSetStatus({ bookUid, status: slug });
+    })();
+    void remoteWrite
       .then((userBook) => setPendingStatus(statusValueOf(userBook.status)))
       .catch((error) => {
         setPendingStatus(null);

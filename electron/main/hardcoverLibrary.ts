@@ -2,6 +2,7 @@ import {
   HARDCOVER_PROVIDER,
   INSERT_RATED_USER_BOOK_MUTATION,
   INSERT_STATUS_USER_BOOK_MUTATION,
+  READ_STATUS_ID,
   READER_USER_BOOK_QUERY,
   STATUS_ID_BY_SLUG,
   STATUS_LABEL_BY_ID,
@@ -10,6 +11,7 @@ import {
   WANT_TO_READ_STATUS_ID,
 } from "./hardcoverConstants";
 import { firstMe, numberOrNull } from "./hardcoverFacts";
+import type { PendingProgress } from "./hardcoverProgressRows";
 import type { HardcoverFacts, HardcoverUserBook } from "../shared/hardcoverMatch";
 import type { HardcoverRatingRequest, HardcoverStatusRequest } from "../shared/hardcoverRequests";
 
@@ -88,6 +90,11 @@ export class HardcoverLibrary {
    * book is on no shelf, update it in place otherwise, and refresh the cache.
    * Nothing here touches local progress or the read rows; that is the
    * progress sync's business (ADR 0026).
+   *
+   * The Read pick is the one exception: it queues a finish push before this
+   * write, and while that push is queued the sync owns the insert. Inserting
+   * here too would send two `insert_user_book` calls for one pick, which
+   * duplicates the entry unless the API upserts (it does not document which).
    */
   async setStatus(request: HardcoverStatusRequest): Promise<HardcoverUserBook> {
     const state = await this.deps.matchState(request.bookUid);
@@ -98,13 +105,28 @@ export class HardcoverLibrary {
       throw new Error(`Hardcover does not know the status ${request.status}.`);
     const bookId = match.facts.hardcoverBookId;
     const editionId = matchEditionId(match);
+    // Checked before the entry read: once the push is acked the entry it
+    // inserted is visible to the read below, so no ordering loses the write.
+    const finishQueued =
+      statusId === READ_STATUS_ID && (await this.finishPushQueued(request.bookUid));
     const entry = await this.readEntry(bookId);
     const userBook =
       entry === null
-        ? await this.insertStatus(bookId, editionId, statusId)
+        ? finishQueued
+          ? { rating: null, status: statusLabelFor(statusId) }
+          : await this.insertStatus(bookId, editionId, statusId)
         : await this.updateStatus(entry, editionId, statusId);
     await this.writeUserBook(request.bookUid, userBook);
     return userBook;
+  }
+
+  /** True while a finished push for this book waits in the outgoing queue. */
+  private async finishPushQueued(bookUid: string): Promise<boolean> {
+    const row = (await this.deps.sidecar.call("get_pending_provider_progress", {
+      bookUid,
+      provider: HARDCOVER_PROVIDER,
+    })) as PendingProgress | null;
+    return row !== null && typeof row.queuedAt === "string" && row.progressPercent >= 100;
   }
 
   /** The reader's library row, or null when the book is not in their library. */

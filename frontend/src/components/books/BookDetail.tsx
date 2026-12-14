@@ -264,7 +264,7 @@ export function BookDetail() {
             onRemoveFile={(fileId) => void removeFile(fileId)}
             onReset={() => setResetOpen(true)}
             onForget={() => setForgetOpen(true)}
-            onFinish={() => void markFinished(book.id)}
+            onFinish={() => markFinished(book.id)}
           />
         </TabsContent>
 
@@ -330,7 +330,7 @@ type BookOverviewTabProps = {
   onReset: () => void;
   onForget: () => void;
   /** The existing local finish action, for the Hardcover status picker. */
-  onFinish: () => void;
+  onFinish: () => void | Promise<void>;
 };
 
 function BookOverviewTab({
