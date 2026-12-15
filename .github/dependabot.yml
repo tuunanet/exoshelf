@@ -83,11 +83,12 @@ updates:
       # @electron/universal ^9.0.3, @ts-morph/common ^10.0.1). The
       # 2026-12-03 Dependabot sweep (exoshelf-l6xu) landed the override
       # this entry anticipated: pnpm-workspace.yaml holds minimatch at
-      # 11.0.8 for the in-range majors (>=7.4.0), which fixes #50 and the
-      # newer medium GHSA-c859-jr93-m5j4 (#65). The ignore stays so
-      # Dependabot does not PR minimatch into a version the override would
-      # revert — bump the override and its minimumReleaseAgeExclude pin
-      # instead when a future minimatch advisory lands. Revisit when
+      # 11.0.10 for the in-range majors (>=7.4.0), which fixes #50, the
+      # newer medium GHSA-c859-jr93-m5j4 (#65), and low alert #85
+      # (GHSA-3924-r96c-gp9w). The ignore stays so Dependabot does not PR
+      # minimatch into a version the override would revert — bump the
+      # override and its minimumReleaseAgeExclude pin instead when a
+      # future minimatch advisory lands. Revisit when
       # electron-builder adopts minimatch 11 upstream; then drop both the
       # override and this ignore.
       - dependency-name: "minimatch"

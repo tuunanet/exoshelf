@@ -48,6 +48,20 @@ const TRIAGE = [
       "bypasses the cooldown for security updates).",
     revisit: "2026-11-11",
   },
+  {
+    id: "GHSA-c6wh-w8c3-cv3g",
+    module: "glob",
+    reason:
+      "No viable upgrade for the dev-only packaging paths that need glob 7's callback/sync API: " +
+      "the patched glob 14 drops the callback form, so @electron/asar 3.4.1's promisify(glob) " +
+      "hangs and rimraf 2.6.3's callback path breaks. electron-builder 26.18.0 pins " +
+      "@electron/asar 3.4.1, @electron/universal 2.0.3 requires its 3.x line, and " +
+      "electron-winstaller's temp 0.9.4 pulls rimraf 2.6.3. Nothing is packaged, and the " +
+      "vulnerable brace handling needs a root/cwd path containing braces from untrusted input; " +
+      "all callers use first-party workspace/build paths without braces and first-party " +
+      "patterns. Revisit when electron-builder adopts @electron/asar 4 (glob 14).",
+    revisit: "2027-03-15",
+  },
 ];
 
 // Returns { blocked, accepted, informational } for the bulk advisory JSON
