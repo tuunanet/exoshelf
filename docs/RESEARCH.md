@@ -8,9 +8,9 @@ specific source for the question rather than a generic web search.
   examples for libraries, frameworks, SDKs, and tools. Prefer Context7 over
   remembered API details.
 
-- **GitHits — source-level investigation:** Load the `githits-code` skill for
-  open-source dependency internals, implementation details, call paths, version
-  changes, and existing patterns, and `githits-package` for package metadata,
+- **GitHits — public source and package evidence:** Load the `githits-code`
+  skill for open-source code, docs, examples, implementation details, call
+  paths, and version changes, and `githits-package` for package metadata,
   advisories, dependency graphs, changelogs, and upgrade reviews. Invoke the
   CLI as `npx -y githits@latest <command>` and check sign-in with
   `npx -y githits@latest auth status`. Prefer GitHits when debugging how a
@@ -27,7 +27,7 @@ specific source for the question rather than a generic web search.
 ## Tool selection
 
 1. Current library/API documentation → **Context7**
-2. Dependency implementation or runtime behavior → **GitHits**
+2. Public source, dependency implementation, or runtime behavior → **GitHits**
 3. General/current information or web research → **Firecrawl**
 4. If multiple sources are relevant, use them together and cross-check
    important technical conclusions.
