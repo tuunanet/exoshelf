@@ -205,6 +205,15 @@ describe("BookDetail Hardcover matching", () => {
     });
   });
 
+  it("keeps the not-found result when hardcover-changed arrives afterwards", async () => {
+    renderDetail(SIGNED_IN);
+
+    await screen.findByTestId("hardcover-not-found");
+    emitBridgeEvent("hardcover-changed", { bookUid: BOOK_UID });
+
+    await waitFor(() => expect(screen.getByTestId("hardcover-not-found")).toBeInTheDocument());
+  });
+
   it("shows a network error with Try again instead of nothing found", async () => {
     hardcoverMatchBookMock.mockRejectedValueOnce(new Error("Hardcover request failed (503)"));
     renderDetail(SIGNED_IN);

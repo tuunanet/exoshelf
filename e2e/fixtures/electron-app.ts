@@ -27,6 +27,8 @@ import { test as base, expect, type TestInfo } from "@playwright/test";
 import { appEntryPoint } from "../setup/fixtures.js";
 import { artifactsDir, configDir, databasePath, libraryDir, runId } from "../setup/environment.js";
 import { stackVersions } from "../setup/versions.js";
+import { FixtureHardcoverServer } from "../../tests/support/hardcover/fixtureServer.js";
+import { coreHardcoverScenario } from "../../tests/support/hardcover/fixtureScenarios.js";
 
 interface TestFixtures {
   /** The app's first BrowserWindow (shared across the worker's tests). */
@@ -38,6 +40,8 @@ interface TestFixtures {
 interface WorkerFixtures {
   /** Main-process handle of the launched Electron app. */
   electronApp: ElectronApplication;
+  /** Local Hardcover endpoint for the hardcover phase; null in other phases. */
+  hardcoverServer: FixtureHardcoverServer | null;
 }
 
 const versions = stackVersions();
@@ -77,7 +81,9 @@ function patchEnvironmentRecord(patch: Record<string, unknown>): void {
  * (ElectronApplication.close() is idempotent, so the worker teardown's
  * close on an already-closed app is a no-op).
  */
-export async function launchElectronApp(): Promise<ElectronApplication> {
+export async function launchElectronApp(
+  extraEnv: Record<string, string> = {},
+): Promise<ElectronApplication> {
   // A fixture-level failure must stop the worker: logging a hook error and continuing
   // would silently degrade into testing the real user library.
   const dbPath = process.env.TEST_DATABASE_PATH ?? "";
@@ -90,7 +96,10 @@ export async function launchElectronApp(): Promise<ElectronApplication> {
     throw new Error("E2E isolation broken: scratch environment variables are not coherent");
   }
 
-  const app = await electron.launch({ args: [appEntryPoint, ...appArgs] });
+  const app = await electron.launch({
+    args: [appEntryPoint, ...appArgs],
+    env: { ...(process.env as Record<string, string>), ...extraEnv },
+  });
 
   const child = app.process();
   const mainLog = path.join(artifactsDir, "electron-main.log");
@@ -141,9 +150,25 @@ export async function launchElectronApp(): Promise<ElectronApplication> {
 }
 
 export const test = base.extend<TestFixtures, WorkerFixtures>({
-  electronApp: [
+  hardcoverServer: [
     async ({}, use) => {
-      const app = await launchElectronApp();
+      if (process.env.E2E_PHASE !== "hardcover") {
+        await use(null);
+        return;
+      }
+      const server = new FixtureHardcoverServer({ scenario: coreHardcoverScenario });
+      await server.listen();
+      await use(server);
+      await server.close();
+    },
+    { scope: "worker" },
+  ],
+
+  electronApp: [
+    async ({ hardcoverServer }, use) => {
+      const app = await launchElectronApp(
+        hardcoverServer === null ? {} : { EXOSHELF_HARDCOVER_BASE_URL: hardcoverServer.baseUrl },
+      );
       await use(app);
       await app.close();
     },

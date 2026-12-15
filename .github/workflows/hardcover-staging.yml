@@ -1,0 +1,34 @@
+name: Hardcover staging smoke
+
+# Opt-in read-only contract and smoke check against the Hardcover staging API.
+# Uses a dedicated test-account PAT; never writes to the library.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 6 * * 1"
+
+concurrency:
+  group: hardcover-staging-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  staging:
+    name: Hardcover staging smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Run read-only staging check
+        env:
+          HARDCOVER_API_KEY: ${{ secrets.HARDCOVER_STAGING_API_KEY }}
+          HARDCOVER_GRAPHQL_URL: ${{ vars.HARDCOVER_STAGING_GRAPHQL_URL }}
+        run: |
+          if [ -z "$HARDCOVER_API_KEY" ]; then
+            echo "::notice::HARDCOVER_STAGING_API_KEY is not configured; skipping."
+            exit 0
+          fi
+          node scripts/hardcover-staging-check.mjs

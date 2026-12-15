@@ -18,7 +18,7 @@ A first job, `Detect changes`, classifies the diff into two flags. `code` is
 false when every changed file is non-code (markdown anywhere, `docs/`, `site/`,
 `.beads/`, `.agents/`, `.opencode/`, `graft/`, `oracle/`, `vendor/`,
 or `.gitignore`); the heavy jobs (`Frontend`, `Frontend tests`, `Rust`,
-`Release build`) then skip. `packaging` is true only when the diff touches a
+`Hardcover E2E`, `Release build`) then skip. `packaging` is true only when the diff touches a
 path that can reach the deb payload (`electron/`, `sidecar/`, the builder
 config, the packaging scripts). `CI gate` treats a skipped job as a pass, so
 a docs or site change merges on the cheap jobs alone, in about fifteen
@@ -31,8 +31,10 @@ bundles, and the sidecar; the deb packaging and its gate run only when
 `packaging` is true, and a non-packaging change compiles the sidecar on the
 host instead of in the pinned-glibc container. The `Frontend tests` job owns
 the frontend test run (the `Frontend` job runs format, lint, and typecheck),
-so the vitest suite runs once per push. Electron and electron-builder
-downloads and the sidecar container's BuildKit layers are cached across runs.
+so the vitest suite runs once per push. `Hardcover E2E` runs as another
+parallel required job against the offline fixture-backed endpoint. Electron
+and electron-builder downloads and the sidecar container's BuildKit layers
+are cached across runs.
 
 `codeql.yml` is advisory and keeps `paths-ignore` over the same non-code set.
 `audit.yml` runs only when dependency manifests change, plus its weekly sweep.
@@ -45,8 +47,13 @@ commit.
 E2E is not a required PR check (it takes several minutes). `e2e-pr.yml` runs
 it on demand: add the `run-e2e` label to a PR, or
 `gh workflow run e2e-pr.yml -f pr=<number>`. The workflow resolves the PR
-head, runs `just test-e2e`, and uploads failure artifacts. The run appears as
-the optional `E2E (manual)` check; it never blocks merge.
+head, runs the existing E2E phases and the Hardcover phase as parallel jobs,
+and uploads failure artifacts. The runs appear as the optional `E2E (manual)`
+and `Hardcover E2E (manual)` checks; they never block merge.
+
+The read-only staging smoke is separate: `hardcover-staging.yml` runs
+`scripts/hardcover-staging-check.mjs` manually or weekly when the
+`HARDCOVER_STAGING_API_KEY` repository secret is configured.
 
 ## Timeouts and termination
 
@@ -159,6 +166,7 @@ phases:
 | Phase                                                  | Specs                                                  | Covers                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Own phase because                                                                                                                                                                                                                           |
 | ------------------------------------------------------ | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | empty (`test:empty`)                                   | —                                                      | app shell, sidebar, window title, the empty-library state, Settings navigation                                                                                                                                                                                                                                                                                                                                                                                                    | —                                                                                                                                                                                                                                           |
+| hardcover (`test:hardcover`, `E2E_SEED_LIBRARY=1`)     | `hardcover.e2e.ts`                                     | offline Hardcover journeys through the real app against the fixture-backed local endpoint: sign-in/out, switch-off no traffic, matching, rating/status, removal, progress queue/finish, Update from Hardcover, token refresh/revocation                                                                                                                                                                                                                                           | own phase owns the fixture server and per-test Hardcover reset                                                                                                                                                                              |
 | shell (`test:shell`)                                   | `desktop-shell.e2e.ts`                                 | native window title + sidebar branding, deterministic startup geometry (centered, unmaximized, 1280×820), min-size clamping, resize after a maximize/restore cycle, icon resolution, repeated-launch policy (relaunch after a maximized session opens the default window)                                                                                                                                                                                                         | the relaunch scenario closes and relaunches the app; true maximize/restore is an EWMH round-trip a bare Xvfb cannot serve (maximize is a no-op there — probed), so those scenarios run under `just test-e2e-headed-shell` on a real desktop |
 | gpu (`test:gpu`)                                       | `gpu-fallback.e2e.ts`                                  | GPU-crash fallback policy: an active fallback marker boots the app software-rendered, PDF reading still works in that degraded mode, a software session never clears an active marker, a clean hardware-accelerated session removes an expired one; the crash-count → arming step is pinned by unit tests (real GPU crashes are not deterministically reproducible headlessly)                                                                                                    | the scenarios relaunch the app with different marker states                                                                                                                                                                                 |
 | security (`test:security`)                             | `epub-content-security.e2e.ts`, `app-hardening.e2e.ts` | hostile EPUBs generated at runtime: a scripted book opens with its scripts inert, a book carrying active content opens with sanitized CSP-fenced frames and no completed external request (#82); X-1..X-5 window hardening on the production load path — no Node.js in the renderer, the app CSP enforcing, permissions denied by default with fullscreen granted to the reader, unsafe `window.open` spawning nothing, top-frame navigation unable to leave the app origin (#85) | the hostile books must never appear in the seeded suites' book counts                                                                                                                                                                       |

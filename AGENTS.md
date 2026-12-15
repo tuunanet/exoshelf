@@ -32,7 +32,8 @@ Triage uses the five canonical roles as bd labels (`docs/agents/triage-labels.md
 7. Push (`git push -u origin <branch>`; after rebasing a pushed branch,
    `--force-with-lease`). Open the PR with the `pr` skill's body template
    (summary, evidence, merge danger) and run the title and body through
-   `unslop` before posting. E2E in CI is opt-in: add the `run-e2e` label
+   `unslop` before posting. The dedicated Hardcover E2E job runs in CI on
+   code changes; the remaining E2E suite is opt-in: add the `run-e2e` label
    when the diff touches app behavior (docs/TESTING.md).
 8. Tracker data rides Dolt, not git: `bd dolt pull` before tracker work in a
    session, `bd dolt push` after it. Beads never adds files to a task PR
