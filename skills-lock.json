@@ -43,6 +43,20 @@
       "skillPath": "skills/misc/git-guardrails-claude-code/SKILL.md",
       "computedHash": "ccf581d304132095c2787b0a3bcb7b4ff125863c9f796fb16311d8f1cacef470"
     },
+    "githits-code": {
+      "source": "githits-com/githits-cli",
+      "sourceType": "github",
+      "skillPath": "skills/githits-code/SKILL.md",
+      "computedHash": "eae1a0a0c1d615ec51fb7847369ba125b3006c8861cd5ff0ff93c796f5c6d1fa",
+      "commit": "1267be6c4b66dc16cb3c01dd2ec364bbb9f43af4"
+    },
+    "githits-package": {
+      "source": "githits-com/githits-cli",
+      "sourceType": "github",
+      "skillPath": "skills/githits-package/SKILL.md",
+      "computedHash": "d2cbc6546cfa2345a10aeec638c974d628910e14b37b47198da757df921b9ceb",
+      "commit": "1267be6c4b66dc16cb3c01dd2ec364bbb9f43af4"
+    },
     "graft": {
       "source": "trailhq/graft",
       "sourceType": "github",

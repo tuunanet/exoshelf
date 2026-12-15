@@ -121,9 +121,9 @@ not to prose you did not touch.
 ## External knowledge
 
 Only for library, API, or dependency questions, not routine repo work: Context7
-for current library docs, GitHits for dependency internals, Firecrawl
-(`firecrawl-search`) for the public web. Cross-check when more than one applies.
-Full policy: `docs/RESEARCH.md`.
+for current library docs, GitHits (`githits-code`, `githits-package`) for
+dependency internals, Firecrawl (`firecrawl-search`) for the public web.
+Cross-check when more than one applies. Full policy: `docs/RESEARCH.md`.
 
 ## Lazy documentation
 
