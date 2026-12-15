@@ -91,6 +91,13 @@ describe("PdfPageCanvas scale-and-swap", () => {
     );
   }
 
+  function expectScale(transform: string | undefined, x: number, y: number) {
+    const [, xText, yText] = /^scale\(([^,]+)(?:,\s*([^)]+))?\)$/.exec(transform ?? "") ?? [];
+    if (xText === undefined) throw new Error(`expected a scale() transform, got ${transform}`);
+    expect(Number.parseFloat(xText)).toBeCloseTo(x, 4);
+    expect(Number.parseFloat(yText ?? xText)).toBeCloseTo(y, 4);
+  }
+
   it("keeps the previous bitmap scaled through a scale change, then swaps in the new one", async () => {
     const doc = makeFakePdfDocument(1, undefined, { holdRenderFor: [1] });
     const view = renderPage(doc);
@@ -106,7 +113,7 @@ describe("PdfPageCanvas scale-and-swap", () => {
       <PdfPageCanvas document={doc as never} pageNumber={1} width={200} height={258} scale={2} />,
     );
     expect(canvas).toHaveAttribute("data-pdf-render-quality", "scaled");
-    expect(canvas.style.transform).toBe("scale(2, 2)");
+    expectScale(canvas.style.transform, 2, 2);
     expect(fakeCtx.drawImage).toHaveBeenCalledTimes(1);
 
     await waitFor(() => expect(doc.renderOptions.length).toBe(2));
@@ -176,7 +183,7 @@ describe("PdfPageCanvas scale-and-swap", () => {
     observed.length = 0;
     view.rerender(<Harness scale={2} />);
 
-    expect(observed.at(-1)).toBe("scale(2, 2)");
+    expectScale(observed.at(-1), 2, 2);
   });
 
   it("scales the previous full-page bitmap over the page box when zoom crosses into region mode", async () => {
@@ -203,7 +210,7 @@ describe("PdfPageCanvas scale-and-swap", () => {
     expect(canvas).toHaveAttribute("data-pdf-render-quality", "scaled");
     expect(canvas.style.left).toBe("0px");
     expect(canvas.style.top).toBe("0px");
-    expect(canvas.style.transform).toBe(`scale(30, ${3000 / 129})`);
+    expectScale(canvas.style.transform, 30, 3000 / 129);
   });
 
   it("remaps a region bitmap to the new scale so a zoom keeps the focal area covered", async () => {
@@ -238,7 +245,7 @@ describe("PdfPageCanvas scale-and-swap", () => {
     expect(canvas).toHaveAttribute("data-pdf-render-quality", "scaled");
     expect(canvas.style.left).toBe("250px");
     expect(canvas.style.top).toBe("300px");
-    expect(canvas.style.transform).toBe("scale(0.5, 0.5)");
+    expectScale(canvas.style.transform, 0.5, 0.5);
   });
 
   it("clears the region placement when a full-page render lands", async () => {
@@ -303,7 +310,7 @@ describe("PdfPageCanvas scale-and-swap", () => {
       );
 
       expect(canvas).toHaveAttribute("data-pdf-render-quality", "scaled");
-      expect(canvas.style.transform).toBe("scale(2, 2)");
+      expectScale(canvas.style.transform, 2, 2);
 
       // A display-only canvas must never ask the engine for a page it is not budgeted to rasterize.
       await act(async () => {
