@@ -64,10 +64,11 @@ minimumReleaseAgeExclude:
   # tar 8's glob engine, new at 8.x (shipped 2026-11-06); enters only
   # through the tar override above. Same removal date as tar@8.0.2.
   - "@isaacs/nonrecursive-glob-match@1.1.0"
-  # minimatch GHSA-c859-jr93-m5j4 (medium, alert #65; 11.0.8 also clears
-  # alert #50's GHSA-g3hv-75wg-m249): first patched release 11.0.8
-  # (shipped 2026-11-11). Remove 2026-12-11.
-  - "minimatch@11.0.8"
+  # minimatch GHSA-c859-jr93-m5j4 (medium, alert #65) and alert #50's
+  # GHSA-g3hv-75wg-m249 are covered by 11.0.10, the first release patched
+  # for alert #85's GHSA-3924-r96c-gp9w (shipped 2026-11-30). Remove
+  # 2026-12-30.
+  - "minimatch@11.0.10"
   # ws GHSA-37g9-w4hg-h9qr (high, unbounded automatic pong responses):
   # surfaced by the post-bump audit, published after Dependabot's last
   # sweep; the lockfile's 8.22.0 is in range on main too. 8.23.0
@@ -198,14 +199,14 @@ overrides:
   # (high) is patched only in 8.0.2, and both parents cap below the fix
   # (app-builder-lib ^7.5.7, node-gyp ^7.5.4), so the override forces the
   # major bump the regular train cannot take yet. minimatch
-  # GHSA-c859-jr93-m5j4 (medium) is patched in 11.0.8 and its in-range
-  # parents cap below it (@electron/universal ^9.0.3, @ts-morph/common
-  # ^10.0.1, app-builder-lib ^10.2.5); the range selector leaves the
-  # out-of-range 3.1.5/5.1.9 copies on the API their parents expect. Both
-  # are dev-only tooling; nothing is packaged. Drop each when the parents
-  # adopt the fix upstream.
+  # GHSA-c859-jr93-m5j4 (medium) and GHSA-3924-r96c-gp9w (low, alert #85)
+  # are patched in 11.0.10, and its in-range parents cap below it
+  # (@electron/universal ^9.0.3, @ts-morph/common ^10.0.1, app-builder-lib
+  # ^10.2.5); the range selector leaves the out-of-range 3.1.5/5.1.9
+  # copies on the API their parents expect. Both are dev-only tooling;
+  # nothing is packaged. Drop each when the parents adopt the fix upstream.
   tar: "8.0.2"
-  "minimatch@>=7.4.0 <12": "11.0.8"
+  "minimatch@>=7.4.0 <12": "11.0.10"
   # 2026-10-29: Dependabot alert sweep. These three pin the first patched
   # release instead of the newer release the resolver would otherwise take;
   # the matching minimumReleaseAgeExclude entries admit them.
