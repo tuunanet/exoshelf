@@ -8,7 +8,8 @@ cloud-folder sync (ADR 0013) writes user state into a folder the user's
 file-sync client already mirrors. The one outbound exception is the optional
 Hardcover integration: its adapter lives in the Electron main process, speaks
 HTTP only while the per-device Hardcover switch is on, and is documented in
-ADR 0025. The renderer CSP and the sidecar's socket-free build are unchanged.
+[HARDCOVER.md](HARDCOVER.md), ADR 0025 and ADR 0026. The renderer CSP and the
+sidecar's socket-free build are unchanged.
 
 **Migration state:** the Electron migration is complete; this doc
 describes the current contract.
@@ -42,8 +43,9 @@ describes the current contract.
   the `exoshelf://` protocol, sidecar spawn/health/restart/teardown, and
   the GPU-crash fallback — the one place a
   Chromium GPU flag is set, and only on recorded cause. No business logic.
-- The main process also hosts the Hardcover adapter (ADR 0025), the only
-  component that makes outbound HTTP. It runs Authorization Code + PKCE
+- The main process also hosts the Hardcover adapter (ADR 0025,
+  [HARDCOVER.md](HARDCOVER.md)), the only component that makes outbound HTTP.
+  It runs Authorization Code + PKCE
   through the system browser and a one-shot `127.0.0.1` listener, stores the
   opaque tokens through Electron `safeStorage` (memory only without an OS
   key store), and keeps the per-device switch and sign-in state in the

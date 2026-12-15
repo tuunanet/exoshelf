@@ -1,0 +1,420 @@
+# Hardcover integration
+
+The optional Hardcover integration links a durable ExoShelf book to its
+Hardcover book, reads and caches the matched catalog facts, lets the reader
+edit their Hardcover rating and status, copies picked metadata into library
+overrides, and pushes local reading progress to Hardcover.
+
+This document describes the implementation as it exists now. The provider
+contract lives in [PROVIDERS.md](PROVIDERS.md); the decisions behind the
+process boundary and status ownership are ADR
+[0025](adr/0025-outbound-network-only-in-electron-main.md) and ADR
+[0026](adr/0026-hardcover-status-ownership.md); the glossary terms are in
+[CONTEXT.md](../CONTEXT.md). The interactive user flows and their sequence
+diagrams are in [HARDCOVER-FLOWS.md](HARDCOVER-FLOWS.md).
+
+## Process boundary
+
+Electron main is the only component that makes Hardcover HTTP requests. The
+renderer keeps its CSP and reaches main through dedicated IPC channels or the
+sidecar's allowlisted JSON-RPC methods. The Rust sidecar owns the local state
+and the outgoing page-turn queue, and has no HTTP client.
+
+```mermaid
+flowchart LR
+    subgraph Renderer["Renderer (React)"]
+        Surfaces["Settings, Overview, Metadata, Reader, Reading history"]
+        Bridge["preload bridge + hardcoverBridge.ts"]
+    end
+
+    subgraph Main["Electron main"]
+        IPC["IPC handlers + request validation"]
+        Adapter["HardcoverAdapter\nstatus, OAuth, refresh, GraphQL"]
+        Matcher["HardcoverMatcher + HardcoverLibrary\nmatching, read user book, rating, status"]
+        Compare["HardcoverCompare\nmetadata comparison + apply"]
+        Sync["HardcoverProgressSync\nqueue drain, timers, retries"]
+        Secrets["safeStorage secret store\naccess + refresh tokens"]
+    end
+
+    subgraph Sidecar["Rust sidecar"]
+        Meta["sync_meta\nhardcover_* settings"]
+        Links["book_provider_links\nbook_provider_pending_progress"]
+        Match["provider_match_cache\nprovider_match_miss"]
+        Progress["reading_progress\nartwork cover cache"]
+    end
+
+    HC["Hardcover API\napi.hardcover.app + hardcover.app OAuth"]
+
+    Surfaces --> Bridge
+    Bridge -->|"dedicated IPC channels"| IPC
+    Bridge -->|"allowlisted sidecar RPC"| Sidecar
+    IPC --> Adapter
+    IPC --> Matcher
+    IPC --> Compare
+    Adapter --> Secrets
+    Adapter -->|"authorize, token, GraphQL, covers"| HC
+    Matcher --> Adapter
+    Matcher --> Sidecar
+    Compare --> Adapter
+    Compare --> Sidecar
+    Sync --> Adapter
+    Sync --> Sidecar
+    Sidecar --> Meta
+    Sidecar --> Links
+    Sidecar --> Match
+    Sidecar --> Progress
+    Sidecar -->|"hardcover-changed, provider-progress-queued, reader-closed"| Main
+    Main -->|"exoshelf:event"| Surfaces
+```
+
+Responsibilities by module:
+
+- `electron/main/hardcoverClient.ts`: `HardcoverAdapter` owns device status,
+  OAuth sign-in/sign-out, single-flight token refresh, bearer GraphQL requests
+  and the status probe.
+- `electron/main/hardcoverAuth.ts`: stateless Authorization Code + PKCE,
+  one-shot loopback callback listener, form token posts, error detail parsing.
+- `electron/main/hardcoverSecrets.ts`: `safeStorage`-encrypted token file with
+  an in-memory fallback when no OS key store is available.
+- `electron/main/hardcoverMatching.ts`: serialized matching, manual search,
+  pasted links, accepting a link, display reads, rating and status entry points.
+- `electron/main/hardcoverLibrary.ts`: Hardcover library writes for rating and
+  status; maps the reader's remote library entry into the cached user book.
+- `electron/main/hardcoverFacts.ts`: pure catalog-row mapping, link and ISBN
+  parsing, cover URL/media-type helpers.
+- `electron/main/hardcoverCompare.ts`: "Update from Hardcover" comparison and
+  override apply.
+- `electron/main/hardcoverProgress.ts` (+ `hardcoverProgressRows.ts`,
+  `hardcoverProgressSupport.ts`, `hardcoverReadEcho.ts`): outgoing progress
+  queue drain, status whitelist, position writes and retries.
+- `electron/main/hardcoverSurface.ts`: assembles the renderer-facing surface
+  from the adapter, matcher and comparison engine.
+- `electron/shared/hardcover*.ts`: shared wire types, request shapes, position
+  helpers, status type.
+- `sidecar/src/commands/hardcover.rs`, `commands/provider_match.rs`,
+  `commands/providers.rs`, `services/provider_match.rs`, `services/providers.rs`,
+  `repository/provider_match.rs`, `repository/providers.rs`, `domain/provider.rs`,
+  migrations `0021_provider_links.sql` and `0034_provider_match.sql`: local state.
+- `frontend/src/state/HardcoverProvider.tsx`,
+  `state/hardcoverState.ts`, `lib/hardcoverBridge.ts`: status context and
+  typed renderer bridge.
+- `frontend/src/components/settings/HardcoverSettings.tsx`: the Hardcover
+  switch, Sign in, Sign out, account name and connection error.
+- `frontend/src/components/books/hardcover/` and
+  `frontend/src/hooks/useHardcoverMatch.ts`: the Overview match panel and
+  matched Hardcover section.
+- `frontend/src/components/books/MetadataPanel.tsx`,
+  `frontend/src/components/books/metadata/HardcoverCompareDialog.tsx`,
+  `frontend/src/hooks/useBookMetadata.ts`: "Update from Hardcover".
+- `frontend/src/components/reader/shell/useHardcoverReaderSession.ts`: the
+  once-per-open display read.
+- `frontend/src/components/history/ReadingHistoryRows.tsx`: provider links
+  shown in Reading history while Hardcover surfaces are visible.
+
+## External contract and constants
+
+All production endpoints and constants are in
+`electron/main/hardcoverConstants.ts`:
+
+| Setting | Value |
+| --- | --- |
+| GraphQL endpoint | `https://api.hardcover.app/v1/graphql` |
+| Authorize endpoint | `https://hardcover.app/oauth2/authorize` |
+| Token endpoint | `https://api.hardcover.app/oauth2/token` |
+| Issuer (`iss` check) | `https://api.hardcover.app` |
+| OAuth client id | `21cd0c12-265c-40fe-9ab8-cb85a6b2a8dc` (public, no client secret) |
+| Redirect URI | `http://127.0.0.1:<random port>/hardcover/callback` |
+| Requested scopes | `read:catalog read:library write:library read:me:content` |
+
+The adapter requires `fetch`, `openExternal`, `state` and `secrets`;
+`clientId`, `endpoints`, `now` and `clearAccountCache` are optional test or
+integration seams. Unit tests point it at a local fake server through `fetch`
+and `endpoints`. Production uses the fixed constants and Electron `net.fetch`.
+
+Request and timing constants:
+
+| Constant | Meaning |
+| --- | --- |
+| `PROBE_INTERVAL_MS` | `60_000`; minimum gap between status probes |
+| `REFRESH_SKEW_MS` | `30_000`; refresh before token expiry |
+| `SIGN_IN_TIMEOUT_MS` | `300_000`; loopback callback timeout |
+| `MATCH_MISS_TTL_MS` | 30 days; auto-match quiet period after "nothing found" |
+| `MATCH_SUGGESTION_LIMIT` | 5 candidates shown |
+| `MATCH_SEARCH_PAGE_SIZE` | 10 ids fetched per catalog search |
+| `MAX_ERROR_LENGTH` | 500 characters of raw error detail |
+| `PROGRESS_QUIET_MS` | `60_000` since the latest queued page turn |
+| `PROGRESS_CAP_MS` | `300_000` since the first unsent page turn |
+| `PROGRESS_FLOOR_MS` | `15_000` between sends for one book |
+| `PROGRESS_RETRY_MS` | `60s, 5m, 15m, 1h, 6h, 24h` retry ladder |
+| `AUDIOBOOK_READING_FORMAT_ID` | `2`; one of the audiobook checks |
+
+Status ids used in GraphQL writes: `1` Want to Read, `2` Currently Reading,
+`3` Read, `4` Paused, `5` Did Not Finish. The renderer status picker sends the
+canonical slugs `want_to_read`, `reading`, `read`, `paused`, `dropped` and
+displays "Did Not Finish" for `dropped`. The sidecar provider-link column
+`book_provider_links.status` stores `want_to_read`, `reading`, `paused`,
+`finished`, `dropped`. The cached `provider_match_cache.user_book.status`
+stores the API's status label or slug (for example `Currently Reading` or
+`reading`), not a normalized slug; the status helpers accept both forms.
+
+## Local state
+
+| Location | Contents | Owner / lifetime |
+| --- | --- | --- |
+| `sync_meta` keys in the sidecar database | `hardcover_enabled`, `hardcover_signed_in`, `hardcover_username`, `hardcover_error` | Sidecar; per-device, never in the sync folder |
+| `book_provider_links` | One row per `(book_uid, provider)`: `remote_id`, cached provider status and timestamps | Sidecar; cascades with the durable book; unique `(provider, remote_id)` |
+| `book_provider_pending_progress` | At most one coalesced page turn per linked book: `progress_percent`, `queued_at` version token | Sidecar; deleted when the link is deleted |
+| `provider_match_cache` | One row per `(book_uid, provider)`: matched `edition_id`, `facts` JSON, `cover_path`, and `user_book` JSON (rating, status, user book id, progress, progress pages, edition id, `removedOnSite`) | Sidecar; cascades with the durable book |
+| `provider_match_miss` | `checked_at` stamp for a "nothing found" answer | Sidecar; cascades with the durable book |
+| Token file `hardcover-tokens` under app data | Encrypted `HardcoverCredentials` (`accessToken`, `refreshToken`, `expiresAt`, `username`) | Main via Electron `safeStorage`; memory only when no OS key store is available |
+| Artwork cover cache | Downloaded match and candidate cover files; match rows hold a path | Sidecar artwork cache; candidate paths are transient and kept in main memory only for the run |
+
+The renderer's `HardcoverStatus` is the sidecar state combined with whether
+main currently holds a token. `showsHardcoverSurfaces(status)` is true only when
+the switch is on and the device is signed in. When a token is present in main
+but the sidecar session is stale, `status()` reconciles them. When the sidecar
+says signed in but main has no token, `status()` records a signed-out session
+with the lost-token message.
+
+Signing out nulls every `provider_match_cache.user_book` row for the provider
+(`clear_provider_match_account_cache`) and clears the token; matches, catalog
+facts, covers, links and the switch stay. Turning the Hardcover switch off
+writes `hardcover_enabled = 0` and keeps the token, session and links.
+
+## IPC and sidecar surface
+
+Renderer-to-main IPC channels (`electron/shared/pathSchema.ts`,
+`electron/main/ipcHandlers.ts`, `electron/preload/preload.ts`), all with
+`requireAppSender` and per-request validation:
+
+| Channel | Main handler | Purpose |
+| --- | --- | --- |
+| `exoshelf:hardcover-status` | `hardcover.status()` | Status + throttled probe |
+| `exoshelf:hardcover-sign-in` | `hardcover.signIn()` | Browser sign-in |
+| `exoshelf:hardcover-sign-out` | `hardcover.signOut()` | Forget token and account cache |
+| `exoshelf:hardcover-match-book` | `matcher.matchBook()` | Automatic match attempt |
+| `exoshelf:hardcover-search-books` | `matcher.searchBooks()` | Manual title/author search |
+| `exoshelf:hardcover-accept-match` | `matcher.acceptMatch()` | Link a picked candidate |
+| `exoshelf:hardcover-paste-link` | `matcher.pasteLink()` | Resolve and link a pasted URL |
+| `exoshelf:hardcover-read-user-book` | `matcher.readUserBook()` | Display read of the remote library entry |
+| `exoshelf:hardcover-set-rating` | `matcher.setRating()` | Write or clear the rating |
+| `exoshelf:hardcover-set-status` | `matcher.setStatus()` | Write the picked Hardcover status |
+| `exoshelf:hardcover-read-comparison` | `compare.readComparison()` | Read comparison fields |
+| `exoshelf:hardcover-apply-metadata` | `compare.applyMetadata()` | Apply picked metadata overrides and optional cover |
+
+Renderer-to-sidecar methods allowed through the generic sidecar channel and
+used by the Hardcover surfaces: `hardcover_set_enabled`,
+`get_provider_match_state`, `set_provider_match_edition`,
+`unlink_provider_book`, `move_to_provider_position`, `count_book_pages`. The
+provider allowlist also contains `list_provider_links`, `link_provider_book`
+and `apply_provider_reading_update`.
+
+Main's sidecar-backed state and the adapter/matcher/sync use:
+`hardcover_status`, `hardcover_set_enabled`, `hardcover_set_session`,
+`get_provider_match_state`, `link_provider_book`, `list_provider_links`,
+`set_provider_match`, `set_provider_match_user_book`,
+`record_provider_match_miss`, `cache_provider_cover`,
+`clear_provider_match_account_cache`, `get_pending_provider_progress`,
+`list_pending_provider_progress`, `ack_provider_progress`.
+`set_provider_match_edition` is called only by the renderer, not by main.
+`HardcoverCompare` also calls `apply_book_metadata`, `set_book_cover_bytes` and
+`get_book_metadata`.
+
+Sidecar events forwarded to the renderer through `exoshelf:event`:
+
+| Event | Payload | Emitted by |
+| --- | --- | --- |
+| `hardcover-changed` | `{ bookUid }` | Match write/edition/user-book/miss writes, link/unlink, `move_to_provider_position`, provider-link moves |
+| `provider-progress-queued` | `{ bookUid, provider, progressPercent, finished }` | Local progress save and mark-finished when a queue row is written |
+| `reader-closed` | `{ bookUid }` | Reader session close; makes the queued turn send immediately |
+
+Main's event forwarder calls `progressSync.handleEvent(name, payload)` before
+forwarding the event to every window.
+
+## GraphQL operations
+
+All GraphQL calls are `POST` JSON (`{ query }` or `{ query, variables }`) with
+`authorization: Bearer <access token>`, `content-type: application/json`, and
+`accept: application/json`. `readData` throws on `errors` and on a missing
+`data`, and turns non-2xx responses into `HardcoverRequestError(status,
+retryAfterMs)`.
+
+| Operation | Constants / module | Used for |
+| --- | --- | --- |
+| anonymous `query { me { username } }` (`ME_QUERY`) | `hardcoverClient.ts` | Sign-in username, status probe / revoked detection |
+| `BookById`, `BooksByIds`, `BooksByIsbn`, `BooksBySlug` | `hardcoverMatching.ts` | Accept, manual suggestions, ISBN lookup, pasted slug |
+| `SearchIds` | `hardcoverMatching.ts` | Catalog search ids |
+| `HardcoverComparison` | `hardcoverCompare.ts` | Comparison dialog values |
+| `ReaderUserBook` | `hardcoverLibrary.ts` | Current library entry, rating/status writes |
+| `ReaderProgress` | `hardcoverProgress.ts` | Open read/user book, edition pages, current status |
+| `InsertProgressUserBook` | `hardcoverProgress.ts` | First automatic shelf insert |
+| `UpdateUserBookStatus` | `hardcoverProgress.ts`, `hardcoverLibrary.ts` | Status writes (automatic and picked) |
+| `InsertStatusUserBook` | `hardcoverLibrary.ts` | Picked status on an unshelved book |
+| `InsertUserBookRead` / `UpdateUserBookRead` | `hardcoverReadEcho.ts` | Position and finished date on the read record |
+| `InsertRatedUserBook` | `hardcoverLibrary.ts` | Rating an unshelved book (inserts as Want to Read) |
+| `UpdateUserBookRating` | `hardcoverLibrary.ts` | Rating update or clear |
+
+The catalog queries apply the dedupe filter
+`canonical_id is null, is_partial_book = false, book_status_id = 1`.
+`me` is accepted as either a list or an object (`firstMe` / `readMeUsername`).
+
+## Flow: outbound progress sync
+
+Local page turns and finishes write the sidecar queue; the Electron main
+`HardcoverProgressSync` drains it.
+
+```mermaid
+sequenceDiagram
+    participant Reader as Reader / sidecar commands
+    participant S as Sidecar
+    participant F as Main event forwarder
+    participant Sync as HardcoverProgressSync
+    participant A as HardcoverAdapter
+    participant H as Hardcover
+
+    Reader->>S: save_reading_progress(percent) or mark_book_finished()
+    S->>S: upsert reading_progress
+    S->>S: upsert pending row (linked + file row exists), replace queued value and queued_at
+    S-->>F: provider-progress-queued {bookUid, provider, progressPercent, finished}
+    F->>Sync: handleEvent(...)
+    Note over Sync: queue timer: max(15s floor, min(60s quiet, 5m cap)), immediate if finished
+    Note over Reader,Sync: reader-closed sets immediate window 10s, hardcover-changed reschedules if idle
+    Sync->>S: get_pending_provider_progress
+    Sync->>S: get_provider_match_state
+    alt no match
+        Note over Sync: defer and retry on ladder
+    else removedOnSite
+        Note over Sync: suppress, leave queued row, no network
+    else match present
+        Sync->>A: ReaderProgress(bookId) if read state not cached
+        A->>H: me.user_books + open read
+        alt cached state says write planned
+            Sync->>A: reload ReaderProgress once
+            alt remembered userBookId disappeared
+                Sync->>S: mark removedOnSite, suppress
+            end
+        end
+        opt status write allowed and target differs
+            Sync->>A: insert/update user_book status (Read or Currently Reading)
+            A->>H: mutation
+        end
+        opt pages known
+            Sync->>A: update/insert user_book_read progress_pages (+ finished_at)
+            A->>H: mutation
+            alt echo missing sent page (PositionEchoError)
+                Sync->>A: reload ReaderProgress, retry position once
+            end
+        end
+        Sync->>S: set_provider_match_user_book(status, userBookId, progressPages, editionId)
+        Sync->>S: ack_provider_progress(bookUid, provider, queued_at)
+    end
+    Note over Sync: sent/unchanged acknowledge by compare-and-delete, retries follow ladder (or 429 Retry-After)
+```
+
+- Queue triggers: `save_reading_progress` queues only a supplied
+  `progressPercent`; `mark_book_finished` queues `100` with `finished: true`.
+  The sidecar writes a row only when the book has a durable link and a file row
+  (`books` has the `book_uid`), and replaces an existing queued value while
+  stamping a new `queued_at`. An absent book (no file) does not queue an
+  outgoing turn.
+- Startup: after the sidecar is healthy, `progressSync.start()` lists all
+  pending rows and schedules them. `provider-progress-queued` schedules or
+  updates the per-book timer. A `finished` event or `reader-closed` uses the
+  immediate path; `hardcover-changed` reschedules a book only when it is not
+  currently sending.
+- Scheduling per book: `quiet` is 60 seconds after the latest queued event;
+  `cap` is 5 minutes after the first unsent queued event; `floor` is 15 seconds
+  after the last sent turn. The chosen delay is
+  `max(floor, min(quiet, cap))`, or only `floor` on an immediate path. A stop
+  clears timers.
+- Drain: if there is no pending row, state resets. If there is no stored match,
+  the turn is deferred up the retry ladder. If `removedOnSite` is set, the turn
+  is suppressed without acknowledging the pending row, so the position is held
+  until the book is re-shelved. Otherwise the sync loads read state, re-checks
+  the removed case, applies the status whitelist, computes a page from the
+  edition page count (`pageForPercent`: round percent to pages, clamp
+  1..pages-1 for reading, `pages` for finished; no pages means status-only), and
+  writes position through the open read or a new read record. The read echo must
+  return the sent `progress_pages`; a mismatch reloads read state and retries
+  the position once (`PositionEchoError`), or throws.
+- After a successful push, the cached user book is updated, the queued turn is
+  acknowledged compare-and-delete on its `queued_at` token (a newer queued turn
+  survives), and the next pending row schedules another send. An unchanged
+  known page and finished state acknowledges without another remote write.
+- Retries: errors use the `60s, 5m, 15m, 1h, 6h, 24h` ladder. HTTP 429 with a
+  valid `Retry-After` waits that long without consuming an attempt; a deferred
+  send (no match) advances the ladder; an ack failure retries in 60 seconds.
+  Interactive metadata/matching/rating/status calls do not use this ladder.
+
+## Failure surfaces and guarantees
+
+| Situation | Behavior |
+| --- | --- |
+| Hardcover switch off | Surfaces are hidden; `graphql()` and `signIn()` refuse before any fetch; status does not probe |
+| Sign-in missing/cleared token | Status reports signed out; if the sidecar still said signed in, `status()` records the lost-token error |
+| Refresh rejected (400/401/403) | Tokens cleared; session recorded signed out with expired message |
+| Refresh network/5xx error | Session kept signed in; connection error recorded and shown |
+| GraphQL 401 | One refresh and one retry; a second failure surfaces |
+| GraphQL non-2xx | `HardcoverRequestError` with status and parsed `Retry-After`; progress sync schedules retries, other callers surface the error |
+| GraphQL `errors` or missing `data` | `Hardcover error: ...` / `Hardcover returned no data` rejected |
+| Mutation action `error` / missing echo | Human-readable failure; cache is not updated and UI reverts optimistic rating/status |
+| Matching network failure | Error shown in the match panel; no miss stamp written |
+| Matching clean miss | `provider_match_miss` stamped; auto-match quiet for 30 days; manual search/paste still available |
+| Cover download failure/invalid type | Match still saves facts without a cover; comparison returns no cover |
+| Display read failure | Cached user book remains; UI does not overwrite it |
+| Removed from Hardcover shelf | `removedOnSite` set; Overview shows removed state; automatic pushes hold the queued position and never re-insert; user action or a later found entry clears it |
+| Remote status changed on site | Only position is pushed for Paused/Did Not Finish/Read; Read is written on an explicit local finish |
+| Reset reading data | Deletes local reading progress, annotations, collections, metadata overrides, provider links, match cache/miss; queued turns cascade; book and file stay |
+| Forget book | Local provider link is unlinked before the old record moves to trash; remote history stays; file rebinds to a fresh durable id |
+
+The no-traffic boundary is structural: the renderer CSP has no network origin,
+the sidecar has no HTTP client and builds without sockets, and main only uses
+the Hardcover adapter, which checks the per-device switch and stored
+credentials.
+
+## Testing
+
+### Current coverage (all offline)
+
+- `frontend/tests/hardcover/`: unit/integration tests for the adapter, matching,
+  metadata comparison, progress sync, status ownership, rating, removal,
+  secrets, and manual matching. `fakeHardcoverServer.ts` is a local HTTP stand-in
+  for `/oauth2/authorize`, `/oauth2/token` (including rotating refresh tokens),
+  `/v1/graphql` and `/covers/`; the test harness injects its endpoints into
+  `HardcoverAdapter`.
+- `frontend/tests/security/hardcover*Ipc.test.ts`: IPC parameter and shape
+  coverage for the Hardcover channels. Hostile-sender rejection is covered by
+  `frontend/tests/security/ipcHandlers.test.ts`.
+- `sidecar/src/rpc/tests/hardcover.rs`,
+  `sidecar/tests/hardcover_metadata.rs`, provider-link tests and `sidecar`
+  service/repository tests cover local state, events, queue semantics, reset,
+  forget and link moves without a network.
+- `e2e/specs/settings-hardcover.e2e.ts`: the only Hardcover E2E spec today; it
+  checks the signed-out switch surface. Live sign-in stays a manual check.
+- No test suite connects to the real Hardcover API in the default gate.
+
+### Planned test work (approved, not yet implemented)
+
+Hardcover's API server is not public: the public repositories contain the
+documentation site and the official SDK, not a runnable API. The official SDK
+has an in-process mock transport, an empty shared-fixtures directory, and
+opt-in live staging tests; there is no official local endpoint or fixture
+server. The planned approach is therefore:
+
+1. A fixture-backed local Hardcover-compatible HTTP endpoint, seeded with the
+   data each scenario needs, started per E2E run for a deterministic offline
+   real-Electron E2E phase. It should cover the core journeys in this guide and
+   [HARDCOVER-FLOWS.md](HARDCOVER-FLOWS.md):
+   sign-in, automatic/manual/paste-link matching, "Update from Hardcover",
+   status control, rating, progress debounce/queue/finish and retries,
+   removal-on-site, token refresh/sign-out, and switch-off no-traffic behavior.
+   Error and edge-case matrices stay in the existing unit/integration harnesses.
+2. An opt-in staging contract/smoke check with a dedicated test account,
+   run manually or on a schedule and never as a secretless default gate, to
+   detect drift from the real API.
+3. Test seams needed to point the built app at the local endpoint (endpoint
+   override and automated browser handoff) are not implemented yet; they are
+   part of the test work, not current behavior.
+
+This section records the approved direction; do not treat the classes or
+harness paths in this plan as present until they land.

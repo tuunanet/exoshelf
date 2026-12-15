@@ -4,8 +4,9 @@ A provider link records that one durable book is also tracked on a third-party
 reading service. The link belongs to the book (`book_uid`), never to a file
 row, so it survives unwatch, Remove, a move, and a re-import (ADR 0014 D11).
 
-This document is the contract the Hardcover integration builds on. No network
-code, OAuth flow, or provider SDK exists in this ticket.
+This document is the contract the Hardcover integration builds on. The
+current implementation, process boundary, sequence flows and test seams are in
+[HARDCOVER.md](HARDCOVER.md).
 
 ## Stored state
 
