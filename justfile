@@ -587,9 +587,6 @@ test-e2e-empty:
 test-e2e-hardcover:
     {{_headless}} {{_e2e_timeout}} env E2E_PHASE=hardcover E2E_SEED_LIBRARY=1 pnpm --filter e2e test:hardcover
 
-hardcover-staging-check:
-    node scripts/hardcover-staging-check.mjs
-
 # Desktop-shell suite: native window lifecycle, branding, and the
 # repeated-launch policy. A
 # 1920x1080 virtual screen gives the default 1280x820 window real centering
