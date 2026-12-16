@@ -51,10 +51,6 @@ head, runs the existing E2E phases and the Hardcover phase as parallel jobs,
 and uploads failure artifacts. The runs appear as the optional `E2E (manual)`
 and `Hardcover E2E (manual)` checks; they never block merge.
 
-The read-only staging smoke is separate: `hardcover-staging.yml` runs
-`scripts/hardcover-staging-check.mjs` manually or weekly when the
-`HARDCOVER_STAGING_API_KEY` repository secret is configured.
-
 ## Timeouts and termination
 
 Every test invocation is guaranteed to terminate; a wedged run is killed,

@@ -400,7 +400,7 @@ credentials.
   Electron app against the fixture-backed local endpoint.
 - No default test suite connects to the real Hardcover API.
 
-### Local endpoint and staging check
+### Local endpoint
 
 The Hardcover API server is not public: the public repositories contain the
 documentation site and the official SDK, not a runnable API. The offline E2E
@@ -414,8 +414,9 @@ manual search and pasted links, rating/status/Go there, removal-on-site,
 progress queue and finish, Update from Hardcover with cover, and token
 refresh/revocation.
 
-`scripts/hardcover-staging-check.mjs` is the opt-in read-only staging check:
-it fetches `/capabilities` and verifies our required scopes/operations plus
-basic `me`, catalog slug and search queries. The `Hardcover staging smoke`
-workflow runs it manually or weekly with the `HARDCOVER_STAGING_API_KEY`
-secret; it never runs in the default gate and never writes.
+There is no live staging check, and one cannot be added from here:
+`api-staging.hardcover.app`, the staging host the official SDK lists in
+`shared/environments.json`, has no public DNS, and the SDK's
+`spec/06-open-questions.md` still lists dedicated staging test accounts as
+work it needs. The offline phase above is the only Hardcover endpoint the test
+suite talks to.
