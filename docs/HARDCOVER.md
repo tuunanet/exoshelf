@@ -11,7 +11,8 @@ process boundary and status ownership are ADR
 [0025](adr/0025-outbound-network-only-in-electron-main.md) and ADR
 [0026](adr/0026-hardcover-status-ownership.md); the glossary terms are in
 [CONTEXT.md](../CONTEXT.md). The interactive user flows and their sequence
-diagrams are in [HARDCOVER-FLOWS.md](HARDCOVER-FLOWS.md).
+diagrams are in [HARDCOVER-FLOWS.md](HARDCOVER-FLOWS.md). Continuation context
+for the next agent is in [HANDOFF-HARDCOVER.md](agents/HANDOFF-HARDCOVER.md).
 
 ## Process boundary
 
