@@ -23,11 +23,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  e2e:
-    name: E2E (manual)
+  target:
+    name: Resolve target commit
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'run-e2e'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.target.outputs.sha }}
     steps:
       - id: target
         name: Resolve the target commit
@@ -55,9 +57,24 @@ jobs:
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
+  e2e:
+    name: ${{ matrix.name }}
+    needs: [target]
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'run-e2e'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: E2E (manual)
+            recipe: test-e2e-core
+          - name: Hardcover E2E (manual)
+            recipe: test-e2e-hardcover
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ steps.target.outputs.sha }}
+          ref: ${{ needs.target.outputs.sha }}
 
       - name: Install xvfb
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb
@@ -92,7 +109,7 @@ jobs:
       # just comes from scripts/install-just.sh (the install-actionlint.sh
       # house pattern: pinned + checksum-verified tarball, curl retry sized
       # for GitHub-releases 504 brownouts, which exhausted setup-just's
-      # built-in retries twice — PRs #399, #400).
+      # built-in retries — PRs #399, #400).
       - name: Install just
         run: |
           bash scripts/install-just.sh
@@ -137,7 +154,8 @@ jobs:
       - name: Run headless E2E suite
         run: |
           bash scripts/fetch-pdfium.sh
-          just test-e2e
+          just build-debug
+          just ${{ matrix.recipe }}
 
       # The rolling key makes every successful run save a fresh immutable
       # entry; the restore prefix above picks the newest one next time.
@@ -152,6 +170,6 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: e2e-artifacts-pr
+          name: e2e-artifacts-${{ matrix.name == 'E2E (manual)' && 'pr' || 'hardcover' }}
           path: artifacts/e2e
           if-no-files-found: ignore

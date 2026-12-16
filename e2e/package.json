@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "test:empty": "playwright test --project=empty",
+    "test:hardcover": "playwright test --project=hardcover",
     "test:shell": "playwright test --project=shell",
     "test:gpu": "playwright test --project=gpu",
     "test:collections": "playwright test --project=collections",

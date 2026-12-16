@@ -8,7 +8,7 @@ import {
   type HardcoverStateStore,
   type HardcoverStatus,
 } from "../../../electron/main/hardcover";
-import { FakeHardcoverServer } from "./fakeHardcoverServer";
+import { FakeHardcoverServer } from "../../../tests/support/hardcover/fakeHardcoverServer";
 
 const CLIENT_ID = "fake-client-id";
 

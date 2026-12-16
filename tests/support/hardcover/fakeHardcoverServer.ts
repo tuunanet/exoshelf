@@ -24,10 +24,13 @@ export interface GraphqlReply {
 }
 
 /** Resolves one GraphQL request; undefined falls through to the defaults. */
-export type GraphqlResponder = (body: {
-  query: string;
-  variables?: Record<string, unknown>;
-}) => GraphqlReply | Promise<GraphqlReply | undefined> | undefined;
+export type GraphqlResponder = (
+  body: {
+    query: string;
+    variables?: Record<string, unknown>;
+  },
+  baseUrl: string,
+) => GraphqlReply | Promise<GraphqlReply | undefined> | undefined;
 
 export interface FakeHardcoverOptions {
   /** Value the authorize redirect puts in `iss`. */
@@ -75,6 +78,11 @@ export class FakeHardcoverServer {
     this.usedRefresh.clear();
   }
 
+  /** Change the lifetime reported by later token responses. */
+  setExpiresIn(seconds: number): void {
+    this.options.expiresIn = seconds;
+  }
+
   get baseUrl(): string {
     const address = this.server?.address();
     if (!address || typeof address === "string") {
@@ -105,6 +113,10 @@ export class FakeHardcoverServer {
 
   requestsFor(path: string): RecordedRequest[] {
     return this.requests.filter((request) => request.path === path);
+  }
+
+  clearRequests(): void {
+    this.requests.length = 0;
   }
 
   private async readBody(req: IncomingMessage): Promise<string> {
@@ -220,10 +232,13 @@ export class FakeHardcoverServer {
     }
     const parsed = JSON.parse(body) as { query?: string; variables?: Record<string, unknown> };
     if (this.options.graphqlResponder) {
-      const reply = await this.options.graphqlResponder({
-        query: parsed.query ?? "",
-        variables: parsed.variables,
-      });
+      const reply = await this.options.graphqlResponder(
+        {
+          query: parsed.query ?? "",
+          variables: parsed.variables,
+        },
+        this.baseUrl,
+      );
       if (reply) {
         res
           .writeHead(reply.status ?? 200, { "content-type": "application/json", ...reply.headers })

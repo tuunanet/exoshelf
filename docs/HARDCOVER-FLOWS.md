@@ -372,9 +372,9 @@ sequenceDiagram
   - a finished push may write Read when the current remote status is not Read;
   - a non-finished push may write Currently Reading only when the current
     remote status is Want to Read.
-  A book with no library entry is inserted separately as Currently Reading (or
-  Read on finish). Every other existing entry receives position only. The full
-  rule and its rationale are in ADR 0026.
+    A book with no library entry is inserted separately as Currently Reading (or
+    Read on finish). Every other existing entry receives position only. The full
+    rule and its rationale are in ADR 0026.
 
 ## Flow: Update from Hardcover
 

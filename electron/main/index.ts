@@ -31,6 +31,7 @@ import { HardcoverAdapter, HardcoverMatcher, HardcoverProgressSync } from "./har
 import type { HardcoverStateStore, HardcoverStatus } from "./hardcover";
 import { createHardcoverSurface } from "./hardcoverSurface";
 import { createHardcoverSecretStore } from "./hardcoverSecrets";
+import { hardcoverTestEndpoints } from "./hardcoverTestSeam";
 import {
   assertRendererIsolation,
   isAllowedAppNavigation,
@@ -317,6 +318,7 @@ function registerIpc(sidecar: Sidecar, debugLog: (line: string) => void): Hardco
         error: session.error,
       })) as HardcoverStatus,
   };
+  const endpoints = hardcoverTestEndpoints(process.env, app.isPackaged);
   const hardcover = new HardcoverAdapter({
     fetch: (url, init) => net.fetch(url, init),
     openExternal: (url) => {
@@ -329,6 +331,7 @@ function registerIpc(sidecar: Sidecar, debugLog: (line: string) => void): Hardco
       safeStorage,
       filePath: path.join(appDataDir(), "hardcover-tokens"),
     }),
+    ...(endpoints === undefined ? {} : { endpoints }),
     clearAccountCache: () =>
       sidecar.call("clear_provider_match_account_cache", { provider: "hardcover" }),
   });

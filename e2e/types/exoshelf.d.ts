@@ -8,6 +8,7 @@ declare global {
   interface Window {
     exoshelf?: {
       invoke: (method: string, params?: Record<string, unknown>) => Promise<unknown>;
+      hardcoverSignOut: () => Promise<unknown>;
     };
   }
 }

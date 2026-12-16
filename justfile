@@ -567,6 +567,10 @@ _x11 := if os() == "linux" { "env -u WAYLAND_DISPLAY ELECTRON_OZONE_PLATFORM_HIN
 _headless := if os() == "linux" { _x11 + " E2E_XVFB=1 xvfb-run --auto-servernum" } else { "" }
 
 test-e2e: build-debug
+    just test-e2e-core
+    just test-e2e-hardcover
+
+test-e2e-core:
     just test-e2e-empty
     just test-e2e-shell
     just test-e2e-gpu
@@ -577,6 +581,14 @@ test-e2e: build-debug
 
 test-e2e-empty:
     {{_headless}} {{_e2e_timeout}} env E2E_PHASE=empty E2E_SEED_LIBRARY= pnpm --filter e2e test:empty
+
+# Hardcover integration against the shared fixture-backed local endpoint:
+# offline, no secrets, seeded library.
+test-e2e-hardcover:
+    {{_headless}} {{_e2e_timeout}} env E2E_PHASE=hardcover E2E_SEED_LIBRARY=1 pnpm --filter e2e test:hardcover
+
+hardcover-staging-check:
+    node scripts/hardcover-staging-check.mjs
 
 # Desktop-shell suite: native window lifecycle, branding, and the
 # repeated-launch policy. A

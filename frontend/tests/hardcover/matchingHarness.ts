@@ -7,7 +7,10 @@ import {
 } from "../../../electron/main/hardcover";
 import { STATUS_LABEL_BY_ID, WANT_TO_READ_LABEL } from "../../../electron/main/hardcoverConstants";
 import { HardcoverMatcher } from "../../../electron/main/hardcoverMatching";
-import { FakeHardcoverServer, type GraphqlResponder } from "./fakeHardcoverServer";
+import {
+  FakeHardcoverServer,
+  type GraphqlResponder,
+} from "../../../tests/support/hardcover/fakeHardcoverServer";
 import { fakeSidecar, type SidecarOptions } from "./fakeSidecar";
 
 const CLIENT_ID = "fake-client-id";

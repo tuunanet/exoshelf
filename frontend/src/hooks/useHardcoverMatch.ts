@@ -59,7 +59,11 @@ export function useHardcoverMatch(book: Book, show: boolean): HardcoverMatchCont
     const state = await getProviderMatchState(bookUid);
     setLoaded({ bookUid, state });
     if (!state.match) {
-      setAttempt({ bookUid, phase: "done", outcome: null, error: null });
+      setAttempt((previous) =>
+        previous !== null && previous.bookUid === bookUid
+          ? previous
+          : { bookUid, phase: "done", outcome: null, error: null },
+      );
     }
     return state;
   }, [bookUid]);
