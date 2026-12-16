@@ -11,9 +11,9 @@ import type { HardcoverCredentials, HardcoverSecretStore } from "./hardcover";
  */
 
 export interface SafeStorageLike {
-  isEncryptionAvailable(): boolean;
-  encryptString(plain: string): Uint8Array;
-  decryptString(encrypted: Uint8Array): string;
+  isAsyncEncryptionAvailable(): Promise<boolean>;
+  encryptStringAsync(plain: string): Promise<Uint8Array>;
+  decryptStringAsync(encrypted: Uint8Array): Promise<{ result: string; shouldReEncrypt: boolean }>;
 }
 
 export interface SecretFileSystem {
@@ -58,24 +58,40 @@ export function createHardcoverSecretStore(options: {
   let memory: HardcoverCredentials | null = null;
   let loaded = false;
 
-  const encryptionAvailable = (): boolean => {
+  const encryptionAvailable = async (): Promise<boolean> => {
     try {
-      return safeStorage.isEncryptionAvailable();
+      return await safeStorage.isAsyncEncryptionAvailable();
     } catch {
       return false;
     }
+  };
+
+  const writeAtomically = async (data: Uint8Array): Promise<void> => {
+    await fs.mkdir(dirname(filePath), { recursive: true });
+    const temporary = `${filePath}.tmp`;
+    await fs.writeFile(temporary, data);
+    await fs.rename(temporary, filePath);
   };
 
   return {
     async load(): Promise<HardcoverCredentials | null> {
       if (loaded) return memory;
       loaded = true;
-      if (!encryptionAvailable()) return null;
+      if (!(await encryptionAvailable())) return null;
       try {
         const encrypted = await fs.readFile(filePath);
-        const parsed = parseCredentials(JSON.parse(safeStorage.decryptString(encrypted)));
-        memory = parsed;
-        return parsed;
+        const { result, shouldReEncrypt } = await safeStorage.decryptStringAsync(encrypted);
+        memory = parseCredentials(JSON.parse(result));
+        if (shouldReEncrypt && memory !== null) {
+          // The key rotated: persist the pair under the new one. The old file
+          // still decrypts, so a failed rewrite is worth swallowing.
+          try {
+            await writeAtomically(await safeStorage.encryptStringAsync(result));
+          } catch {
+            // Keep the credentials; the next load retries the rewrite.
+          }
+        }
+        return memory;
       } catch {
         memory = null;
         return null;
@@ -85,18 +101,17 @@ export function createHardcoverSecretStore(options: {
     async save(credentials: HardcoverCredentials): Promise<void> {
       memory = credentials;
       loaded = true;
-      if (!encryptionAvailable()) return;
-      const encrypted = safeStorage.encryptString(JSON.stringify(credentials));
-      await fs.mkdir(dirname(filePath), { recursive: true });
-      const temporary = `${filePath}.tmp`;
-      await fs.writeFile(temporary, encrypted);
-      await fs.rename(temporary, filePath);
+      if (!(await encryptionAvailable())) return;
+      // Rejection policy: a failed encryption fails the save loudly instead of
+      // degrading to memory-only, so the caller can report it.
+      const encrypted = await safeStorage.encryptStringAsync(JSON.stringify(credentials));
+      await writeAtomically(encrypted);
     },
 
     async clear(): Promise<void> {
       memory = null;
       loaded = true;
-      if (!encryptionAvailable()) return;
+      if (!(await encryptionAvailable())) return;
       try {
         await fs.unlink(filePath);
       } catch {

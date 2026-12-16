@@ -9,13 +9,27 @@ import {
   type SafeStorageLike,
 } from "../../../electron/main/hardcoverSecrets";
 
-function fakeSafeStorage(available: boolean): SafeStorageLike {
+function fakeSafeStorage(options: { available: boolean; rotateOnce?: boolean }): SafeStorageLike {
+  let rotateOnce = options.rotateOnce ?? false;
+  let keyVersion = 1;
   return {
-    isEncryptionAvailable: () => available,
-    encryptString: (plain) =>
-      new TextEncoder().encode(Buffer.from(plain, "utf8").toString("base64")),
-    decryptString: (encrypted) =>
-      Buffer.from(Buffer.from(encrypted).toString("utf8"), "base64").toString("utf8"),
+    isAsyncEncryptionAvailable: async () => options.available,
+    encryptStringAsync: async (plain: string) => {
+      const encoded = Buffer.from(plain, "utf8").toString("base64");
+      return new TextEncoder().encode(`key${keyVersion}:${encoded}`);
+    },
+    decryptStringAsync: async (encrypted: Uint8Array) => {
+      const raw = Buffer.from(encrypted).toString("utf8");
+      const separator = raw.indexOf(":");
+      if (raw.slice(0, separator) !== `key${keyVersion}`) {
+        throw new Error("the key that wrote this file is gone");
+      }
+      const result = Buffer.from(raw.slice(separator + 1), "base64").toString("utf8");
+      const shouldReEncrypt = rotateOnce;
+      rotateOnce = false;
+      if (shouldReEncrypt) keyVersion += 1;
+      return { result, shouldReEncrypt };
+    },
   };
 }
 
@@ -40,7 +54,7 @@ describe("Hardcover secret store", () => {
   it("encrypts the pair to disk when a key store is available", async () => {
     const filePath = path.join(dir, "hardcover-tokens");
     const store = createHardcoverSecretStore({
-      safeStorage: fakeSafeStorage(true),
+      safeStorage: fakeSafeStorage({ available: true }),
       filePath,
     });
 
@@ -49,7 +63,7 @@ describe("Hardcover secret store", () => {
     expect(onDisk).not.toContain(CREDENTIALS.accessToken);
 
     const reloaded = createHardcoverSecretStore({
-      safeStorage: fakeSafeStorage(true),
+      safeStorage: fakeSafeStorage({ available: true }),
       filePath,
     });
     expect(await reloaded.load()).toEqual(CREDENTIALS);
@@ -61,7 +75,7 @@ describe("Hardcover secret store", () => {
   it("keeps tokens only in memory when no key store is available", async () => {
     const filePath = path.join(dir, "hardcover-tokens");
     const store = createHardcoverSecretStore({
-      safeStorage: fakeSafeStorage(false),
+      safeStorage: fakeSafeStorage({ available: false }),
       filePath,
     });
 
@@ -70,9 +84,42 @@ describe("Hardcover secret store", () => {
     await expect(readFile(filePath, "utf8")).rejects.toThrow();
 
     const restarted = createHardcoverSecretStore({
-      safeStorage: fakeSafeStorage(false),
+      safeStorage: fakeSafeStorage({ available: false }),
       filePath,
     });
     expect(await restarted.load()).toBeNull();
+  });
+
+  it("rewrites the stored pair when the key rotates", async () => {
+    const filePath = path.join(dir, "hardcover-tokens");
+    const keyStore = fakeSafeStorage({ available: true, rotateOnce: true });
+    await createHardcoverSecretStore({ safeStorage: keyStore, filePath }).save(CREDENTIALS);
+    const beforeRewrite = await readFile(filePath);
+
+    const reloaded = createHardcoverSecretStore({ safeStorage: keyStore, filePath });
+    expect(await reloaded.load()).toEqual(CREDENTIALS);
+    expect(await readFile(filePath)).not.toEqual(beforeRewrite);
+
+    const afterRewrite = createHardcoverSecretStore({ safeStorage: keyStore, filePath });
+    expect(await afterRewrite.load()).toEqual(CREDENTIALS);
+  });
+
+  it("rejects the save when encryption fails after signing in", async () => {
+    const filePath = path.join(dir, "hardcover-tokens");
+    const failing: SafeStorageLike = {
+      ...fakeSafeStorage({ available: true }),
+      encryptStringAsync: async () => {
+        throw new Error("key store refused");
+      },
+    };
+    const store = createHardcoverSecretStore({ safeStorage: failing, filePath });
+
+    await expect(store.save(CREDENTIALS)).rejects.toThrow("key store refused");
+    expect(
+      await createHardcoverSecretStore({
+        safeStorage: fakeSafeStorage({ available: true }),
+        filePath,
+      }).load(),
+    ).toBeNull();
   });
 });
