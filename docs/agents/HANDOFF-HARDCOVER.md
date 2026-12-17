@@ -82,8 +82,10 @@ The schema contract in `tests/support/hardcover/schemaContract.ts` is a frozen
 subset, not the full upstream schema. If the public schema changes or a new
 ExoShelf operation is added, update the snapshot from
 `hardcoverapp/hardcover-sdk`'s `api-snapshot/schema.graphql`, then run
-`vp -C frontend test run tests/hardcover/schemaContract.test.ts`. Consider
-automating that comparison later; today it is manual.
+`vp -C frontend test run tests/hardcover/schemaContract.test.ts`. The scopes
+and operations contract in `tests/support/hardcover/upstreamContract.ts` is
+regenerated with `node scripts/hardcover-upstream-refresh.mjs`, which pins the
+SDK commit in `upstreamSource.json`.
 
 Optional follow-ups, in rough order of value:
 

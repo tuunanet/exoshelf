@@ -388,6 +388,12 @@ credentials.
   serves `/oauth2/authorize`, `/oauth2/token` (rotating refresh tokens),
   `/v1/graphql` and `/covers/`; `FixtureHardcoverServer` adds the stateful
   fixture model, scenario data and GraphQL operation dispatch.
+- `tests/support/hardcover/upstreamContract.ts`: the scopes and operations
+  ExoShelf requires, derived from `hardcoverapp/hardcover-sdk`'s
+  `api-snapshot` at a pinned commit. `frontend/tests/hardcover/upstreamContract.test.ts`
+  checks every operation document in `electron/main/hardcoverConstants.ts`
+  against it. Regenerate with `node scripts/hardcover-upstream-refresh.mjs`;
+  the gate stays offline.
 - `frontend/tests/security/hardcover*Ipc.test.ts`: IPC parameter and shape
   coverage for the Hardcover channels. Hostile-sender rejection is covered by
   `frontend/tests/security/ipcHandlers.test.ts`.
