@@ -584,7 +584,7 @@ test-e2e-empty:
 
 # Hardcover integration against the shared fixture-backed local endpoint:
 # offline, no secrets, seeded library.
-test-e2e-hardcover:
+test-e2e-hardcover: build-debug
     {{_headless}} {{_e2e_timeout}} env E2E_PHASE=hardcover E2E_SEED_LIBRARY=1 pnpm --filter e2e test:hardcover
 
 # Desktop-shell suite: native window lifecycle, branding, and the
