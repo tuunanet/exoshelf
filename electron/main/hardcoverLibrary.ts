@@ -11,7 +11,7 @@ import {
   WANT_TO_READ_STATUS_ID,
 } from "./hardcoverConstants";
 import { firstMe, numberOrNull } from "./hardcoverFacts";
-import type { PendingProgress } from "./hardcoverProgressRows";
+import { mutationError, type PendingProgress } from "./hardcoverProgressRows";
 import type { HardcoverFacts, HardcoverUserBook } from "../shared/hardcoverMatch";
 import type { HardcoverRatingRequest, HardcoverStatusRequest } from "../shared/hardcoverRequests";
 
@@ -295,9 +295,9 @@ function mutationPayload(data: unknown, key: string, noun: string): MutationPayl
     throw new Error(`Hardcover could not save your ${noun}: no response from Hardcover.`);
   }
   const typed = payload as MutationPayload;
-  const error = typed.error;
-  if (error !== null && error !== undefined && String(error).trim() !== "") {
-    throw new Error(`Hardcover could not save your ${noun}: ${String(error)}`);
+  const error = mutationError(typed);
+  if (error !== null) {
+    throw new Error(`Hardcover could not save your ${noun}: ${error}`);
   }
   return typed;
 }

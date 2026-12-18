@@ -10,7 +10,7 @@ export const HARDCOVER_UPSTREAM_CONTRACT: UpstreamContract = {
   source: {
     repo: "hardcoverapp/hardcover-sdk",
     commit: "10c53fb677cf12b71b31e75fa7786e7e54870e14",
-    fetchedAt: "2026-12-17T03:32:07.942Z",
+    fetchedAt: "2026-12-18T02:38:10.680Z",
   },
   requiredScopes: {
     "read:catalog": ["books", "editions"],
