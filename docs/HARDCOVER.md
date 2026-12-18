@@ -394,6 +394,14 @@ credentials.
   checks every operation document in `electron/main/hardcoverConstants.ts`
   against it. Regenerate with `node scripts/hardcover-upstream-refresh.mjs`;
   the gate stays offline.
+- `frontend/tests/hardcover/conformance.test.ts`: drives the adapter with the
+  SDK's recorded responses (vendored in `tests/support/hardcover/conformanceCases.json`)
+  — 401 refresh-and-retry, 403, 429 with `retry-after`, network resets, GraphQL
+  error envelopes — and checks `mutationError` reads both action-envelope
+  failure forms (`error` string and `errors` array). The SDK's error classes
+  (`AuthenticationError`, `RateLimitError`) have no counterpart here: we pin
+  the recorded status, `retry-after` delay and envelope, and our adapter does
+  not retry.
 - `frontend/tests/security/hardcover*Ipc.test.ts`: IPC parameter and shape
   coverage for the Hardcover channels. Hostile-sender rejection is covered by
   `frontend/tests/security/ipcHandlers.test.ts`.

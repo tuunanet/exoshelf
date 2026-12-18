@@ -1,0 +1,220 @@
+{
+  "source": {
+    "repo": "hardcoverapp/hardcover-sdk",
+    "commit": "10c53fb677cf12b71b31e75fa7786e7e54870e14",
+    "fetchedAt": "2026-12-18T02:38:10.680Z"
+  },
+  "cases": [
+    {
+      "id": "errors/invalid-token",
+      "covers": ["errors"],
+      "response": {
+        "status": 401,
+        "headers": {
+          "www-authenticate": "Bearer realm=\"hardcover\", error=\"invalid_token\""
+        },
+        "body": {
+          "error": "invalid_token",
+          "error_description": "The access token is invalid or has expired"
+        }
+      },
+      "sdkResult": {
+        "error": "AuthenticationError"
+      }
+    },
+    {
+      "id": "errors/insufficient-scope",
+      "covers": ["errors"],
+      "response": {
+        "status": 403,
+        "body": {
+          "error": "insufficient_scope",
+          "error_description": "Missing scopes: read:library",
+          "scope": "read:library"
+        }
+      },
+      "sdkResult": {
+        "error": "ScopeError",
+        "fields": {
+          "missingScopes": ["read:library"],
+          "operationName": "GetLibrary",
+          "status": 403
+        }
+      }
+    },
+    {
+      "id": "errors/insufficient-scope-several",
+      "covers": ["errors"],
+      "response": {
+        "status": 403,
+        "headers": {
+          "www-authenticate": "Bearer realm=\"hardcover\", error=\"insufficient_scope\", scope=\"write:library write:reviews\""
+        },
+        "body": {
+          "error": "insufficient_scope",
+          "error_description": "Missing scopes: write:library write:reviews",
+          "scope": "write:library write:reviews"
+        }
+      },
+      "sdkResult": {
+        "error": "ScopeError",
+        "fields": {
+          "missingScopes": ["write:library", "write:reviews"],
+          "operationName": "UpdateUserBook"
+        }
+      }
+    },
+    {
+      "id": "errors/graphql-errors-array",
+      "covers": ["errors"],
+      "response": {
+        "status": 200,
+        "body": {
+          "errors": [
+            {
+              "message": "field 'nope' not found in type: 'books'",
+              "extensions": {
+                "path": "$.selectionSet.books_by_pk.selectionSet.nope",
+                "code": "validation-failed"
+              }
+            }
+          ]
+        }
+      },
+      "sdkResult": {
+        "error": "GraphQLError",
+        "fields": {
+          "errors[0].code": "validation-failed"
+        }
+      }
+    },
+    {
+      "id": "action-envelopes/error-string",
+      "covers": ["action-envelopes"],
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "insert_user_book": {
+              "id": null,
+              "error": "Book not found",
+              "user_book": null
+            }
+          }
+        }
+      },
+      "sdkResult": {
+        "error": "ActionError",
+        "fields": {
+          "operation": "insert_user_book",
+          "messages": ["Book not found"],
+          "operationName": "AddUserBook"
+        }
+      }
+    },
+    {
+      "id": "action-envelopes/errors-array",
+      "covers": ["action-envelopes"],
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "insert_list": {
+              "id": null,
+              "errors": ["Name can't be blank"],
+              "list": null
+            }
+          }
+        }
+      },
+      "sdkResult": {
+        "error": "ActionError",
+        "fields": {
+          "operation": "insert_list",
+          "messages": ["Name can't be blank"]
+        }
+      }
+    },
+    {
+      "id": "action-envelopes/empty-errors-is-success",
+      "covers": ["action-envelopes"],
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "insert_list": {
+              "id": 7,
+              "errors": [],
+              "list": {
+                "id": 7,
+                "name": "Test"
+              }
+            }
+          }
+        }
+      },
+      "sdkResult": "ok"
+    },
+    {
+      "id": "rate-limit/daily-not-retried",
+      "covers": ["rate-limit"],
+      "response": {
+        "status": 429,
+        "headers": {
+          "retry-after": "40000",
+          "ratelimit": "\"daily\";r=0;t=40000"
+        },
+        "body": {
+          "error": "Too Many Requests"
+        }
+      },
+      "sdkResult": {
+        "error": "RateLimitError",
+        "fields": {
+          "window": "daily"
+        }
+      }
+    },
+    {
+      "id": "rate-limit/headers-exposed",
+      "covers": ["rate-limit"],
+      "response": {
+        "status": 200,
+        "headers": {
+          "ratelimit-policy": "\"Free\";q=10;w=60;burst=10, \"daily\";q=5000;w=86400",
+          "ratelimit": "\"Free\";r=9;t=1, \"daily\";r=4999;t=86000"
+        },
+        "body": {
+          "data": {
+            "me": []
+          }
+        }
+      },
+      "sdkResult": "ok"
+    },
+    {
+      "id": "retry/mutation-not-retried-on-drop",
+      "covers": ["errors"],
+      "response": {
+        "network": "reset"
+      },
+      "sdkResult": {
+        "error": "NetworkError"
+      }
+    },
+    {
+      "id": "errors/request-too-large",
+      "covers": ["errors"],
+      "response": {
+        "status": 403,
+        "body": {
+          "errors": ["request_exceeds_capacity"],
+          "message": "Request has 11 top-level fields; limit is 10"
+        }
+      },
+      "sdkResult": {
+        "error": "RequestTooLargeError"
+      }
+    }
+  ]
+}
