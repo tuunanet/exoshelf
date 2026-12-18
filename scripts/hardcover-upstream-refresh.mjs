@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Regenerates tests/support/hardcover/upstreamContract.ts from the pinned
 // hardcoverapp/hardcover-sdk api-snapshot. Run explicitly; the gate stays offline.
+// These writes suppress js/http-to-file-access: dev-only generator, data
+// comes from the pinned commit and only lands in test fixtures.
 import { writeFile } from "node:fs/promises";
 
 const REPO = "hardcoverapp/hardcover-sdk";
@@ -85,11 +87,14 @@ export interface UpstreamContract {
 export const HARDCOVER_UPSTREAM_CONTRACT: UpstreamContract = ${JSON.stringify(contract, null, 2)};
 `;
 
+// codeql[js/http-to-file-access]
 await writeFile(new URL("../tests/support/hardcover/upstreamContract.ts", import.meta.url), ts);
+// codeql[js/http-to-file-access]
 await writeFile(
   new URL("../tests/support/hardcover/upstreamSource.json", import.meta.url),
   `${JSON.stringify(source, null, 2)}\n`,
 );
+// codeql[js/http-to-file-access]
 await writeFile(
   new URL("../tests/support/hardcover/conformanceCases.json", import.meta.url),
   `${JSON.stringify(conformance, null, 2)}\n`,
