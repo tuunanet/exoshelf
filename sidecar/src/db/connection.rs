@@ -11,6 +11,57 @@ use crate::error::AppError;
 /// existing database takes a consistent backup before applying it.
 static MIGRATOR: Migrator = sqlx::migrate!();
 
+/// Pre-rename checksums for migrations whose comments were edited by the
+/// tracker-id rename (#542). SQLx hashes the whole file, so catalogs from
+/// before that change store these old hashes; startup updates them to the
+/// embedded hashes before migrating.
+const RENAMED_MIGRATION_CHECKSUMS: &[(i64, &str)] = &[
+    (
+        11,
+        "44a146ba83914427297affbdc7116925036408de0f1af8c43da23f9c6926346044605b1bbdba533f71e049b0e704e610",
+    ),
+    (
+        17,
+        "be448593b9752403da5bfd1780473820bf63105952fe1ff5f9b1e36c255494cbdb47acf1a93a4e40904ba6c807ab3cc9",
+    ),
+    (
+        18,
+        "f017b29d84aeaa098268a177cb6bc28cd2c1395ad09b703aa7680a2fe90c0729cf6de23fda82caca19efb0206ed50f40",
+    ),
+    (
+        20,
+        "347f2b78c37213dfaf5baa5a5bc9b90311625f8ce2ee16098877e6d73bb9ce8cbe9821f1f0ec72fa3f7452cda2638231",
+    ),
+    (
+        21,
+        "033fd10257eec8caa281757b11cf33970833d435400e07c3a643927a1967925fd8fe19578b1954f99049e49c9cdbb24e",
+    ),
+    (
+        22,
+        "73175376a47c517bf892474b26049fdd6b3170acd56dc024b6e974486e28199f6ff5b8aaae74492e57f42f9b301de819",
+    ),
+    (
+        23,
+        "408907dad6ae011c640b3bce67621ae14c1218ae3b559097ad17e00a34d38a65b2fcaafb78eb3402619b6381240ef856",
+    ),
+    (
+        24,
+        "5495b488dacf391289cc3e2e61d11d54af443ac85624e2bb5b897d8eb3307c87b0711ac5a32a70ab941e716120de3e03",
+    ),
+    (
+        30,
+        "56990b08c171c4a2769d92f0626bfb8f93ad28d76b77c471439c408cb46b5224281272b7a4a11261ed4ee18e45b829e0",
+    ),
+    (
+        33,
+        "19c17d7e385b9f0bb22bbe789647d1b5b643bed7b548539a657cf22a7b67700f68e4c9c915f14e7cd2a7dc48fd695ac9",
+    ),
+    (
+        34,
+        "19938e9171331b3606de8c4c062cec9a0458e3f5fa0cff8c3c9dec8520447995faef34d5120dd24a072bdfa6a220ea97",
+    ),
+];
+
 /// Open (creating if needed) the SQLite database at `db_path`, run all embedded
 /// migrations, and return a connection pool. Deterministic: calling it twice on
 /// the same path yields the same schema. A broken existing file is quarantined
@@ -175,7 +226,48 @@ fn pre_migration_backup_target(db_path: &Path) -> PathBuf {
 }
 
 async fn run_migrations(pool: &SqlitePool) -> Result<(), AppError> {
+    heal_renamed_migration_checksums(pool).await?;
     MIGRATOR.run(pool).await?;
+    Ok(())
+}
+
+/// Rewrite stored checksums for migration files that changed only in their
+/// tracker-id comments. A stored checksum that differs in any other way is
+/// left alone, so a real edit still fails closed.
+async fn heal_renamed_migration_checksums(pool: &SqlitePool) -> Result<(), AppError> {
+    let has_migrations_table: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = '_sqlx_migrations'",
+    )
+    .fetch_one(pool)
+    .await?;
+    if has_migrations_table == 0 {
+        return Ok(());
+    }
+    let applied: Vec<(i64, String)> =
+        sqlx::query_as("SELECT version, lower(hex(checksum)) FROM _sqlx_migrations")
+            .fetch_all(pool)
+            .await?;
+    for migration in MIGRATOR.iter() {
+        let Some(&(_, old_hex)) = RENAMED_MIGRATION_CHECKSUMS
+            .iter()
+            .find(|(version, _)| *version == migration.version)
+        else {
+            continue;
+        };
+        let Some((_, stored)) = applied
+            .iter()
+            .find(|(version, _)| *version == migration.version)
+        else {
+            continue;
+        };
+        if stored.as_str() == old_hex {
+            sqlx::query("UPDATE _sqlx_migrations SET checksum = ? WHERE version = ?")
+                .bind(migration.checksum.as_ref())
+                .bind(migration.version)
+                .execute(pool)
+                .await?;
+        }
+    }
     Ok(())
 }
 
