@@ -100,6 +100,15 @@ export function isoDate(now: number): string {
 
 export function mutationError(payload: unknown): string | null {
   if (payload === null || typeof payload !== "object") return "no response from Hardcover";
-  const error = (payload as { error?: unknown }).error;
-  return typeof error === "string" && error.trim() !== "" ? error : null;
+  const record = payload as { error?: unknown; errors?: unknown };
+  const error = record.error;
+  if (typeof error === "string") {
+    if (error.trim() !== "") return error;
+  } else if (error !== null && error !== undefined) {
+    return String(error);
+  }
+  const messages = (Array.isArray(record.errors) ? record.errors : [])
+    .map((entry) => (typeof entry === "string" ? entry : JSON.stringify(entry)))
+    .filter((message) => message.trim() !== "");
+  return messages.length > 0 ? messages.join("; ") : null;
 }

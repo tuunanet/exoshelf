@@ -85,7 +85,9 @@ ExoShelf operation is added, update the snapshot from
 `vp -C frontend test run tests/hardcover/schemaContract.test.ts`. The scopes
 and operations contract in `tests/support/hardcover/upstreamContract.ts` is
 regenerated with `node scripts/hardcover-upstream-refresh.mjs`, which pins the
-SDK commit in `upstreamSource.json`.
+SDK commit in `upstreamSource.json`; the same run refreshes the recorded
+responses in `conformanceCases.json` that `frontend/tests/hardcover/conformance.test.ts`
+drives the adapter with.
 
 Optional follow-ups, in rough order of value:
 
