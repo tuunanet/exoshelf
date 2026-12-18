@@ -207,6 +207,12 @@ overrides:
   # nothing is packaged. Drop each when the parents adopt the fix upstream.
   tar: "8.0.2"
   "minimatch@>=7.4.0 <12": "11.0.10"
+  # 2026-12-18: GHSA-rfgr-cjwv-66j6 / Dependabot alert #89 (moderate ReDoS in
+  # range parsing). The patched 5.7.3/6.3.2/7.8.6 releases (2026-11-02) are
+  # mature, but app-builder-lib asks for `~7.7.3`, which cannot reach 7.8.6.
+  # Dev-only packaging tooling; nothing ships. Drop when app-builder-lib
+  # widens its range, or revisit 2027-06-18.
+  "semver@>=7.7.0 <7.8.0": "7.8.6"
   # 2026-10-29: Dependabot alert sweep. These three pin the first patched
   # release instead of the newer release the resolver would otherwise take;
   # the matching minimumReleaseAgeExclude entries admit them.
