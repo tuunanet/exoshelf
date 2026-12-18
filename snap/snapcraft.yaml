@@ -101,22 +101,20 @@ parts:
       rm -f "$CRAFT_PART_INSTALL/chrome-sandbox"
       # The launcher (ADR 0022/0023): a wrapper so both flags are visible
       # at the recipe level and the payload binary stays untouched. The
-      # cursor story, measured 2026-12-06: the theme NAME comes from the
-      # session's root-window RESOURCE_MANAGER (Xcursor.theme: Yaru on
-      # Ubuntu) and beats the XCURSOR_THEME env default; the search PATH is
-      # hardcoded ~/.icons:/usr/share/icons:/usr/share/pixmaps (the staged
-      # noble libXcursor has no XDG_DATA_DIRS support) and inside the
-      # namespace /usr/share/icons is the base's (hicolor/locolor only) -
-      # so the staged Yaru/Adwaita were unreachable and Chromium kept its
-      # tiny built-in cursor. The launcher points XCURSOR_PATH at the snap
-      # first; the env default still covers sessions whose resource names
-      # nothing staged.
+      # cursor story: X11 sessions name the host cursor theme and size in
+      # the root-window RESOURCE_MANAGER (Yaru on Ubuntu, breeze_cursors on
+      # Kubuntu/KDE, Adwaita on GNOME), but libXcursor's hardcoded search
+      # path never reaches $SNAP and the base snap has no cursor themes, so
+      # Chromium falls back to its tiny built-in cursor. The launcher points
+      # XCURSOR_PATH at the staged trees first, and deliberately does not set
+      # XCURSOR_THEME, which would outrank the host's Xcursor.theme on
+      # sessions that leave it unset (Plasma 6). A staged `default` theme
+      # inheriting Adwaita covers sessions whose resource names nothing
+      # staged.
       cat > "$CRAFT_PART_INSTALL/exoshelf-launcher" <<'EOF'
       #!/bin/sh
-      # libXcursor's default search path never reaches $SNAP (see the
-      # recipe comment) - override it with the staged theme trees first.
+      # libXcursor's default search path never reaches $SNAP (see recipe).
       export XCURSOR_PATH="$HOME/.icons:$SNAP/usr/share/icons:$SNAP/usr/share/pixmaps:/usr/share/icons:/usr/share/pixmaps${XCURSOR_PATH:+:$XCURSOR_PATH}"
-      export XCURSOR_THEME="${XCURSOR_THEME:-Adwaita}"
       # The library (SQLite DB + artwork cache) must survive snap refreshes
       # (ADR 0024): snapd defaults XDG_DATA_HOME to the per-revision
       # $SNAP_USER_DATA, so a refresh relocates the data dir while the DB's
@@ -136,6 +134,16 @@ parts:
       exec "$SNAP/exoshelf" --no-sandbox --ozone-platform="${ELECTRON_OZONE_PLATFORM_HINT:-x11}" "$@"
       EOF
       chmod 755 "$CRAFT_PART_INSTALL/exoshelf-launcher"
+      # Fallback for sessions whose Xcursor.theme names a theme the snap
+      # does not stage (or names none): Chromium and libXcursor both try
+      # the "default" theme after the requested one, so point it at the
+      # staged Adwaita instead of letting them fall back to the tiny
+      # built-in cursor.
+      install -d -m 755 "$CRAFT_PART_INSTALL/usr/share/icons/default"
+      cat > "$CRAFT_PART_INSTALL/usr/share/icons/default/index.theme" <<'EOF'
+      [Icon Theme]
+      Inherits=Adwaita
+      EOF
       install -d -m 755 "$CRAFT_PART_INSTALL/meta/gui"
       install -m 644 "$SNAPCRAFT_PROJECT_DIR/build/icons/512x512.png" \
         "$CRAFT_PART_INSTALL/meta/gui/icon.png"
@@ -185,10 +193,10 @@ parts:
       - libxfixes3
       - libxkbcommon0
       - libxrandr2
-      # Cursor themes, kept explicit even though gtk3 pulls Adwaita in
-      # transitively: under strict confinement the host's icon theme is
-      # invisible, and the session's X resource asks for the host theme by
-      # name (Yaru on Ubuntu, Adwaita elsewhere) - the names must resolve
-      # inside the snap or Chromium falls back to a tiny built-in cursor.
+      # Cursor themes for the host Xcursor.theme names (Yaru on Ubuntu,
+      # breeze_cursors on Kubuntu/KDE, Adwaita on GNOME): strict confinement
+      # hides the host's /usr/share/icons, so the names must resolve inside
+      # the snap or Chromium falls back to a tiny built-in cursor.
       - adwaita-icon-theme
+      - breeze-cursor-theme
       - yaru-theme-icon
