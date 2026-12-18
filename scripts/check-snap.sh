@@ -63,15 +63,21 @@ for entry in \
   resources/sidecar/libpdfium.so \
   resources/icons/512x512.png \
   meta/gui/exoshelf.desktop \
-  meta/gui/icon.png; do
-  grep -q " squashfs-root/$entry\$" <<<"$listing" || fail "expected payload entry missing: $entry"
+  meta/gui/icon.png \
+  usr/share/icons/Adwaita/cursors/left_ptr \
+  usr/share/icons/breeze_cursors/cursors/left_ptr \
+  usr/share/icons/Yaru/cursors/left_ptr \
+  usr/share/icons/default/index.theme; do
+  grep -Eq " squashfs-root/${entry}( -> .*)?\$" <<<"$listing" ||
+    fail "expected payload entry missing: $entry"
 done
 
 # --- metadata + desktop entry + portability ---------------------------------
 extract="$(mktemp -d)"
 trap 'rm -rf "$extract"' EXIT
 unsquashfs -no-progress -d "$extract" "$snap" \
-  meta/snap.yaml meta/gui/exoshelf.desktop exoshelf-launcher resources/sidecar >/dev/null ||
+  meta/snap.yaml meta/gui/exoshelf.desktop exoshelf-launcher resources/sidecar \
+  usr/share/icons/default/index.theme >/dev/null ||
   fail "unsquashfs could not extract the snap metadata"
 
 snap_name="$(sed -n 's/^name: *//p' "$extract/meta/snap.yaml" | head -n1)"
@@ -90,12 +96,16 @@ snap_version="$(sed -n 's/^version: *//p' "$extract/meta/snap.yaml" | head -n1)"
 grep -q -- '--no-sandbox' "$extract/exoshelf-launcher" ||
   fail "the launcher lost --no-sandbox (ADR 0022)"
 
-# Same lock for cursor resolution: without the XCURSOR_PATH export the
-# search path never reaches the staged Yaru/Adwaita - the default lands on
-# the base snap's hicolor-only /usr/share/icons (measured 2026-12-06) - and
-# Chromium silently falls back to its tiny built-in cursor.
+# Lock cursor resolution: without XCURSOR_PATH the search never reaches the
+# staged themes (measured 2026-12-06), and setting XCURSOR_THEME outranks the
+# host's Xcursor.theme resource (replaced breeze_cursors with Adwaita).
 grep -q 'XCURSOR_PATH=' "$extract/exoshelf-launcher" ||
   fail "the launcher lost the XCURSOR_PATH export (staged cursor themes unreachable)"
+if grep -Eq 'XCURSOR_(THEME|SIZE)' "$extract/exoshelf-launcher"; then
+  fail "the launcher sets XCURSOR_THEME/XCURSOR_SIZE (overrides host Xcursor resources)"
+fi
+grep -q '^Inherits=Adwaita$' "$extract/usr/share/icons/default/index.theme" ||
+  fail "the fallback default cursor theme does not inherit Adwaita"
 
 desktop="$extract/meta/gui/exoshelf.desktop"
 [ -f "$desktop" ] || fail "desktop entry missing (meta/gui/exoshelf.desktop)"
