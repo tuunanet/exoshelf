@@ -169,21 +169,19 @@ async function awaitCallback(
   if (options.signal?.aborted) throw new SignInCancelledError();
   return new Promise<string>((resolve, reject) => {
     let settled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let onAbort: (() => void) | undefined;
     const finish = (result: { code: string } | { error: Error }): void => {
       if (settled) return;
       settled = true;
-      if (timer !== undefined) clearTimeout(timer);
-      if (onAbort !== undefined) options.signal?.removeEventListener("abort", onAbort);
+      clearTimeout(timer);
+      options.signal?.removeEventListener("abort", onAbort);
       if ("code" in result) resolve(result.code);
       else reject(result.error);
     };
-    timer = setTimeout(
+    const timer = setTimeout(
       () => finish({ error: new Error("Hardcover sign-in timed out. Try again.") }),
       options.timeoutMs ?? SIGN_IN_TIMEOUT_MS,
     );
-    onAbort = () => finish({ error: new SignInCancelledError() });
+    const onAbort = () => finish({ error: new SignInCancelledError() });
     options.signal?.addEventListener("abort", onAbort, { once: true });
     server.on("request", (request, response) => {
       const url = new URL(request.url ?? "/", "http://127.0.0.1");

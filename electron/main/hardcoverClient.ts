@@ -153,8 +153,7 @@ export class HardcoverAdapter {
     while (this.signInInFlight !== null) await this.cancelPendingSignIn();
     const abort = new AbortController();
     this.signInAbort = abort;
-    let run!: Promise<HardcoverStatus>;
-    run = this.runSignIn(abort.signal).finally(() => {
+    const run: Promise<HardcoverStatus> = this.runSignIn(abort.signal).finally(() => {
       if (this.signInInFlight === run) {
         this.signInInFlight = null;
         this.signInAbort = null;
