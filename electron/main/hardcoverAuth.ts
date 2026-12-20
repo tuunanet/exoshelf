@@ -16,11 +16,19 @@ import type { HardcoverEndpoints, HardcoverFetch } from "./hardcoverTypes";
  * and the retry-free request policy.
  */
 
+export class SignInCancelledError extends Error {
+  constructor() {
+    super("Hardcover sign-in was cancelled.");
+    this.name = "SignInCancelledError";
+  }
+}
+
 export interface SignInOptions {
   endpoints: HardcoverEndpoints;
   clientId: string;
   openExternal: (url: string) => void;
   timeoutMs?: number;
+  signal?: AbortSignal;
 }
 
 export interface SignInResult {
@@ -36,6 +44,7 @@ export interface ExchangeCodeOptions {
   code: string;
   verifier: string;
   redirectUri: string;
+  signal?: AbortSignal;
 }
 
 export function messageOf(error: unknown): string {
@@ -51,6 +60,7 @@ export function postToken(
   fetch: HardcoverFetch,
   tokenUrl: string,
   form: Record<string, string>,
+  signal?: AbortSignal,
 ): Promise<Response> {
   return fetch(tokenUrl, {
     method: "POST",
@@ -59,6 +69,7 @@ export function postToken(
       accept: "application/json",
     },
     body: new URLSearchParams(form).toString(),
+    ...(signal === undefined ? {} : { signal }),
   });
 }
 
@@ -104,13 +115,18 @@ export async function beginSignIn(options: SignInOptions): Promise<SignInResult>
 
 /** Exchange the authorization code for the first token pair. */
 export async function exchangeCode(options: ExchangeCodeOptions): Promise<unknown> {
-  const response = await postToken(options.fetch, options.endpoints.tokenUrl, {
-    grant_type: "authorization_code",
-    code: options.code,
-    redirect_uri: options.redirectUri,
-    client_id: options.clientId,
-    code_verifier: options.verifier,
-  });
+  const response = await postToken(
+    options.fetch,
+    options.endpoints.tokenUrl,
+    {
+      grant_type: "authorization_code",
+      code: options.code,
+      redirect_uri: options.redirectUri,
+      client_id: options.clientId,
+      code_verifier: options.verifier,
+    },
+    options.signal,
+  );
   if (!response.ok) {
     const detail = await errorDetail(response);
     throw new Error(`Hardcover sign-in failed: ${detail}`);
@@ -150,19 +166,25 @@ async function awaitCallback(
   options: SignInOptions,
   { server, expectedState, challenge, redirectUri }: CallbackOptions,
 ): Promise<string> {
+  if (options.signal?.aborted) throw new SignInCancelledError();
   return new Promise<string>((resolve, reject) => {
     let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let onAbort: (() => void) | undefined;
     const finish = (result: { code: string } | { error: Error }): void => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      if (timer !== undefined) clearTimeout(timer);
+      if (onAbort !== undefined) options.signal?.removeEventListener("abort", onAbort);
       if ("code" in result) resolve(result.code);
       else reject(result.error);
     };
-    const timer = setTimeout(
+    timer = setTimeout(
       () => finish({ error: new Error("Hardcover sign-in timed out. Try again.") }),
       options.timeoutMs ?? SIGN_IN_TIMEOUT_MS,
     );
+    onAbort = () => finish({ error: new SignInCancelledError() });
+    options.signal?.addEventListener("abort", onAbort, { once: true });
     server.on("request", (request, response) => {
       const url = new URL(request.url ?? "/", "http://127.0.0.1");
       if (request.method !== "GET" || url.pathname !== HARDCOVER_REDIRECT_PATH) {

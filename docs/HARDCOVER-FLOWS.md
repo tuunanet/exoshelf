@@ -30,7 +30,7 @@ sequenceDiagram
             M-->>R: status while off (no probe, no HTTP)
         else switch is on and probe is due
             M->>M: refresh if within 30s of expiry
-            M->>H: me { username }
+            M->>H: me { username onboarded }
             alt probe 401
                 M->>H: refresh token then retry me once
             end
@@ -92,19 +92,32 @@ sequenceDiagram
     M-->>B: 200 "Signed in" page, close listener
     M->>H: POST /oauth2/token grant_type=authorization_code + code + verifier + redirect_uri + client_id
     H-->>M: access_token, refresh_token, expires_in
-    M->>H: me { username } (best effort, failure keeps null username)
-    M->>K: save credentials
-    M->>S: hardcover_set_session(signedIn=true, username, error=null)
-    M-->>R: signed-in status
-    Note over M,S: On failure, clear session state to signedOut with the error message and reject
+    M->>H: me { username onboarded } (best effort, failure keeps null username)
+    alt onboarded is false
+        M->>S: hardcover_set_session(signedIn=false, username=null, error="Finish setting up…")
+        M-->>R: reject with the actionable error (no token stored)
+    else completed or unknown
+        M->>K: save credentials
+        M->>S: hardcover_set_session(signedIn=true, username, error=null)
+        M-->>R: signed-in status
+    end
+    Note over M,S: On other failures, clear session state to signedOut with the error message and reject
 ```
 
-- Sign-in is single-flight in the adapter; concurrent IPC calls share one flow.
+- Sign-in runs one browser handoff at a time. Starting another sign-in cancels
+  the pending loopback listener, resolves the old call as signed out with no
+  error, and opens a fresh authorize URL. The Settings button stays available
+  as Restart sign-in while a handoff is pending, so an abandoned browser tab or
+  an unfinished Hardcover setup never needs an app restart. Sign-out cancels a
+  pending handoff too.
 - The loopback listener accepts only `GET /hardcover/callback`; it validates
   `state` and `iss`, reports an OAuth `error`/`error_description`, requires a
   non-empty `code`, and times out after five minutes.
 - The token response must contain non-empty `access_token` and `refresh_token`
   strings and a positive finite `expires_in`; missing fields fail the sign-in.
+- If the `me` profile explicitly reports `onboarded: false`, sign-in fails before
+  tokens are stored and records the instruction to finish setup on hardcover.app
+  and sign in again; the retry works once onboarding is complete.
 - `HARDCOVER_CLIENT_ID` is checked at runtime and rejects empty or placeholder
   values.
 - A failed sign-in records `signedIn=false` with the error message in the

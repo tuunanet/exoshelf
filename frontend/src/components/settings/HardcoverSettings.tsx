@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import {
   setHardcoverEnabled,
@@ -9,6 +9,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useHardcover } from "@/state/hardcoverState";
+
+type BusyKind = "sign-in" | "other";
 
 /**
  * Settings > Hardcover. One per-device switch, the signed-in account (or a
@@ -21,20 +23,28 @@ export function HardcoverSettings() {
   const status = hardcover?.status ?? null;
   const setStatus = hardcover?.setStatus;
   const refresh = hardcover?.refresh;
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<BusyKind | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const requestSeq = useRef(0);
 
   const run = useCallback(
-    async (task: () => Promise<HardcoverStatus>, onError?: () => Promise<void>) => {
-      setBusy(true);
+    async (
+      task: () => Promise<HardcoverStatus>,
+      onError?: () => Promise<void>,
+      kind: BusyKind = "other",
+    ) => {
+      const seq = ++requestSeq.current;
+      setBusy(kind);
       setError(null);
       try {
-        setStatus?.(await task());
+        const next = await task();
+        if (requestSeq.current === seq) setStatus?.(next);
       } catch (cause) {
+        if (requestSeq.current !== seq) return;
         setError(cause instanceof Error ? cause.message : String(cause));
         if (onError) await onError();
       } finally {
-        setBusy(false);
+        if (requestSeq.current === seq) setBusy(null);
       }
     },
     [setStatus],
@@ -45,7 +55,7 @@ export function HardcoverSettings() {
     [run],
   );
 
-  const signIn = useCallback(() => void run(signInHardcover, refresh), [run, refresh]);
+  const signIn = useCallback(() => void run(signInHardcover, refresh, "sign-in"), [run, refresh]);
 
   const signOut = useCallback(() => void run(signOutHardcover), [run]);
 
@@ -58,7 +68,7 @@ export function HardcoverSettings() {
           <Checkbox
             data-testid="hardcover-enabled"
             checked={status?.enabled ?? false}
-            disabled={busy || status === null}
+            disabled={busy !== null || status === null}
             onCheckedChange={(checked) => setEnabled(checked === true)}
           />
           <span className="min-w-0">
@@ -89,7 +99,7 @@ export function HardcoverSettings() {
                 data-testid="hardcover-sign-out"
                 size="sm"
                 variant="outline"
-                disabled={busy}
+                disabled={busy !== null}
                 onClick={signOut}
               >
                 Sign out
@@ -100,12 +110,18 @@ export function HardcoverSettings() {
               <div className="min-w-0">
                 <p className="text-sm font-medium">Not signed in</p>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  Sign in through your browser to read and update your Hardcover data. ExoShelf asks
-                  only for catalog, library, and your own account.
+                  {busy === "sign-in"
+                    ? "Waiting for you to finish in your browser. If the tab closed or you finished setting up Hardcover there, restart sign-in."
+                    : "Sign in through your browser to read and update your Hardcover data. ExoShelf asks only for catalog, library, and your own account."}
                 </p>
               </div>
-              <Button data-testid="hardcover-sign-in" size="sm" disabled={busy} onClick={signIn}>
-                Sign in
+              <Button
+                data-testid="hardcover-sign-in"
+                size="sm"
+                disabled={busy === "other"}
+                onClick={signIn}
+              >
+                {busy === "sign-in" ? "Restart sign-in" : "Sign in"}
               </Button>
             </div>
           )}

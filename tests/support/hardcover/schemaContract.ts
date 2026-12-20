@@ -49,6 +49,7 @@ export const HARDCOVER_SCHEMA_CONTRACT: HardcoverSchemaContract = {
       fields: {
         id: {},
         username: {},
+        onboarded: {},
         user_books: { type: "user_books", args: collectionArgs },
       },
     },
