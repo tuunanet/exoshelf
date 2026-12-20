@@ -21,7 +21,7 @@ export const HARDCOVER_ENDPOINTS: HardcoverEndpoints = {
 /** Requested once for the whole integration; no review, list, or email access. */
 export const HARDCOVER_SCOPES = "read:catalog read:library write:library read:me:content";
 
-export const ME_QUERY = "query { me { username } }";
+export const ME_QUERY = "query { me { username onboarded } }";
 
 export const REFRESH_SKEW_MS = 30_000;
 export const SIGN_IN_TIMEOUT_MS = 5 * 60_000;

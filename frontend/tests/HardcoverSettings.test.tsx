@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { HardcoverSettings } from "@/components/settings/HardcoverSettings";
@@ -114,6 +114,32 @@ describe("HardcoverSettings", () => {
     expect(await screen.findByTestId("hardcover-error")).toHaveTextContent(
       "not configured in this build",
     );
+  });
+
+  it("restarts a pending sign-in when the browser has not answered", async () => {
+    const user = userEvent.setup();
+    renderSettings(ON_SIGNED_OUT);
+    let finishFirst!: (status: HardcoverStatus) => void;
+    hardcoverSignInMock.mockImplementationOnce(
+      () =>
+        new Promise<HardcoverStatus>((resolve) => {
+          finishFirst = resolve;
+        }),
+    );
+
+    await user.click(await screen.findByTestId("hardcover-sign-in"));
+    const restart = screen.getByTestId("hardcover-sign-in");
+    expect(restart).toBeEnabled();
+    expect(restart).toHaveTextContent("Restart sign-in");
+
+    hardcoverSignInMock.mockResolvedValueOnce(SIGNED_IN);
+    await user.click(restart);
+
+    expect(await screen.findByTestId("hardcover-username")).toHaveTextContent("Reader");
+    await act(async () => {
+      finishFirst(ON_SIGNED_OUT);
+    });
+    expect(screen.getByTestId("hardcover-username")).toHaveTextContent("Reader");
   });
 
   it("shows a persisted connection error beside the Sign in action", async () => {

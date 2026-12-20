@@ -6,6 +6,7 @@ import {
   REFRESH_SKEW_MS,
 } from "./hardcoverConstants";
 import {
+  SignInCancelledError,
   beginSignIn,
   errorDetail,
   exchangeCode,
@@ -59,15 +60,28 @@ interface TokenPayload {
   expires_in?: unknown;
 }
 
+interface MeProfile {
+  username: string | null;
+  onboarded: boolean | null;
+}
+
 /**
  * `me` is a list in Hardcover's schema (`[users!]!`), while older answers
  * looked like an object: accept both and keep null on an empty result
  * (exoshelf-qcax.7).
  */
-function readMeUsername(data: { me?: unknown }): string | null {
+function readMeProfile(data: { me?: unknown }): MeProfile {
   const me = Array.isArray(data.me) ? data.me[0] : data.me;
-  const username = (me as { username?: unknown } | null | undefined)?.username;
-  return typeof username === "string" && username.trim().length > 0 ? username : null;
+  const profile = me as { username?: unknown; onboarded?: unknown } | null | undefined;
+  const username = profile?.username;
+  return {
+    username: typeof username === "string" && username.trim().length > 0 ? username : null,
+    onboarded: typeof profile?.onboarded === "boolean" ? profile.onboarded : null,
+  };
+}
+
+function readMeUsername(data: { me?: unknown }): string | null {
+  return readMeProfile(data).username;
 }
 
 export class HardcoverAdapter {
@@ -77,6 +91,7 @@ export class HardcoverAdapter {
   private readonly now: () => number;
   private refreshInFlight: Promise<HardcoverCredentials> | null = null;
   private signInInFlight: Promise<HardcoverStatus> | null = null;
+  private signInAbort: AbortController | null = null;
   private lastProbeAt: number | null = null;
 
   constructor(deps: HardcoverAdapterDeps) {
@@ -128,13 +143,24 @@ export class HardcoverAdapter {
     return this.deps.state.setEnabled(enabled);
   }
 
-  /** Run the browser sign-in; refused while the switch is off. */
+  /**
+   * Run the browser sign-in; refused while the switch is off. A new request
+   * cancels any pending loopback handoff and starts a fresh browser flow, so
+   * an abandoned attempt never blocks a retry.
+   */
   async signIn(): Promise<HardcoverStatus> {
     await this.requireEnabled();
-    this.signInInFlight ??= this.runSignIn().finally(() => {
-      this.signInInFlight = null;
+    while (this.signInInFlight !== null) await this.cancelPendingSignIn();
+    const abort = new AbortController();
+    this.signInAbort = abort;
+    const run: Promise<HardcoverStatus> = this.runSignIn(abort.signal).finally(() => {
+      if (this.signInInFlight === run) {
+        this.signInInFlight = null;
+        this.signInAbort = null;
+      }
     });
-    return this.signInInFlight;
+    this.signInInFlight = run;
+    return run;
   }
 
   /**
@@ -143,6 +169,7 @@ export class HardcoverAdapter {
    * not block the local sign-out.
    */
   async signOut(): Promise<HardcoverStatus> {
+    await this.cancelPendingSignIn();
     await this.deps.secrets.clear();
     try {
       await this.deps.clearAccountCache?.();
@@ -166,7 +193,8 @@ export class HardcoverAdapter {
     return this.readData<T>(response);
   }
 
-  private async runSignIn(): Promise<HardcoverStatus> {
+  private async runSignIn(signal: AbortSignal): Promise<HardcoverStatus> {
+    let saved = false;
     try {
       if (!isConfiguredClientId(this.clientId)) {
         throw new Error(
@@ -177,7 +205,9 @@ export class HardcoverAdapter {
         endpoints: this.endpoints,
         clientId: this.clientId,
         openExternal: this.deps.openExternal,
+        signal,
       });
+      this.throwIfSignInCancelled(signal);
       const payload = await exchangeCode({
         endpoints: this.endpoints,
         clientId: this.clientId,
@@ -185,29 +215,69 @@ export class HardcoverAdapter {
         code,
         verifier,
         redirectUri,
+        signal,
       });
+      this.throwIfSignInCancelled(signal);
       const credentials = this.parseTokenResponse(payload, null);
-      const username = await this.fetchUsername(credentials);
+      const profile = await this.fetchProfile(credentials, signal);
+      this.throwIfSignInCancelled(signal);
+      if (profile.onboarded === false) {
+        throw new Error(
+          "Finish setting up your Hardcover account in hardcover.app, then sign in again.",
+        );
+      }
+      const username = profile.username;
       const stored = { ...credentials, username };
       await this.deps.secrets.save(stored);
-      return await this.deps.state.setSession({
+      saved = true;
+      this.throwIfSignInCancelled(signal);
+      const status = await this.deps.state.setSession({
         signedIn: true,
         username,
         error: null,
       });
+      if (signal.aborted) return this.clearCancelledSignIn(true);
+      return status;
     } catch (error) {
+      if (error instanceof SignInCancelledError || signal.aborted) {
+        return this.clearCancelledSignIn(saved);
+      }
       const message = messageOf(error);
       await this.deps.state.setSession({ signedIn: false, username: null, error: message });
       throw error;
     }
   }
 
-  private async fetchUsername(credentials: HardcoverCredentials): Promise<string | null> {
+  private async cancelPendingSignIn(): Promise<void> {
+    const pending = this.signInInFlight;
+    if (pending === null) return;
+    this.signInAbort?.abort();
+    await pending.catch(() => undefined);
+  }
+
+  private async clearCancelledSignIn(clearSaved: boolean): Promise<HardcoverStatus> {
+    if (clearSaved) await this.deps.secrets.clear();
+    return this.deps.state.setSession({ signedIn: false, username: null, error: null });
+  }
+
+  private throwIfSignInCancelled(signal: AbortSignal): void {
+    if (signal.aborted) throw new SignInCancelledError();
+  }
+
+  private async fetchProfile(
+    credentials: HardcoverCredentials,
+    signal: AbortSignal,
+  ): Promise<MeProfile> {
     try {
-      const data = await this.graphqlWithCredentials<{ me?: unknown }>(credentials, ME_QUERY);
-      return readMeUsername(data);
+      const data = await this.graphqlWithCredentials<{ me?: unknown }>(
+        credentials,
+        ME_QUERY,
+        undefined,
+        signal,
+      );
+      return readMeProfile(data);
     } catch {
-      return null;
+      return { username: null, onboarded: null };
     }
   }
 
@@ -372,8 +442,9 @@ export class HardcoverAdapter {
     credentials: HardcoverCredentials,
     query: string,
     variables?: Record<string, unknown>,
+    signal?: AbortSignal,
   ): Promise<T> {
-    return this.readData<T>(await this.request(credentials, query, variables));
+    return this.readData<T>(await this.request(credentials, query, variables, signal));
   }
 
   /** One GraphQL request; no retry, so a transient failure rejects promptly. */
@@ -381,6 +452,7 @@ export class HardcoverAdapter {
     credentials: HardcoverCredentials,
     query: string,
     variables?: Record<string, unknown>,
+    signal?: AbortSignal,
   ): Promise<Response> {
     return this.deps.fetch(this.endpoints.graphqlUrl, {
       method: "POST",
@@ -390,6 +462,7 @@ export class HardcoverAdapter {
         authorization: `Bearer ${credentials.accessToken}`,
       },
       body: JSON.stringify(variables === undefined ? { query } : { query, variables }),
+      ...(signal === undefined ? {} : { signal }),
     });
   }
 

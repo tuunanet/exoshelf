@@ -71,8 +71,8 @@ flowchart LR
 Responsibilities by module:
 
 - `electron/main/hardcoverClient.ts`: `HardcoverAdapter` owns device status,
-  OAuth sign-in/sign-out, single-flight token refresh, bearer GraphQL requests
-  and the status probe.
+  restartable OAuth sign-in, sign-out, single-flight token refresh, bearer
+  GraphQL requests and the status probe.
 - `electron/main/hardcoverAuth.ts`: stateless Authorization Code + PKCE,
   one-shot loopback callback listener, form token posts, error detail parsing.
 - `electron/main/hardcoverSecrets.ts`: `safeStorage`-encrypted token file with
@@ -243,24 +243,26 @@ All GraphQL calls are `POST` JSON (`{ query }` or `{ query, variables }`) with
 `data`, and turns non-2xx responses into `HardcoverRequestError(status,
 retryAfterMs)`.
 
-| Operation                                              | Constants / module                            | Used for                                             |
-| ------------------------------------------------------ | --------------------------------------------- | ---------------------------------------------------- |
-| anonymous `query { me { username } }` (`ME_QUERY`)     | `hardcoverClient.ts`                          | Sign-in username, status probe / revoked detection   |
-| `BookById`, `BooksByIds`, `BooksByIsbn`, `BooksBySlug` | `hardcoverMatching.ts`                        | Accept, manual suggestions, ISBN lookup, pasted slug |
-| `SearchIds`                                            | `hardcoverMatching.ts`                        | Catalog search ids                                   |
-| `HardcoverComparison`                                  | `hardcoverCompare.ts`                         | Comparison dialog values                             |
-| `ReaderUserBook`                                       | `hardcoverLibrary.ts`                         | Current library entry, rating/status writes          |
-| `ReaderProgress`                                       | `hardcoverProgress.ts`                        | Open read/user book, edition pages, current status   |
-| `InsertProgressUserBook`                               | `hardcoverProgress.ts`                        | First automatic shelf insert                         |
-| `UpdateUserBookStatus`                                 | `hardcoverProgress.ts`, `hardcoverLibrary.ts` | Status writes (automatic and picked)                 |
-| `InsertStatusUserBook`                                 | `hardcoverLibrary.ts`                         | Picked status on an unshelved book                   |
-| `InsertUserBookRead` / `UpdateUserBookRead`            | `hardcoverReadEcho.ts`                        | Position and finished date on the read record        |
-| `InsertRatedUserBook`                                  | `hardcoverLibrary.ts`                         | Rating an unshelved book (inserts as Want to Read)   |
-| `UpdateUserBookRating`                                 | `hardcoverLibrary.ts`                         | Rating update or clear                               |
+| Operation                                                    | Constants / module                            | Used for                                                           |
+| ------------------------------------------------------------ | --------------------------------------------- | ------------------------------------------------------------------ |
+| anonymous `query { me { username onboarded } }` (`ME_QUERY`) | `hardcoverClient.ts`                          | Sign-in profile/onboarding check, status probe / revoked detection |
+| `BookById`, `BooksByIds`, `BooksByIsbn`, `BooksBySlug`       | `hardcoverMatching.ts`                        | Accept, manual suggestions, ISBN lookup, pasted slug               |
+| `SearchIds`                                                  | `hardcoverMatching.ts`                        | Catalog search ids                                                 |
+| `HardcoverComparison`                                        | `hardcoverCompare.ts`                         | Comparison dialog values                                           |
+| `ReaderUserBook`                                             | `hardcoverLibrary.ts`                         | Current library entry, rating/status writes                        |
+| `ReaderProgress`                                             | `hardcoverProgress.ts`                        | Open read/user book, edition pages, current status                 |
+| `InsertProgressUserBook`                                     | `hardcoverProgress.ts`                        | First automatic shelf insert                                       |
+| `UpdateUserBookStatus`                                       | `hardcoverProgress.ts`, `hardcoverLibrary.ts` | Status writes (automatic and picked)                               |
+| `InsertStatusUserBook`                                       | `hardcoverLibrary.ts`                         | Picked status on an unshelved book                                 |
+| `InsertUserBookRead` / `UpdateUserBookRead`                  | `hardcoverReadEcho.ts`                        | Position and finished date on the read record                      |
+| `InsertRatedUserBook`                                        | `hardcoverLibrary.ts`                         | Rating an unshelved book (inserts as Want to Read)                 |
+| `UpdateUserBookRating`                                       | `hardcoverLibrary.ts`                         | Rating update or clear                                             |
 
 The catalog queries apply the dedupe filter
 `canonical_id is null, is_partial_book = false, book_status_id = 1`.
-`me` is accepted as either a list or an object (`firstMe` / `readMeUsername`).
+`me` is accepted as either a list or an object (`readMeProfile` / `readMeUsername`). A sign-in
+whose `me` profile reports `onboarded: false` is rejected before tokens are stored, with a
+message to finish setup on hardcover.app and sign in again.
 
 ## Flow: outbound progress sync
 
@@ -355,6 +357,8 @@ sequenceDiagram
 | Situation                              | Behavior                                                                                                                                                       |
 | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Hardcover switch off                   | Surfaces are hidden; `graphql()` and `signIn()` refuse before any fetch; status does not probe                                                                 |
+| Sign-in browser handoff abandoned      | A new sign-in cancels the pending listener and opens a fresh browser flow; the old call resolves signed out with no error, so no app restart is needed         |
+| Hardcover onboarding not finished      | Sign-in rejects before storing tokens with an actionable message; the switch stays on, Sign in remains available, and a later sign-in succeeds                 |
 | Sign-in missing/cleared token          | Status reports signed out; if the sidecar still said signed in, `status()` records the lost-token error                                                        |
 | Refresh rejected (400/401/403)         | Tokens cleared; session recorded signed out with expired message                                                                                               |
 | Refresh network/5xx error              | Session kept signed in; connection error recorded and shown                                                                                                    |
