@@ -192,7 +192,7 @@ pub async fn set_user_book(
 }
 
 /// Sign-out forgets the account-specific cache: every cached user book for
-/// the provider is nulled, while matches, catalog facts, and provider links
+/// the provider is deleted, while matches, catalog facts, and provider links
 /// stay. The next sign-in rereads them from the provider.
 pub async fn clear_account_cache(pool: &SqlitePool, provider: &str) -> Result<(), AppError> {
     repo::clear_user_book_for_provider(pool, provider).await?;
@@ -210,15 +210,17 @@ pub async fn record_miss(
     Ok(())
 }
 
-/// The manual-unlink half of the contract: the stored match goes away with
-/// the link and a fresh miss keeps auto-match quiet for the TTL, so Unlink
-/// does not immediately re-link the book.
+/// The manual-unlink half of the contract: the stored match (and the cached
+/// account entries) go away with the link and a fresh miss keeps auto-match
+/// quiet for the TTL, so Unlink does not immediately re-link the book.
 pub async fn clear_match_and_record_miss(
     pool: &SqlitePool,
     book_uid: &str,
     provider: &str,
 ) -> Result<(), AppError> {
-    repo::delete_match(pool, book_uid, provider).await?;
-    repo::upsert_miss(pool, book_uid, provider).await?;
+    let mut tx = pool.begin().await?;
+    repo::delete_match(&mut tx, book_uid, provider).await?;
+    repo::upsert_miss(&mut *tx, book_uid, provider).await?;
+    tx.commit().await?;
     Ok(())
 }

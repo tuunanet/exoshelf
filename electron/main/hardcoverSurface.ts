@@ -23,6 +23,8 @@ export function createHardcoverSurface(
     status: () => hardcover.status(),
     signIn: () => hardcover.signIn(),
     signOut: () => hardcover.signOut(),
+    confirmAccount: () => hardcover.confirmAccount(),
+    declineAccount: () => hardcover.declineAccount(),
     matchBook: (request) => matcher.matchBook(request),
     searchBooks: (request) => matcher.searchBooks(request),
     acceptMatch: (request) => matcher.acceptMatch(request),

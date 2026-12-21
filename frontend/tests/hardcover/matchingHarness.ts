@@ -84,28 +84,68 @@ function sleep(ms: number): Promise<void> {
 }
 
 function memoryState(initial: Partial<HardcoverStatus> = {}): HardcoverStateStore {
-  let current: HardcoverStatus = {
-    enabled: false,
-    signedIn: false,
-    username: null,
-    error: null,
-    ...initial,
+  const store = {
+    current: {
+      enabled: false,
+      signedIn: false,
+      username: null,
+      error: null,
+      accountId: null,
+      verifiedAccountId: null,
+      writeHold: "none",
+      ...initial,
+    } as HardcoverStatus,
+    heldWork: false,
+    declined: false,
+  };
+  const read = async (): Promise<HardcoverStatus> => {
+    const { current } = store;
+    const writeHold =
+      current.verifiedAccountId === null
+        ? "unverified"
+        : current.accountId === null
+          ? store.declined
+            ? "legacy_declined"
+            : store.heldWork
+              ? "legacy_pending"
+              : "unbound"
+          : current.accountId === current.verifiedAccountId
+            ? "none"
+            : "different_account";
+    return { ...current, writeHold };
   };
   return {
-    async read() {
-      return { ...current };
-    },
+    read,
     async setEnabled(enabled: boolean) {
-      current = { ...current, enabled };
-      return { ...current };
+      store.current = { ...store.current, enabled };
+      return read();
     },
     async setSession(session: {
       signedIn: boolean;
       username: string | null;
       error: string | null;
+      accountId?: number | null;
     }) {
-      current = { ...current, ...session };
-      return { ...current };
+      store.current = {
+        ...store.current,
+        signedIn: session.signedIn,
+        username: session.username,
+        error: session.error,
+        ...(session.accountId === undefined ? {} : { verifiedAccountId: session.accountId }),
+      };
+      return read();
+    },
+    async confirmAccount() {
+      store.current = {
+        ...store.current,
+        accountId: store.current.verifiedAccountId,
+      };
+      store.declined = false;
+      return read();
+    },
+    async declineAccount() {
+      store.declined = true;
+      return read();
     },
   };
 }
@@ -414,6 +454,7 @@ export async function harness(options: HarnessOptions = {}): Promise<Harness> {
     graphql: (query, variables) => adapter.graphql(query, variables),
     fetch: (input, init) => fetch(input, init),
     sidecar,
+    identity: { epoch: () => adapter.identityEpoch },
   });
   return { server, adapter, matcher, sidecar, catalog, graphqlCounters };
 }

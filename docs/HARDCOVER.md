@@ -100,7 +100,8 @@ Responsibilities by module:
   `state/hardcoverState.ts`, `lib/hardcoverBridge.ts`: status context and
   typed renderer bridge.
 - `frontend/src/components/settings/HardcoverSettings.tsx`: the Hardcover
-  switch, Sign in, Sign out, account name and connection error.
+  switch, Sign in, Sign out, account name and connection error, plus the
+  account-hold note and the one-time legacy ownership prompt.
 - `frontend/src/components/books/hardcover/` and
   `frontend/src/hooks/useHardcoverMatch.ts`: the Overview match panel and
   matched Hardcover section.
@@ -157,21 +158,22 @@ Status ids used in GraphQL writes: `1` Want to Read, `2` Currently Reading,
 canonical slugs `want_to_read`, `reading`, `read`, `paused`, `dropped` and
 displays "Did Not Finish" for `dropped`. The sidecar provider-link column
 `book_provider_links.status` stores `want_to_read`, `reading`, `paused`,
-`finished`, `dropped`. The cached `provider_match_cache.user_book.status`
+`finished`, `dropped`. The cached `provider_user_book_cache.user_book.status`
 stores the API's status label or slug (for example `Currently Reading` or
 `reading`), not a normalized slug; the status helpers accept both forms.
 
 ## Local state
 
-| Location                                     | Contents                                                                                                                                                                                         | Owner / lifetime                                                                              |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| `sync_meta` keys in the sidecar database     | `hardcover_enabled`, `hardcover_signed_in`, `hardcover_username`, `hardcover_error`                                                                                                              | Sidecar; per-device, never in the sync folder                                                 |
-| `book_provider_links`                        | One row per `(book_uid, provider)`: `remote_id`, cached provider status and timestamps                                                                                                           | Sidecar; cascades with the durable book; unique `(provider, remote_id)`                       |
-| `book_provider_pending_progress`             | At most one coalesced page turn per linked book: `progress_percent`, `queued_at` version token                                                                                                   | Sidecar; deleted when the link is deleted                                                     |
-| `provider_match_cache`                       | One row per `(book_uid, provider)`: matched `edition_id`, `facts` JSON, `cover_path`, and `user_book` JSON (rating, status, user book id, progress, progress pages, edition id, `removedOnSite`) | Sidecar; cascades with the durable book                                                       |
-| `provider_match_miss`                        | `checked_at` stamp for a "nothing found" answer                                                                                                                                                  | Sidecar; cascades with the durable book                                                       |
-| Token file `hardcover-tokens` under app data | Encrypted `HardcoverCredentials` (`accessToken`, `refreshToken`, `expiresAt`, `username`)                                                                                                        | Main via Electron `safeStorage`; memory only when no OS key store is available                |
-| Artwork cover cache                          | Downloaded match and candidate cover files; match rows hold a path                                                                                                                               | Sidecar artwork cache; candidate paths are transient and kept in main memory only for the run |
+| Location                                     | Contents                                                                                                                                                                                                     | Owner / lifetime                                                                              |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| `sync_meta` keys in the sidecar database     | `hardcover_enabled`, `hardcover_signed_in`, `hardcover_username`, `hardcover_error`, plus the device account binding (`hardcover_account_id`, `hardcover_verified_account_id`, `hardcover_legacy_prompt`)    | Sidecar; per-device, never in the sync folder                                                 |
+| `book_provider_links`                        | One row per `(book_uid, provider)`: `remote_id`, cached provider status and timestamps                                                                                                                       | Sidecar; cascades with the durable book; unique `(provider, remote_id)`                       |
+| `book_provider_pending_progress`             | At most one coalesced page turn per linked book: `progress_percent`, `queued_at` version token                                                                                                               | Sidecar; deleted when the link is deleted                                                     |
+| `provider_match_cache`                       | One row per `(book_uid, provider)`: matched `edition_id`, `facts` JSON, `cover_path`                                                                                                                         | Sidecar; cascades with the durable book                                                       |
+| `provider_user_book_cache`                   | One row per `(book_uid, provider, account_id)`: `user_book` JSON (rating, status, user book id, progress, progress pages, edition id, `removedOnSite`) for one account; `account_id` `0` means held, unowned | Sidecar; cascades with the durable book                                                       |
+| `provider_match_miss`                        | `checked_at` stamp for a "nothing found" answer                                                                                                                                                              | Sidecar; cascades with the durable book                                                       |
+| Token file `hardcover-tokens` under app data | Encrypted `HardcoverCredentials` (`accessToken`, `refreshToken`, `expiresAt`, `username`)                                                                                                                    | Main via Electron `safeStorage`; memory only when no OS key store is available                |
+| Artwork cover cache                          | Downloaded match and candidate cover files; match rows hold a path                                                                                                                                           | Sidecar artwork cache; candidate paths are transient and kept in main memory only for the run |
 
 The renderer's `HardcoverStatus` is the sidecar state combined with whether
 main currently holds a token. `showsHardcoverSurfaces(status)` is true only when
@@ -180,10 +182,10 @@ but the sidecar session is stale, `status()` reconciles them. When the sidecar
 says signed in but main has no token, `status()` records a signed-out session
 with the lost-token message.
 
-Signing out nulls every `provider_match_cache.user_book` row for the provider
-(`clear_provider_match_account_cache`) and clears the token; matches, catalog
-facts, covers, links and the switch stay. Turning the Hardcover switch off
-writes `hardcover_enabled = 0` and keeps the token, session and links.
+Signing out nulls every `provider_user_book_cache.user_book` row for the
+provider (`clear_provider_match_account_cache`) and clears the token; matches,
+catalog facts, covers, links and the switch stay. Turning the Hardcover switch
+off writes `hardcover_enabled = 0` and keeps the token, session and links.
 
 ## IPC and sidecar surface
 

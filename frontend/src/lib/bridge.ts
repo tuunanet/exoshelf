@@ -402,6 +402,14 @@ export function signOutHardcover(): Promise<HardcoverStatus> {
   return exoshelf().hardcoverSignOut();
 }
 
+export function confirmHardcoverAccount(): Promise<HardcoverStatus> {
+  return exoshelf().hardcoverConfirmAccount();
+}
+
+export function declineHardcoverAccount(): Promise<HardcoverStatus> {
+  return exoshelf().hardcoverDeclineAccount();
+}
+
 export function onSyncStatus(callback: (status: SyncStatus) => void): Promise<() => void> {
   const unlisten = onEvent<SyncStatus>("sync-status", callback);
   return Promise.resolve(unlisten);

@@ -38,6 +38,7 @@ const CREDENTIALS = {
   refreshToken: "hc_rt_secret",
   expiresAt: 1_800_000_000_000,
   username: "Reader",
+  accountId: 101,
 };
 
 describe("Hardcover secret store", () => {

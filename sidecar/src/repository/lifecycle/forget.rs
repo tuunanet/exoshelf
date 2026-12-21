@@ -30,6 +30,7 @@ pub async fn reset(pool: &SqlitePool, book_id: i64) -> Result<(), AppError> {
         "book_subjects",
         "book_provider_links",
         "provider_match_cache",
+        "provider_user_book_cache",
         "provider_match_miss",
     ] {
         sqlx::query(&format!("DELETE FROM {table} WHERE book_uid = ?1"))

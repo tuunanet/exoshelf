@@ -31,6 +31,7 @@ impl From<HardcoverSessionArgs> for HardcoverSession {
             signed_in: args.signed_in,
             username: args.username,
             error: args.error,
+            account_id: None,
         }
     }
 }
@@ -143,11 +144,14 @@ pub(super) async fn dispatch(
         }
         "hardcover_set_session" => {
             let p: HardcoverSessionArgs = parse_params(params)?;
+            let mut session = HardcoverSession::from(p);
+            session.account_id = optional_field::<i64>(params, "accountId")?;
             Ok(Some(call!(commands::hardcover::set_session(
-                state,
-                p.into()
+                state, session
             ))))
         }
+        "hardcover_confirm_account" => Ok(Some(call!(commands::hardcover::confirm_account(state)))),
+        "hardcover_decline_account" => Ok(Some(call!(commands::hardcover::decline_account(state)))),
         "get_provider_match_state" => {
             let p: ProviderMatchArgs = parse_params(params)?;
             Ok(Some(call!(

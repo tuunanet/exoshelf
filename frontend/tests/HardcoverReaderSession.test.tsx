@@ -8,13 +8,14 @@ import type { HardcoverMatchState } from "../../electron/shared/hardcoverMatch";
 import { makeBook } from "./factories";
 import { hardcoverReadUserBookMock, mockInvoke } from "./mocks/bridge";
 
+import { makeHardcoverStatus } from "./factories";
 const BOOK_UID = "0123456789abcdef0123456789abcdef";
-const SIGNED_IN: HardcoverStatus = {
+const SIGNED_IN: HardcoverStatus = makeHardcoverStatus({
   enabled: true,
   signedIn: true,
   username: "Reader",
   error: null,
-};
+});
 const MATCHED: HardcoverMatchState = {
   match: {
     editionId: 55,

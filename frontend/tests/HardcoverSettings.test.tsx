@@ -5,7 +5,10 @@ import userEvent from "@testing-library/user-event";
 import { HardcoverSettings } from "@/components/settings/HardcoverSettings";
 import { HardcoverProvider } from "@/state/HardcoverProvider";
 import type { HardcoverStatus } from "@/lib/bridge";
+import { makeHardcoverStatus } from "./factories";
 import {
+  hardcoverConfirmAccountMock,
+  hardcoverDeclineAccountMock,
   hardcoverSignInMock,
   hardcoverSignOutMock,
   hardcoverStatusMock,
@@ -13,24 +16,24 @@ import {
   mockInvoke,
 } from "./mocks/bridge";
 
-const OFF: HardcoverStatus = {
+const OFF: HardcoverStatus = makeHardcoverStatus({
   enabled: false,
   signedIn: false,
   username: null,
   error: null,
-};
-const ON_SIGNED_OUT: HardcoverStatus = {
+});
+const ON_SIGNED_OUT: HardcoverStatus = makeHardcoverStatus({
   enabled: true,
   signedIn: false,
   username: null,
   error: null,
-};
-const SIGNED_IN: HardcoverStatus = {
+});
+const SIGNED_IN: HardcoverStatus = makeHardcoverStatus({
   enabled: true,
   signedIn: true,
   username: "Reader",
   error: null,
-};
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -143,16 +146,116 @@ describe("HardcoverSettings", () => {
   });
 
   it("shows a persisted connection error beside the Sign in action", async () => {
-    renderSettings({
-      enabled: true,
-      signedIn: false,
-      username: null,
-      error: "Your Hardcover sign-in expired. Sign in again.",
-    });
+    renderSettings(
+      makeHardcoverStatus({
+        enabled: true,
+        signedIn: false,
+        username: null,
+        error: "Your Hardcover sign-in expired. Sign in again.",
+      }),
+    );
 
     expect(await screen.findByTestId("hardcover-sign-in")).toBeInTheDocument();
     expect(screen.getByTestId("hardcover-error")).toHaveTextContent(
       "Your Hardcover sign-in expired",
     );
+  });
+
+  it("explains the pause while a different account holds the device's work", async () => {
+    renderSettings(
+      makeHardcoverStatus({
+        enabled: true,
+        signedIn: true,
+        username: "SomeoneElse",
+        accountId: 101,
+        verifiedAccountId: 202,
+        writeHold: "different_account",
+      }),
+    );
+
+    const hold = await screen.findByTestId("hardcover-hold");
+    expect(hold).toHaveTextContent("Paused: a different Hardcover account is signed in");
+    expect(hold).toHaveTextContent("belongs to your previous account");
+    expect(screen.queryByTestId("hardcover-legacy-prompt")).not.toBeInTheDocument();
+  });
+
+  it("explains the pause while the account identity is unverified", async () => {
+    renderSettings(
+      makeHardcoverStatus({
+        enabled: true,
+        signedIn: true,
+        username: "Reader",
+        accountId: 101,
+        verifiedAccountId: null,
+        writeHold: "unverified",
+      }),
+    );
+
+    expect(await screen.findByTestId("hardcover-hold")).toHaveTextContent(
+      "could not verify which Hardcover account is signed in",
+    );
+  });
+
+  it("asks once whether the signed-in account owns the held work, then binds", async () => {
+    const user = userEvent.setup();
+    hardcoverConfirmAccountMock.mockResolvedValue(
+      makeHardcoverStatus({
+        enabled: true,
+        signedIn: true,
+        username: "Reader",
+        accountId: 101,
+        verifiedAccountId: 101,
+        writeHold: "none",
+      }),
+    );
+    renderSettings(
+      makeHardcoverStatus({
+        enabled: true,
+        signedIn: true,
+        username: "Reader",
+        accountId: null,
+        verifiedAccountId: 101,
+        writeHold: "legacy_pending",
+      }),
+    );
+
+    const prompt = await screen.findByTestId("hardcover-legacy-prompt");
+    expect(prompt).toHaveTextContent("holds reading progress and cached activity");
+    await user.click(screen.getByTestId("hardcover-legacy-confirm"));
+
+    await waitFor(() => expect(hardcoverConfirmAccountMock).toHaveBeenCalledOnce());
+    await waitFor(() => expect(screen.queryByTestId("hardcover-hold")).not.toBeInTheDocument());
+    expect(screen.queryByTestId("hardcover-legacy-prompt")).not.toBeInTheDocument();
+  });
+
+  it("keeps the held work paused when the prompt is declined", async () => {
+    const user = userEvent.setup();
+    hardcoverDeclineAccountMock.mockResolvedValue(
+      makeHardcoverStatus({
+        enabled: true,
+        signedIn: true,
+        username: "Reader",
+        accountId: null,
+        verifiedAccountId: 101,
+        writeHold: "legacy_declined",
+      }),
+    );
+    renderSettings(
+      makeHardcoverStatus({
+        enabled: true,
+        signedIn: true,
+        username: "Reader",
+        accountId: null,
+        verifiedAccountId: 101,
+        writeHold: "legacy_pending",
+      }),
+    );
+
+    await screen.findByTestId("hardcover-legacy-prompt");
+    await user.click(screen.getByTestId("hardcover-legacy-decline"));
+
+    await waitFor(() => expect(hardcoverDeclineAccountMock).toHaveBeenCalledOnce());
+    const hold = await screen.findByTestId("hardcover-hold");
+    expect(hold).toHaveTextContent("never sent automatically");
   });
 });

@@ -16,12 +16,26 @@ export interface HardcoverCredentials {
   /** Epoch milliseconds, computed from the token endpoint's `expires_in`. */
   expiresAt: number;
   username: string | null;
+  /**
+   * The stable numeric account id this token belongs to, from the sign-in or
+   * probe `me` read. `null` for pairs stored before identity verification
+   * existed; the next probe fills it (exoshelf-8sfi.1).
+   */
+  accountId: number | null;
 }
+
+/** The identity slice of a stored token pair that survives a refresh. */
+export type TokenIdentity = Pick<HardcoverCredentials, "username" | "accountId">;
 
 export interface HardcoverSession {
   signedIn: boolean;
   username: string | null;
   error: string | null;
+  /**
+   * Tri-state: `undefined` keeps the recorded verified account, `null`
+   * clears it (sign-out, revocation), a number records a verified identity.
+   */
+  accountId?: number | null;
 }
 
 /** The sidecar-backed per-device state. */
@@ -29,6 +43,10 @@ export interface HardcoverStateStore {
   read(): Promise<HardcoverStatus>;
   setEnabled(enabled: boolean): Promise<HardcoverStatus>;
   setSession(session: HardcoverSession): Promise<HardcoverStatus>;
+  /** Bind the verified account to this device's held work (legacy confirm). */
+  confirmAccount(): Promise<HardcoverStatus>;
+  /** Decline the legacy ownership prompt; the held work stays held. */
+  declineAccount(): Promise<HardcoverStatus>;
 }
 
 /** `safeStorage`-backed in production, memory-only without an OS key store. */
@@ -55,4 +73,10 @@ export interface HardcoverAdapterDeps {
    * failure there must not block the local sign-out.
    */
   clearAccountCache?: () => Promise<unknown>;
+  /**
+   * Fired whenever the verified account identity changes — a new verified
+   * id, a different id, or verification lost — so listeners can drop
+   * account-scoped in-memory state (exoshelf-8sfi.1).
+   */
+  onIdentityChanged?: () => void;
 }

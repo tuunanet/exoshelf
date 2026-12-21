@@ -75,6 +75,8 @@ export interface HardcoverSurface {
   status(): Promise<HardcoverStatus>;
   signIn(): Promise<HardcoverStatus>;
   signOut(): Promise<HardcoverStatus>;
+  confirmAccount(): Promise<HardcoverStatus>;
+  declineAccount(): Promise<HardcoverStatus>;
   matchBook(request: HardcoverMatchRequest): Promise<HardcoverMatchOutcome>;
   searchBooks(request: HardcoverSearchRequest): Promise<{ candidates: HardcoverCandidate[] }>;
   acceptMatch(request: HardcoverAcceptRequest): Promise<Record<string, never>>;
@@ -354,6 +356,16 @@ export function registerIpcHandlers(
   register(IPC_CHANNELS.hardcoverSignOut, async (event) => {
     requireAppSender(event);
     return hardcover.signOut();
+  });
+
+  register(IPC_CHANNELS.hardcoverConfirmAccount, async (event) => {
+    requireAppSender(event);
+    return hardcover.confirmAccount();
+  });
+
+  register(IPC_CHANNELS.hardcoverDeclineAccount, async (event) => {
+    requireAppSender(event);
+    return hardcover.declineAccount();
   });
 
   register(IPC_CHANNELS.hardcoverMatchBook, async (event, request: unknown) => {

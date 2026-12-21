@@ -1,38 +1,16 @@
 import { HardcoverRequestError } from "./hardcoverClient";
-import { firstMe, numberOrNull } from "./hardcoverFacts";
+import { HARDCOVER_PROVIDER } from "./hardcoverConstants";
+import { ProgressReadState } from "./hardcoverProgressRead";
+import type { PendingProgress } from "./hardcoverProgressRows";
 import {
-  HARDCOVER_PROVIDER,
-  INSERT_PROGRESS_USER_BOOK_MUTATION,
-  READER_PROGRESS_QUERY,
-  READING_LABEL,
-  READING_STATUS_ID,
-  READ_LABEL,
-  READ_STATUS_ID,
-  UPDATE_USER_BOOK_STATUS_MUTATION,
-} from "./hardcoverConstants";
-import {
-  isAudiobook,
-  mutationError,
-  statusIdOf,
-  statusLabelOf,
-  type Me,
-  type PendingProgress,
-  type ReadState,
-  type StoredMatchState,
-  type UserBookRow,
-} from "./hardcoverProgressRows";
-import {
-  markRemovedOnSite,
-  statusWriteAllowed,
-  suppressedPush,
+  IdentityChangedError,
   suppressedResult,
   type BookState,
   type HardcoverProgressDeps,
+  type ProgressIdentity,
   type SendResult,
 } from "./hardcoverProgressSupport";
-import { PositionEchoError, writePosition } from "./hardcoverReadEcho";
-import { findEdition, pageForPercent } from "../shared/hardcoverPosition";
-import type { HardcoverFacts } from "../shared/hardcoverMatch";
+import { pageForPercent } from "../shared/hardcoverPosition";
 
 export type { HardcoverProgressDeps } from "./hardcoverProgressSupport";
 
@@ -46,6 +24,8 @@ export class HardcoverProgressSync {
   private readonly now: () => number;
   private readonly setTimer: (fn: () => void, ms: number) => unknown;
   private readonly clearTimer: (handle: unknown) => void;
+  private readonly identity: ProgressIdentity | null;
+  private readonly read: ProgressReadState;
   private readonly states = new Map<string, BookState>();
   private stopped = false;
 
@@ -55,15 +35,17 @@ export class HardcoverProgressSync {
     this.setTimer = deps.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
     this.clearTimer =
       deps.clearTimer ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>));
+    this.identity = deps.identity ?? null;
+    this.read = new ProgressReadState({
+      graphql: deps.graphql,
+      sidecar: deps.sidecar,
+      now: this.now,
+    });
   }
 
   async start(): Promise<void> {
     this.stopped = false;
-    const pending = await this.callList();
-    for (const row of pending) {
-      if (row.provider !== HARDCOVER_PROVIDER) continue;
-      this.noteQueued(row.bookUid, row.progressPercent >= 100);
-    }
+    await this.listAndSchedule(false);
   }
 
   stop(): void {
@@ -72,6 +54,50 @@ export class HardcoverProgressSync {
       if (state.timer !== null) this.clearTimer(state.timer);
       state.timer = null;
     }
+  }
+
+  /**
+   * The verified account identity changed (sign-in, account switch,
+   * revocation, re-verification): drop every account-scoped in-memory state
+   * — read state, timers, in-flight scheduling — so a stale callback can
+   * never fire another account's session, then re-list the held queue.
+   */
+  handleIdentityChanged(): void {
+    for (const state of this.states.values()) {
+      this.clearVolatileState(state);
+    }
+    void this.listAndSchedule(true).catch(() => undefined);
+  }
+
+  private async listAndSchedule(immediate: boolean): Promise<void> {
+    const pending = await this.callList();
+    for (const row of pending) {
+      if (row.provider !== HARDCOVER_PROVIDER) continue;
+      const state = this.stateFor(row.bookUid);
+      if (immediate) {
+        state.firstQueuedAt ??= this.now();
+        this.schedule(row.bookUid, true);
+      } else {
+        this.noteQueued(row.bookUid, row.progressPercent >= 100);
+      }
+    }
+  }
+
+  /** Forget everything account- or run-scoped about one book. */
+  private clearVolatileState(state: BookState): void {
+    if (state.timer !== null) {
+      this.clearTimer(state.timer);
+      state.timer = null;
+    }
+    state.readState = null;
+    state.firstQueuedAt = null;
+    state.lastEventAt = null;
+    state.lastSentAt = null;
+    state.lastSentPage = null;
+    state.lastSentFinished = false;
+    state.attempt = 0;
+    state.immediate = false;
+    state.immediateUntil = null;
   }
 
   handleEvent(name: string, payload: unknown): void {
@@ -165,6 +191,14 @@ export class HardcoverProgressSync {
   private async drain(bookUid: string): Promise<void> {
     const state = this.stateFor(bookUid);
     if (state.sending || this.stopped) return;
+    // Held for its verified owner: no sends, no retry ladder, the queued
+    // row stays until the owner is verified again (exoshelf-8sfi.1).
+    if (this.identity !== null && !(await this.identity.isOwner())) return;
+    const epoch = this.identity?.epoch() ?? 0;
+    const stale = (): boolean => this.identity !== null && this.identity.epoch() !== epoch;
+    const guard = (): void => {
+      if (stale()) throw new IdentityChangedError();
+    };
     let pending: PendingProgress | null;
     try {
       pending = await this.pendingFor(bookUid);
@@ -179,16 +213,28 @@ export class HardcoverProgressSync {
 
     state.sending = true;
     let result: SendResult | null = null;
+    let dropped = false;
     let retry: { delay: number; consumed: boolean } | null = null;
     try {
-      result = await this.sendOne(bookUid, pending, state);
+      result = await this.sendOne(bookUid, pending, state, guard);
     } catch (error) {
-      console.error("[hardcover] progress send failed:", error);
-      retry = this.retryPlan(error, state);
+      if (error instanceof IdentityChangedError) {
+        dropped = true;
+      } else {
+        console.error("[hardcover] progress send failed:", error);
+        retry = this.retryPlan(error, state);
+      }
     } finally {
       state.sending = false;
     }
 
+    if (dropped || stale()) {
+      // The verified identity changed mid-flight: nothing may be
+      // acknowledged or cached, and the queued row keeps its owner's claim.
+      this.clearVolatileState(state);
+      this.schedule(bookUid, true);
+      return;
+    }
     if (retry !== null) {
       if (retry.consumed) state.attempt += 1;
       this.scheduleAt(bookUid, retry.delay);
@@ -212,6 +258,7 @@ export class HardcoverProgressSync {
 
     if (result.sent || result.unchanged) {
       try {
+        guard();
         await this.deps.sidecar.call("ack_provider_progress", {
           bookUid,
           provider: HARDCOVER_PROVIDER,
@@ -274,8 +321,9 @@ export class HardcoverProgressSync {
     bookUid: string,
     pending: PendingProgress,
     state: BookState,
+    guard: () => void,
   ): Promise<SendResult> {
-    const stored = await this.storedState(bookUid);
+    const stored = await this.read.storedState(bookUid);
     if (stored.match === null) {
       return {
         sent: false,
@@ -294,8 +342,11 @@ export class HardcoverProgressSync {
     const percent = pending.progressPercent;
     const finished = percent >= 100;
     const readStateWasCached = state.readState !== null;
-    const readState = await this.ensureReadState(stored.match.facts, state);
-    if (await this.holdIfRemovedOnSite(bookUid, state, readState, rememberedUserBookId)) {
+    guard();
+    const readState = await this.read.ensureReadState(stored.match.facts, state);
+    if (
+      await this.read.holdIfRemovedOnSite(bookUid, state, readState, rememberedUserBookId, guard)
+    ) {
       return suppressedResult();
     }
     const page = pageForPercent(percent, readState.pages, finished);
@@ -303,7 +354,7 @@ export class HardcoverProgressSync {
       return { sent: false, unchanged: true, deferred: false, suppressed: false, page, finished };
     }
 
-    const pushed = await this.push(
+    const pushed = await this.read.push(
       bookUid,
       stored.match.facts,
       percent,
@@ -312,6 +363,7 @@ export class HardcoverProgressSync {
       state,
       readStateWasCached,
       rememberedUserBookId,
+      guard,
     );
     if (pushed.suppressed) return suppressedResult();
     return {
@@ -322,163 +374,5 @@ export class HardcoverProgressSync {
       page: pushed.page,
       finished,
     };
-  }
-
-  private async ensureReadState(facts: HardcoverFacts, state: BookState): Promise<ReadState> {
-    if (state.readState !== null) return state.readState;
-    const row = await this.readProgress(facts.hardcoverBookId);
-    const read = row?.user_book_reads?.[0] ?? null;
-    const editionId =
-      numberOrNull(read?.edition_id) ?? numberOrNull(row?.edition_id) ?? facts.edition?.id ?? null;
-    const readEdition = read?.edition ?? null;
-    const pages = isAudiobook(readEdition)
-      ? null
-      : (numberOrNull(readEdition?.pages) ??
-        findEdition(facts, editionId)?.pages ??
-        facts.edition?.pages ??
-        null);
-    const readState: ReadState = {
-      readId: numberOrNull(read?.id),
-      userBookId: numberOrNull(row?.id),
-      statusLabel: statusLabelOf(row),
-      editionId,
-      pages,
-      startedAt: typeof read?.started_at === "string" ? read.started_at : null,
-    };
-    state.readState = readState;
-    return readState;
-  }
-
-  private async reloadReadState(facts: HardcoverFacts, state: BookState): Promise<ReadState> {
-    state.readState = null;
-    return this.ensureReadState(facts, state);
-  }
-
-  private async push(
-    bookUid: string,
-    facts: HardcoverFacts,
-    percent: number,
-    finished: boolean,
-    readState: ReadState,
-    state: BookState,
-    readStateWasCached: boolean,
-    rememberedUserBookId: number | null,
-  ): Promise<{ page: number | null; suppressed: boolean }> {
-    const bookId = facts.hardcoverBookId;
-    let userBookId = readState.userBookId;
-    let statusLabel = readState.statusLabel;
-    let statusChanged = false;
-
-    const writePlanned = userBookId === null || statusWriteAllowed(finished, statusLabel);
-    if (writePlanned && readStateWasCached) {
-      const reloaded = await this.reloadReadState(facts, state).catch(() => null);
-      if (reloaded !== null) {
-        if (await this.holdIfRemovedOnSite(bookUid, state, reloaded, rememberedUserBookId)) {
-          return suppressedPush();
-        }
-        readState = reloaded;
-        userBookId = readState.userBookId;
-        statusLabel = readState.statusLabel;
-      }
-    }
-
-    if (userBookId === null) {
-      const editionId = readState.editionId ?? facts.edition?.id ?? null;
-      const object: Record<string, unknown> = {
-        book_id: bookId,
-        status_id: finished ? READ_STATUS_ID : READING_STATUS_ID,
-      };
-      if (editionId !== null) object.edition_id = editionId;
-      const data = await this.deps.graphql<Record<string, unknown>>(
-        INSERT_PROGRESS_USER_BOOK_MUTATION,
-        { object },
-      );
-      const payload = data.insert_user_book;
-      const error = mutationError(payload);
-      if (error !== null) throw new Error(`Hardcover could not add this book: ${error}`);
-      userBookId = numberOrNull((payload as { id?: unknown } | null)?.id);
-      if (userBookId === null) throw new Error("Hardcover did not return the library entry id.");
-      readState.userBookId = userBookId;
-      statusLabel = finished ? READ_LABEL : READING_LABEL;
-      readState.statusLabel = statusLabel;
-      statusChanged = true;
-    } else {
-      const target = finished ? READ_STATUS_ID : READING_STATUS_ID;
-      const allowed = statusWriteAllowed(finished, statusLabel);
-      if (allowed && statusIdOf(statusLabel) !== target) {
-        const object: Record<string, unknown> = { status_id: target };
-        if (readState.editionId !== null) object.edition_id = readState.editionId;
-        const data = await this.deps.graphql<Record<string, unknown>>(
-          UPDATE_USER_BOOK_STATUS_MUTATION,
-          { id: userBookId, object },
-        );
-        const error = mutationError(data.update_user_book);
-        if (error !== null) throw new Error(`Hardcover could not update the status: ${error}`);
-        statusLabel = finished ? READ_LABEL : READING_LABEL;
-        readState.statusLabel = statusLabel;
-        statusChanged = true;
-      }
-    }
-
-    if (statusChanged) {
-      readState = await this.reloadReadState(facts, state);
-    }
-
-    let page = pageForPercent(percent, readState.pages, finished);
-    if (page !== null) {
-      try {
-        await writePosition(this.deps.graphql, this.now, userBookId, readState, page, finished);
-      } catch (error) {
-        if (!(error instanceof PositionEchoError)) throw error;
-        console.warn("[hardcover] read echo mismatch; read state may be stale, retrying once");
-        readState = await this.reloadReadState(facts, state);
-        if (await this.holdIfRemovedOnSite(bookUid, state, readState, rememberedUserBookId)) {
-          return suppressedPush();
-        }
-        statusLabel = readState.statusLabel;
-        if (readState.userBookId !== null) userBookId = readState.userBookId;
-        page = pageForPercent(percent, readState.pages, finished);
-        if (page === null) throw error;
-        await writePosition(this.deps.graphql, this.now, userBookId, readState, page, finished);
-      }
-    }
-
-    await this.deps.sidecar.call("set_provider_match_user_book", {
-      bookUid,
-      provider: HARDCOVER_PROVIDER,
-      status: statusLabel,
-      userBookId,
-      ...(page !== null ? { progressPages: page } : {}),
-      ...(readState.editionId !== null ? { editionId: readState.editionId } : {}),
-    });
-    return { page, suppressed: false };
-  }
-
-  private async holdIfRemovedOnSite(
-    bookUid: string,
-    state: BookState,
-    readState: ReadState,
-    rememberedUserBookId: number | null,
-  ): Promise<boolean> {
-    if (readState.userBookId !== null || rememberedUserBookId === null) return false;
-    await markRemovedOnSite(this.deps.sidecar, bookUid);
-    state.readState = null;
-    return true;
-  }
-
-  private async readProgress(bookId: number): Promise<UserBookRow | null> {
-    const data = await this.deps.graphql<{ me?: Me | Me[] | null }>(READER_PROGRESS_QUERY, {
-      bookId,
-    });
-    const me = firstMe(data);
-    return me?.user_books?.[0] ?? null;
-  }
-
-  private async storedState(bookUid: string): Promise<StoredMatchState> {
-    const state = (await this.deps.sidecar.call("get_provider_match_state", {
-      bookUid,
-      provider: HARDCOVER_PROVIDER,
-    })) as Partial<StoredMatchState> | null;
-    return { match: state?.match ?? null, userBook: state?.userBook ?? null };
   }
 }

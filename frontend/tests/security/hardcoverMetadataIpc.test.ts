@@ -26,6 +26,8 @@ function harness(): {
     status: vi.fn(),
     signIn: vi.fn(),
     signOut: vi.fn(),
+    confirmAccount: vi.fn(),
+    declineAccount: vi.fn(),
     matchBook: vi.fn(),
     searchBooks: vi.fn(),
     acceptMatch: vi.fn(),

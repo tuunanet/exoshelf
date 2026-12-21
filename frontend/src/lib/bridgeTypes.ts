@@ -241,6 +241,8 @@ export interface ExoShelfApi {
   hardcoverStatus(): Promise<HardcoverStatus>;
   hardcoverSignIn(): Promise<HardcoverStatus>;
   hardcoverSignOut(): Promise<HardcoverStatus>;
+  hardcoverConfirmAccount(): Promise<HardcoverStatus>;
+  hardcoverDeclineAccount(): Promise<HardcoverStatus>;
   hardcoverMatchBook(request: HardcoverMatchRequest): Promise<HardcoverMatchOutcome>;
   hardcoverSearchBooks(
     request: HardcoverSearchRequest,

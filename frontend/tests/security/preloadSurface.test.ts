@@ -76,6 +76,8 @@ describe("preload surface audit (T-5)", () => {
       "hardcoverStatus",
       "hardcoverSignIn",
       "hardcoverSignOut",
+      "hardcoverConfirmAccount",
+      "hardcoverDeclineAccount",
       "hardcoverMatchBook",
       "hardcoverSearchBooks",
       "hardcoverAcceptMatch",

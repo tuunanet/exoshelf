@@ -28,6 +28,12 @@ export interface HardcoverLibraryDeps {
     match: StoredMatch | null;
     userBook?: HardcoverUserBook | null;
   }>;
+  /**
+   * The verified-account epoch (exoshelf-8sfi.1). Operations capture it
+   * before their remote read and drop the cache write when it moved on, so a
+   * response fetched for one account is never cached under the next one.
+   */
+  identity?: { epoch(): number };
 }
 
 interface ReaderUserBookRow {
@@ -76,6 +82,7 @@ export class HardcoverLibrary {
    * one when the book is missing, or clear the rating.
    */
   async setRating(request: HardcoverRatingRequest): Promise<HardcoverUserBook> {
+    const epoch = this.deps.identity?.epoch();
     const state = await this.deps.matchState(request.bookUid);
     const match = state.match;
     if (match === null) throw new Error("This book is not matched to Hardcover.");
@@ -95,6 +102,7 @@ export class HardcoverLibrary {
       request.bookUid,
       userBook,
       reshelved ? clearRemovalMarker(state.userBook) : undefined,
+      epoch,
     );
     return userBook;
   }
@@ -111,6 +119,7 @@ export class HardcoverLibrary {
    * duplicates the entry unless the API upserts (it does not document which).
    */
   async setStatus(request: HardcoverStatusRequest): Promise<HardcoverUserBook> {
+    const epoch = this.deps.identity?.epoch();
     const state = await this.deps.matchState(request.bookUid);
     const match = state.match;
     if (match === null) throw new Error("This book is not matched to Hardcover.");
@@ -130,7 +139,7 @@ export class HardcoverLibrary {
           ? { rating: null, status: statusLabelFor(statusId) }
           : await this.insertStatus(bookId, editionId, statusId)
         : await this.updateStatus(entry, editionId, statusId);
-    await this.writeUserBook(request.bookUid, userBook, clearRemovalMarker(state.userBook));
+    await this.writeUserBook(request.bookUid, userBook, clearRemovalMarker(state.userBook), epoch);
     return userBook;
   }
 
@@ -170,7 +179,18 @@ export class HardcoverLibrary {
     bookUid: string,
     userBook: HardcoverUserBook | null,
     options?: { removedOnSite?: boolean },
+    fetchedAtEpoch?: number,
   ): Promise<void> {
+    // The verified account moved on while this response was in flight: the
+    // data belongs to the previous account and must not be cached under the
+    // new one (exoshelf-8sfi.1).
+    if (
+      fetchedAtEpoch !== undefined &&
+      this.deps.identity !== undefined &&
+      this.deps.identity.epoch() !== fetchedAtEpoch
+    ) {
+      return;
+    }
     const params: Record<string, unknown> = {
       bookUid,
       provider: HARDCOVER_PROVIDER,

@@ -174,6 +174,16 @@ const api = {
     return ipcRenderer.invoke(IPC_CHANNELS.hardcoverSignOut) as Promise<HardcoverStatus>;
   },
 
+  /** Confirm the one-time legacy prompt: this account owns the held work. */
+  hardcoverConfirmAccount(): Promise<HardcoverStatus> {
+    return ipcRenderer.invoke(IPC_CHANNELS.hardcoverConfirmAccount) as Promise<HardcoverStatus>;
+  },
+
+  /** Decline the one-time legacy prompt: the held work stays held. */
+  hardcoverDeclineAccount(): Promise<HardcoverStatus> {
+    return ipcRenderer.invoke(IPC_CHANNELS.hardcoverDeclineAccount) as Promise<HardcoverStatus>;
+  },
+
   /** One match attempt against the Hardcover catalog; network stays in main. */
   hardcoverMatchBook(request: HardcoverMatchRequest): Promise<HardcoverMatchOutcome> {
     return ipcRenderer.invoke(

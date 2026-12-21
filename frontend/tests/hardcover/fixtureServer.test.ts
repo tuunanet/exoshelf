@@ -10,11 +10,12 @@ import {
   minimalBookFixture,
 } from "../../../tests/support/hardcover/fixtureScenarios";
 import { fakeSidecar } from "./fakeSidecar";
+import { makeHardcoverStatus } from "../factories";
 
 const BOOK_UID = "a".repeat(32);
 
 function memoryState(): HardcoverStatus {
-  return { enabled: true, signedIn: false, username: null, error: null };
+  return makeHardcoverStatus({ enabled: true });
 }
 
 function fakeBrowser() {
@@ -45,6 +46,7 @@ describe("fixture-backed Hardcover server", () => {
       refreshToken: string;
       expiresAt: number;
       username: string | null;
+      accountId: number | null;
     } | null = null;
     const adapter = new HardcoverAdapter({
       fetch: (input, init) => fetch(input, init),
@@ -61,6 +63,13 @@ describe("fixture-backed Hardcover server", () => {
           state.signedIn = session.signedIn;
           state.username = session.username;
           state.error = session.error;
+          if (session.accountId !== undefined) state.verifiedAccountId = session.accountId;
+          return { ...state };
+        },
+        async confirmAccount() {
+          return { ...state };
+        },
+        async declineAccount() {
           return { ...state };
         },
       },

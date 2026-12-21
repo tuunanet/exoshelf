@@ -134,11 +134,19 @@ async fn moving_the_link_carries_the_stored_match_to_the_receiving_edition() {
     env.link_provider(&source_uid, "remote-original").await;
     env.set_provider_status(&source_uid, "reading").await;
     sqlx::query(
-        "INSERT INTO provider_match_cache (book_uid, provider, edition_id, facts, user_book) \
-         VALUES (?1, 'fake', NULL, ?2, ?3)",
+        "INSERT INTO provider_match_cache (book_uid, provider, edition_id, facts) \
+         VALUES (?1, 'fake', NULL, ?2)",
     )
     .bind(&source_uid)
     .bind(r#"{"hardcoverBookId":123,"edition":{"id":11}}"#)
+    .execute(&env.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO provider_user_book_cache (book_uid, provider, account_id, user_book) \
+         VALUES (?1, 'fake', 42, ?2)",
+    )
+    .bind(&source_uid)
     .bind(r#"{"rating":4.5,"status":"reading"}"#)
     .execute(&env.pool)
     .await
@@ -157,8 +165,8 @@ async fn moving_the_link_carries_the_stored_match_to_the_receiving_edition() {
     .await;
 
     // The tether's stored match (facts, cover reference, user book) moves too.
-    let moved: Option<(String, Option<String>)> = sqlx::query_as(
-        "SELECT facts, user_book FROM provider_match_cache \
+    let moved: Option<String> = sqlx::query_scalar(
+        "SELECT facts FROM provider_match_cache \
          WHERE book_uid = ?1 AND provider = 'fake'",
     )
     .bind(&target_uid)
@@ -170,12 +178,21 @@ async fn moving_the_link_carries_the_stored_match_to_the_receiving_edition() {
         "the receiver keeps the tether's stored match"
     );
     assert_eq!(
-        moved.as_ref().map(|(facts, _)| facts.as_str()),
+        moved.as_deref(),
         Some(r#"{"hardcoverBookId":123,"edition":{"id":11}}"#)
     );
+    let moved_user_book: Option<String> = sqlx::query_scalar(
+        "SELECT user_book FROM provider_user_book_cache \
+         WHERE book_uid = ?1 AND provider = 'fake' AND account_id = 42",
+    )
+    .bind(&target_uid)
+    .fetch_optional(&env.pool)
+    .await
+    .unwrap();
     assert_eq!(
-        moved.and_then(|(_, user_book)| user_book),
-        Some(r#"{"rating":4.5,"status":"reading"}"#.to_string())
+        moved_user_book.as_deref(),
+        Some(r#"{"rating":4.5,"status":"reading"}"#),
+        "the cached account entry moves with the link"
     );
     let leftover: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM provider_match_cache WHERE book_uid = ?1 AND provider = 'fake'",

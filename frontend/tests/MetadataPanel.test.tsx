@@ -9,6 +9,7 @@ import { LibraryDataProvider } from "@/state/LibraryDataProvider";
 import type { HardcoverStatus } from "@/lib/bridge";
 import type { BookMetadata, MetadataFields } from "@/types/domain";
 import { makeBook } from "./factories";
+import { makeHardcoverStatus } from "./factories";
 import {
   emitBridgeEvent,
   hardcoverApplyMetadataMock,
@@ -340,7 +341,7 @@ describe("MetadataPanel", () => {
         get_provider_match_state: { match: null, missCheckedAt: null, userBook: null },
       },
       makeBook(),
-      { enabled: true, signedIn: true, username: "Reader", error: null },
+      makeHardcoverStatus({ enabled: true, signedIn: true, username: "Reader" }),
     );
 
     await screen.findByTestId("metadata-title");
@@ -363,7 +364,7 @@ describe("MetadataPanel", () => {
         },
       },
       makeBook(),
-      { enabled: true, signedIn: true, username: "Reader", error: null },
+      makeHardcoverStatus({ enabled: true, signedIn: true, username: "Reader" }),
     );
 
     const action = await screen.findByTestId("metadata-panel-hardcover");
@@ -373,12 +374,16 @@ describe("MetadataPanel", () => {
   });
 
   it("shows the update action when a match appears while the panel is open", async () => {
-    renderPanel({ get_provider_match_state: null }, makeBook(), {
-      enabled: true,
-      signedIn: true,
-      username: "Reader",
-      error: null,
-    });
+    renderPanel(
+      { get_provider_match_state: null },
+      makeBook(),
+      makeHardcoverStatus({
+        enabled: true,
+        signedIn: true,
+        username: "Reader",
+        error: null,
+      }),
+    );
 
     await screen.findByTestId("metadata-title");
     expect(screen.queryByTestId("metadata-panel-hardcover")).not.toBeInTheDocument();
@@ -416,7 +421,7 @@ describe("MetadataPanel", () => {
         },
       },
       makeBook(),
-      { enabled: true, signedIn: true, username: "Reader", error: null },
+      makeHardcoverStatus({ enabled: true, signedIn: true, username: "Reader" }),
     );
 
     await userEvent.click(await screen.findByTestId("metadata-panel-hardcover"));

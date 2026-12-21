@@ -427,6 +427,8 @@ describe("boundary configuration tables (T-5)", () => {
       clearCache: "exoshelf:clear-cache",
       hardcoverSignIn: "exoshelf:hardcover-sign-in",
       hardcoverSignOut: "exoshelf:hardcover-sign-out",
+      hardcoverConfirmAccount: "exoshelf:hardcover-confirm-account",
+      hardcoverDeclineAccount: "exoshelf:hardcover-decline-account",
       hardcoverStatus: "exoshelf:hardcover-status",
       hardcoverMatchBook: "exoshelf:hardcover-match-book",
       hardcoverSearchBooks: "exoshelf:hardcover-search-books",

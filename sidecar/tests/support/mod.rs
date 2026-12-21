@@ -193,6 +193,31 @@ impl Env {
     pub fn changed_uid_set(&self) -> BTreeSet<String> {
         self.changed_uids().into_iter().collect()
     }
+
+    /// Record the verified Hardcover account the way Electron main does after
+    /// a `me` read: the device-local identity every cached user book is
+    /// scoped to (exoshelf-8sfi.1).
+    pub async fn set_verified_account(&self, account_id: Option<i64>) {
+        match account_id {
+            Some(id) => {
+                sqlx::query(
+                    "INSERT INTO sync_meta (key, value) VALUES \
+                     ('hardcover_verified_account_id', ?1) \
+                     ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                )
+                .bind(id.to_string())
+                .execute(&self.pool)
+                .await
+                .unwrap();
+            }
+            None => {
+                sqlx::query("DELETE FROM sync_meta WHERE key = 'hardcover_verified_account_id'")
+                    .execute(&self.pool)
+                    .await
+                    .unwrap();
+            }
+        }
+    }
 }
 
 /// One imported EPUB linked to Hardcover — the common start of every match

@@ -21,7 +21,13 @@ export const HARDCOVER_ENDPOINTS: HardcoverEndpoints = {
 /** Requested once for the whole integration; no review, list, or email access. */
 export const HARDCOVER_SCOPES = "read:catalog read:library write:library read:me:content";
 
-export const ME_QUERY = "query { me { username onboarded } }";
+/**
+ * The identity query. `id` is the stable numeric account id the identity
+ * check verifies against (pinned SDK schema snapshot: `me` returns `users`,
+ * `users.id` is `Int!`); `username` is display data and never decides
+ * continuity (exoshelf-8sfi.1).
+ */
+export const ME_QUERY = "query { me { id username onboarded } }";
 
 export const REFRESH_SKEW_MS = 30_000;
 export const SIGN_IN_TIMEOUT_MS = 5 * 60_000;

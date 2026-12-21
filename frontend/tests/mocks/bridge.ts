@@ -1,4 +1,5 @@
 import { vi, type Mock } from "vite-plus/test";
+import { makeHardcoverStatus } from "../factories";
 
 import type {
   HardcoverAcceptRequest,
@@ -74,24 +75,26 @@ export const copyLibraryLocationPathMock: Mock<(locationId: number) => Promise<v
 );
 export const copyTextMock: Mock<(text: string) => Promise<void>> = vi.fn(async () => {});
 export const clearCacheMock: Mock<() => Promise<number>> = vi.fn(async () => 0);
-export const hardcoverStatusMock: Mock<() => Promise<HardcoverStatus>> = vi.fn(async () => ({
-  enabled: false,
-  signedIn: false,
-  username: null,
-  error: null,
-}));
-export const hardcoverSignInMock: Mock<() => Promise<HardcoverStatus>> = vi.fn(async () => ({
-  enabled: true,
-  signedIn: true,
-  username: "Reader",
-  error: null,
-}));
-export const hardcoverSignOutMock: Mock<() => Promise<HardcoverStatus>> = vi.fn(async () => ({
-  enabled: true,
-  signedIn: false,
-  username: null,
-  error: null,
-}));
+export const hardcoverStatusMock: Mock<() => Promise<HardcoverStatus>> = vi.fn(async () =>
+  makeHardcoverStatus(),
+);
+export const hardcoverSignInMock: Mock<() => Promise<HardcoverStatus>> = vi.fn(async () =>
+  makeHardcoverStatus({ enabled: true, signedIn: true, username: "Reader" }),
+);
+export const hardcoverSignOutMock: Mock<() => Promise<HardcoverStatus>> = vi.fn(async () =>
+  makeHardcoverStatus({ enabled: true }),
+);
+export const hardcoverConfirmAccountMock: Mock<() => Promise<HardcoverStatus>> = vi.fn(async () =>
+  makeHardcoverStatus({ enabled: true, signedIn: true, username: "Reader" }),
+);
+export const hardcoverDeclineAccountMock: Mock<() => Promise<HardcoverStatus>> = vi.fn(async () =>
+  makeHardcoverStatus({
+    enabled: true,
+    signedIn: true,
+    username: "Reader",
+    writeHold: "legacy_declined",
+  }),
+);
 export const hardcoverMatchBookMock: Mock<
   (request: HardcoverMatchRequest) => Promise<HardcoverMatchOutcome>
 > = vi.fn(async () => ({ outcome: "not-found" }));
@@ -199,6 +202,8 @@ export function installExoShelfMock(): void {
     hardcoverStatus: () => hardcoverStatusMock(),
     hardcoverSignIn: () => hardcoverSignInMock(),
     hardcoverSignOut: () => hardcoverSignOutMock(),
+    hardcoverConfirmAccount: () => hardcoverConfirmAccountMock(),
+    hardcoverDeclineAccount: () => hardcoverDeclineAccountMock(),
     hardcoverMatchBook: (request: HardcoverMatchRequest) => hardcoverMatchBookMock(request),
     hardcoverSearchBooks: (request: HardcoverSearchRequest) => hardcoverSearchBooksMock(request),
     hardcoverAcceptMatch: (request: HardcoverAcceptRequest) => hardcoverAcceptMatchMock(request),

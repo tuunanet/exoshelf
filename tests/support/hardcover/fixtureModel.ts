@@ -52,10 +52,19 @@ export interface HardcoverFixtureUserBook {
   reads?: HardcoverFixtureRead[];
 }
 
+export interface HardcoverFixtureAccount {
+  id: number;
+  username: string;
+  userBooks?: HardcoverFixtureUserBook[];
+}
+
 export interface HardcoverFixtureScenario {
+  /** Single-account form; shorthand for one account with id 101. */
   username?: string;
   books?: HardcoverFixtureBook[];
   userBooks?: HardcoverFixtureUserBook[];
+  /** Multi-account form for A→B journeys; the first account is active. */
+  accounts?: HardcoverFixtureAccount[];
 }
 
 export const FIXTURE_STATUS_BY_ID: Record<number, { label: string; slug: HardcoverFixtureStatus }> =

@@ -47,6 +47,8 @@ export interface HardcoverMatchingDeps {
   fetch: HardcoverFetch;
   sidecar: { call(method: string, params?: Record<string, unknown>): Promise<unknown> };
   now?: () => number;
+  /** The verified-account epoch; forwarded to the library's cache writes. */
+  identity?: { epoch(): number };
 }
 
 interface CoverCache {
@@ -75,6 +77,7 @@ export class HardcoverMatcher {
       graphql: deps.graphql,
       sidecar: deps.sidecar,
       matchState: (bookUid) => this.matchState(bookUid),
+      identity: deps.identity,
     });
   }
 
@@ -115,6 +118,7 @@ export class HardcoverMatcher {
   /** The reader's own library entry for one Hardcover book, or null. */
   readUserBook(request: HardcoverUserBookRequest): Promise<HardcoverUserBook | null> {
     return this.enqueue(async () => {
+      const epoch = this.deps.identity?.epoch();
       const state = await this.matchState(request.bookUid);
       const entry = await this.library.readEntry(request.hardcoverBookId);
       const userBook = entry?.userBook ?? null;
@@ -125,9 +129,15 @@ export class HardcoverMatcher {
           request.bookUid,
           null,
           shouldMarkRemoved ? { removedOnSite: true } : undefined,
+          epoch,
         );
       } else {
-        await this.library.writeUserBook(request.bookUid, userBook, clearRemovalMarker(previous));
+        await this.library.writeUserBook(
+          request.bookUid,
+          userBook,
+          clearRemovalMarker(previous),
+          epoch,
+        );
       }
       return userBook;
     });

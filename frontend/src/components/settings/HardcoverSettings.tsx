@@ -1,6 +1,8 @@
 import { useCallback, useRef, useState } from "react";
 
 import {
+  confirmHardcoverAccount,
+  declineHardcoverAccount,
   setHardcoverEnabled,
   signInHardcover,
   signOutHardcover,
@@ -10,11 +12,25 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useHardcover } from "@/state/hardcoverState";
 
-type BusyKind = "sign-in" | "other";
+type BusyKind = "sign-in" | "other" | "prompt";
+
+const HOLD_COPY: Record<Exclude<HardcoverStatus["writeHold"], "none">, string> = {
+  different_account:
+    "Paused: a different Hardcover account is signed in. The reading progress held on this device belongs to your previous account, so nothing is sent until that account signs back in. Your books and links are untouched.",
+  unverified:
+    "Paused: ExoShelf could not verify which Hardcover account is signed in, so nothing is sent. Check your connection, or sign in again.",
+  legacy_pending:
+    "This device holds reading progress and cached activity from an earlier Hardcover sign-in, but no recorded account.",
+  legacy_declined:
+    "Held: progress from an earlier Hardcover sign-in stays on this device and is never sent automatically.",
+  unbound:
+    "This account is not linked to this device's held Hardcover progress yet. Sign in once more to link it.",
+};
 
 /**
  * Settings > Hardcover. One per-device switch, the signed-in account (or a
- * Sign in action), Sign out, and the last connection error. Off hides every
+ * Sign in action), Sign out, the last connection error, and the account-hold
+ * explanations with the one-time legacy ownership prompt. Off hides every
  * Hardcover surface and stops the adapter; it keeps the sign-in and the
  * matched books. See CONTEXT.md ("Hardcover switch", "Sign out").
  */
@@ -59,7 +75,19 @@ export function HardcoverSettings() {
 
   const signOut = useCallback(() => void run(signOutHardcover), [run]);
 
+  const confirmOwnership = useCallback(
+    () => void run(confirmHardcoverAccount, undefined, "prompt"),
+    [run],
+  );
+
+  const declineOwnership = useCallback(
+    () => void run(declineHardcoverAccount, undefined, "prompt"),
+    [run],
+  );
+
   const connectionError = error ?? status?.error ?? null;
+  const hold = status?.writeHold ?? "none";
+  const holdCopy = hold === "none" ? null : HOLD_COPY[hold];
 
   return (
     <div data-testid="hardcover-settings" className="mt-6 flex flex-col gap-6">
@@ -126,6 +154,51 @@ export function HardcoverSettings() {
             </div>
           )}
         </section>
+      ) : null}
+
+      {status?.signedIn && hold === "legacy_pending" ? (
+        <section
+          data-testid="hardcover-legacy-prompt"
+          className="rounded-lg border p-4"
+          role="dialog"
+          aria-label="Held progress ownership"
+        >
+          <p className="text-sm font-medium">{holdCopy}</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Should ExoShelf send that held work to{" "}
+            <span className="font-medium">{status.username ?? "the signed-in account"}</span>? If it
+            belongs to a different account, keep it paused — it is never sent or deleted either way.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button
+              data-testid="hardcover-legacy-confirm"
+              size="sm"
+              disabled={busy !== null}
+              onClick={confirmOwnership}
+            >
+              {busy === "prompt" ? "Working…" : "Yes, it's mine"}
+            </Button>
+            <Button
+              data-testid="hardcover-legacy-decline"
+              size="sm"
+              variant="outline"
+              disabled={busy !== null}
+              onClick={declineOwnership}
+            >
+              Keep it paused
+            </Button>
+          </div>
+        </section>
+      ) : null}
+
+      {status?.signedIn && hold !== "none" && hold !== "legacy_pending" && holdCopy ? (
+        <p
+          data-testid="hardcover-hold"
+          role="alert"
+          className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-400"
+        >
+          {holdCopy}
+        </p>
       ) : null}
 
       {connectionError ? (

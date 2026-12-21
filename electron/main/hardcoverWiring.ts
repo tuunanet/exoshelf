@@ -1,0 +1,83 @@
+import { net, shell, safeStorage } from "electron";
+
+import { parseExternalHttpUrl } from "../shared/linkPolicy";
+import {
+  HardcoverAdapter,
+  HardcoverMatcher,
+  HardcoverProgressSync,
+  type HardcoverStateStore,
+  type HardcoverStatus,
+} from "./hardcover";
+import { createHardcoverSecretStore } from "./hardcoverSecrets";
+import { createHardcoverSurface } from "./hardcoverSurface";
+import { hardcoverTestEndpoints } from "./hardcoverTestSeam";
+import type { Sidecar } from "./sidecar";
+
+export interface HardcoverWiringOptions {
+  /** Where the token store keeps its file, under the app data directory. */
+  tokenFilePath: string;
+  isPackaged: boolean;
+}
+
+/**
+ * Build the Hardcover stack for one process: the state store, the adapter,
+ * the matcher, the progress sync and the renderer surface (exoshelf-8sfi.1).
+ * The progress sync registers for identity changes after the adapter exists;
+ * the adapter may fire them earlier, so the sink starts unset.
+ */
+export function createHardcoverWiring(
+  sidecar: Sidecar,
+  options: HardcoverWiringOptions,
+): { surface: ReturnType<typeof createHardcoverSurface>; progress: HardcoverProgressSync } {
+  const state: HardcoverStateStore = {
+    read: async () => (await sidecar.call("hardcover_status")) as HardcoverStatus,
+    setEnabled: async (enabled) =>
+      (await sidecar.call("hardcover_set_enabled", { enabled })) as HardcoverStatus,
+    setSession: async (session) =>
+      (await sidecar.call("hardcover_set_session", {
+        signedIn: session.signedIn,
+        username: session.username,
+        error: session.error,
+        ...(session.accountId === undefined ? {} : { accountId: session.accountId }),
+      })) as HardcoverStatus,
+    confirmAccount: async () =>
+      (await sidecar.call("hardcover_confirm_account")) as HardcoverStatus,
+    declineAccount: async () =>
+      (await sidecar.call("hardcover_decline_account")) as HardcoverStatus,
+  };
+  const endpoints = hardcoverTestEndpoints(process.env, options.isPackaged);
+  let identityChangedSink: (() => void) | null = null;
+  const hardcover = new HardcoverAdapter({
+    fetch: (url, init) => net.fetch(url, init),
+    openExternal: (url) => {
+      const validated = parseExternalHttpUrl(url);
+      if (validated === null) throw new Error("Hardcover sign-in produced an invalid URL");
+      void shell.openExternal(validated);
+    },
+    state,
+    secrets: createHardcoverSecretStore({ safeStorage, filePath: options.tokenFilePath }),
+    ...(endpoints === undefined ? {} : { endpoints }),
+    clearAccountCache: () =>
+      sidecar.call("clear_provider_match_account_cache", { provider: "hardcover" }),
+    onIdentityChanged: () => identityChangedSink?.(),
+  });
+  const matcher = new HardcoverMatcher({
+    graphql: (query, variables) => hardcover.graphql(query, variables),
+    fetch: (url, init) => net.fetch(url, init),
+    sidecar: { call: (method, params) => sidecar.call(method, params) },
+    identity: { epoch: () => hardcover.identityEpoch },
+  });
+  const progress = new HardcoverProgressSync({
+    graphql: (q, v) => hardcover.graphql(q, v),
+    sidecar: { call: (m, p) => sidecar.call(m, p) },
+    identity: {
+      epoch: () => hardcover.identityEpoch,
+      isOwner: () => hardcover.isAccountOwner(),
+    },
+  });
+  identityChangedSink = () => progress.handleIdentityChanged();
+  const surface = createHardcoverSurface(hardcover, matcher, sidecar, (url, init) =>
+    net.fetch(url, init),
+  );
+  return { surface, progress };
+}

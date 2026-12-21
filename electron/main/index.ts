@@ -9,8 +9,6 @@ import {
   session,
   shell,
   clipboard,
-  net,
-  safeStorage,
 } from "electron";
 import fs from "node:fs";
 import os from "node:os";
@@ -27,11 +25,8 @@ import { handleProtocolRequest } from "./protocolHandler";
 import { makeProtocolSources } from "./protocolSources";
 import { IssuedPaths } from "./ipcPolicy";
 import { registerIpcHandlers } from "./ipcHandlers";
-import { HardcoverAdapter, HardcoverMatcher, HardcoverProgressSync } from "./hardcover";
-import type { HardcoverStateStore, HardcoverStatus } from "./hardcover";
-import { createHardcoverSurface } from "./hardcoverSurface";
-import { createHardcoverSecretStore } from "./hardcoverSecrets";
-import { hardcoverTestEndpoints } from "./hardcoverTestSeam";
+import { HardcoverProgressSync } from "./hardcover";
+import { createHardcoverWiring } from "./hardcoverWiring";
 import {
   assertRendererIsolation,
   isAllowedAppNavigation,
@@ -307,46 +302,10 @@ function createWindow(forward: (name: string, payload: unknown) => void): Browse
 }
 
 function registerIpc(sidecar: Sidecar, debugLog: (line: string) => void): HardcoverProgressSync {
-  const state: HardcoverStateStore = {
-    read: async () => (await sidecar.call("hardcover_status")) as HardcoverStatus,
-    setEnabled: async (enabled) =>
-      (await sidecar.call("hardcover_set_enabled", { enabled })) as HardcoverStatus,
-    setSession: async (session) =>
-      (await sidecar.call("hardcover_set_session", {
-        signedIn: session.signedIn,
-        username: session.username,
-        error: session.error,
-      })) as HardcoverStatus,
-  };
-  const endpoints = hardcoverTestEndpoints(process.env, app.isPackaged);
-  const hardcover = new HardcoverAdapter({
-    fetch: (url, init) => net.fetch(url, init),
-    openExternal: (url) => {
-      const validated = parseExternalHttpUrl(url);
-      if (validated === null) throw new Error("Hardcover sign-in produced an invalid URL");
-      void shell.openExternal(validated);
-    },
-    state,
-    secrets: createHardcoverSecretStore({
-      safeStorage,
-      filePath: path.join(appDataDir(), "hardcover-tokens"),
-    }),
-    ...(endpoints === undefined ? {} : { endpoints }),
-    clearAccountCache: () =>
-      sidecar.call("clear_provider_match_account_cache", { provider: "hardcover" }),
+  const { surface: hardcoverSurface, progress } = createHardcoverWiring(sidecar, {
+    tokenFilePath: path.join(appDataDir(), "hardcover-tokens"),
+    isPackaged: app.isPackaged,
   });
-  const matcher = new HardcoverMatcher({
-    graphql: (query, variables) => hardcover.graphql(query, variables),
-    fetch: (url, init) => net.fetch(url, init),
-    sidecar: { call: (method, params) => sidecar.call(method, params) },
-  });
-  const progress = new HardcoverProgressSync({
-    graphql: (q, v) => hardcover.graphql(q, v),
-    sidecar: { call: (m, p) => sidecar.call(m, p) },
-  });
-  const hardcoverSurface = createHardcoverSurface(hardcover, matcher, sidecar, (url, init) =>
-    net.fetch(url, init),
-  );
   // Filesystem-acting IPC accepts back only paths issued through native dialogs (issue #84).
   registerIpcHandlers(
     (channel, handler) => {
