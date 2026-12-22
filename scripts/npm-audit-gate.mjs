@@ -62,6 +62,23 @@ const TRIAGE = [
       "patterns. Revisit when electron-builder adopts @electron/asar 4 (glob 14).",
     revisit: "2027-03-15",
   },
+  {
+    id: "GHSA-rwwr-mcmf-whxp",
+    module: "plist",
+    reason:
+      "No viable upgrade: the fix (>=5.0.1; 5.0.1 shipped 2026-11-06, past the 30-day floor) " +
+      "is a different major than every parent asks. The tree resolves plist 3.1.0 through " +
+      "electron-builder 26.18.0's mac packaging toolchain — app-builder-lib 26.18.0 pins it " +
+      "exactly, @electron/osx-sign 1.3.3 asks ^3.0.5, @electron/universal 2.0.3 asks ^3.1.0 — " +
+      "and the newest releases still cap at 3.x (app-builder-lib 26.18.1 pins 3.1.0 exactly, " +
+      "osx-sign 2.7.2 asks ^3.0.5), so no range admits it and forcing plist 5 under an exact " +
+      "parent pin is a major API jump in tooling this tree never executes: the parser runs " +
+      "only when signing mac packages and building DMGs, releases build and publish Linux " +
+      "packages only, and the plists it would read are first-party, so the recursion path " +
+      "never sees untrusted input. Nothing is packaged. Revisit when app-builder-lib adopts " +
+      "plist 5.",
+    revisit: "2027-03-31",
+  },
 ];
 
 // Returns { blocked, accepted, informational } for the bulk advisory JSON
