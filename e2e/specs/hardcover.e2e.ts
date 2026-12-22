@@ -241,9 +241,11 @@ test.describe("Hardcover integration", () => {
     await expect
       .poll(() => server.state.userBookFor(minimalBookFixture.id)?.statusId, { timeout: 30000 })
       .toBe(2);
-    expect(
-      server.state.userBookFor(minimalBookFixture.id)?.reads[0]?.progressPages ?? 0,
-    ).toBeGreaterThan(0);
+    await expect
+      .poll(() => server.state.userBookFor(minimalBookFixture.id)?.reads[0]?.progressPages ?? 0, {
+        timeout: 30000,
+      })
+      .toBeGreaterThan(0);
   });
 
   test("reads the seeded entry, updates rating and status, and jumps to the remote position", async ({
@@ -384,6 +386,14 @@ test.describe("Hardcover integration", () => {
     expect(grants).toContain("refresh_token");
 
     server.revoke();
+    // Reopen the book: its display read hits the revoked token and the failed
+    // refresh drops the sign-in. The identity probe is throttled to once a
+    // minute, so the read is what detects the revocation deterministically.
+    await ensureLibrary(page);
+    await openBookDetail(page, minimalBookCard);
+    await expect
+      .poll(() => server.requestsFor("/oauth2/token").length, { timeout: 30000 })
+      .toBeGreaterThan(grants.length);
     await page.reload();
     await expect(page.getByTestId("app-shell")).toBeVisible({ timeout: 30000 });
     await waitForLibraryView(page);

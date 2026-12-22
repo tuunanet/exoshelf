@@ -1,3 +1,4 @@
+import type { HardcoverStatus } from "@/lib/bridge";
 import type {
   Annotation,
   Book,
@@ -134,6 +135,19 @@ export function makeAnnotation(overrides: Partial<Annotation> = {}): Annotation 
     note: null,
     createdAt: "2026-01-01T00:00:00.000Z",
     modifiedAt: "2026-01-01T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+export function makeHardcoverStatus(overrides: Partial<HardcoverStatus> = {}): HardcoverStatus {
+  return {
+    enabled: false,
+    signedIn: false,
+    username: null,
+    error: null,
+    accountId: null,
+    verifiedAccountId: null,
+    writeHold: "none",
     ...overrides,
   };
 }

@@ -3,9 +3,11 @@ import type {
   HardcoverCredentials,
   HardcoverSecretStore,
   HardcoverStateStore,
+  HardcoverSession,
   HardcoverStatus,
 } from "../../../electron/main/hardcover";
 import { FakeHardcoverServer } from "../../../tests/support/hardcover/fakeHardcoverServer";
+import { makeHardcoverStatus } from "../factories";
 
 export const CLIENT_ID = "fake-client-id";
 
@@ -13,32 +15,52 @@ export function memoryState(
   initial: Partial<HardcoverStatus> = {},
 ): HardcoverStateStore & { current: HardcoverStatus } {
   const store = {
-    current: {
-      enabled: false,
-      signedIn: false,
-      username: null,
-      error: null,
-      ...initial,
-    },
+    current: makeHardcoverStatus(initial),
+    /** True while the store models unowned held work (legacy prompt state). */
+    heldWork: false,
+    /** True once the reader declined the one-time ownership prompt. */
+    declined: false,
     async read(): Promise<HardcoverStatus> {
-      return { ...store.current };
+      const { current } = store;
+      const writeHold =
+        current.verifiedAccountId === null
+          ? "unverified"
+          : current.accountId === null
+            ? store.declined
+              ? "legacy_declined"
+              : store.heldWork
+                ? "legacy_pending"
+                : "unbound"
+            : current.accountId === current.verifiedAccountId
+              ? "none"
+              : "different_account";
+      return { ...current, writeHold };
     },
     async setEnabled(enabled: boolean): Promise<HardcoverStatus> {
       store.current = { ...store.current, enabled };
-      return { ...store.current };
+      return store.read();
     },
-    async setSession(session: {
-      signedIn: boolean;
-      username: string | null;
-      error: string | null;
-    }): Promise<HardcoverStatus> {
+    async setSession(session: HardcoverSession): Promise<HardcoverStatus> {
       store.current = {
         ...store.current,
         signedIn: session.signedIn,
         username: session.username,
         error: session.error,
+        ...(session.accountId === undefined ? {} : { verifiedAccountId: session.accountId }),
       };
-      return { ...store.current };
+      return store.read();
+    },
+    async confirmAccount(): Promise<HardcoverStatus> {
+      store.current = {
+        ...store.current,
+        accountId: store.current.verifiedAccountId,
+      };
+      store.declined = false;
+      return store.read();
+    },
+    async declineAccount(): Promise<HardcoverStatus> {
+      store.declined = true;
+      return store.read();
     },
   };
   return store;
@@ -48,7 +70,7 @@ export function memorySecrets(
   initial: HardcoverCredentials | null = null,
 ): HardcoverSecretStore & { stored: HardcoverCredentials | null } {
   const store = {
-    stored: initial,
+    stored: initial === null ? null : { ...initial },
     async load(): Promise<HardcoverCredentials | null> {
       return store.stored;
     },

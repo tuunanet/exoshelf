@@ -5,6 +5,7 @@ import { ME_QUERY } from "../../../electron/main/hardcoverConstants";
 import { mutationError } from "../../../electron/main/hardcoverProgressRows";
 import type { HardcoverCredentials } from "../../../electron/main/hardcoverTypes";
 import conformance from "../../../tests/support/hardcover/conformanceCases.json";
+import { makeHardcoverStatus } from "../factories";
 
 const NOW = 1_800_000_000_000;
 const TOKEN_BODY = { access_token: "at2", refresh_token: "rt2", expires_in: 3600 };
@@ -33,6 +34,7 @@ const CREDENTIALS: HardcoverCredentials = {
   refreshToken: "rt",
   expiresAt: NOW + 10 * 86_400_000,
   username: "Reader",
+  accountId: 101,
 };
 
 function scriptedResponse(
@@ -76,9 +78,12 @@ function adapterFor(fetchFn: typeof fetch): HardcoverAdapter {
     fetch: fetchFn,
     openExternal: () => {},
     state: {
-      read: async () => ({ enabled: true, signedIn: true, username: "Reader", error: null }),
-      setEnabled: async (enabled) => ({ enabled, signedIn: false, username: null, error: null }),
-      setSession: async (session) => ({ enabled: true, ...session }),
+      read: async () =>
+        makeHardcoverStatus({ enabled: true, signedIn: true, username: "Reader", accountId: 101 }),
+      setEnabled: async (enabled) => makeHardcoverStatus({ enabled }),
+      setSession: async (session) => makeHardcoverStatus({ enabled: true, ...session }),
+      confirmAccount: async () => makeHardcoverStatus(),
+      declineAccount: async () => makeHardcoverStatus(),
     },
     secrets: {
       load: async () => CREDENTIALS,

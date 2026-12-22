@@ -15,12 +15,26 @@ export class FixtureHardcoverServer extends FakeHardcoverServer {
     super({
       expiresIn: options.expiresIn,
       graphqlResponder: (body, baseUrl) => state.respond(body, baseUrl),
+      onAuthorizationCode: () => state.activatePendingAccount(),
     });
     this.state = state;
   }
 
   reset(scenario: HardcoverFixtureScenario): void {
     this.state.reset(scenario);
+  }
+
+  /**
+   * Make the next authorization-code grant sign in as `accountId` (the A→B
+   * switch); the current account stays active until then.
+   */
+  switchAccount(accountId: number): void {
+    this.state.switchAccount(accountId);
+  }
+
+  /** A rename on the site: display data only, the account id stays. */
+  renameActive(username: string): void {
+    this.state.renameActive(username);
   }
 
   graphqlBodies(operation?: string): Array<{

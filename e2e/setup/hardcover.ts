@@ -38,15 +38,20 @@ export async function enableHardcover(page: Page): Promise<void> {
   await expect(toggle).toBeChecked();
 }
 
-export async function signInHardcover(page: Page): Promise<void> {
+export async function signInHardcover(page: Page, username = "Reader"): Promise<void> {
   await openHardcoverSettings(page);
   await enableHardcover(page);
   await page.getByTestId("hardcover-sign-in").click();
-  await expect(page.getByTestId("hardcover-username")).toHaveText("Reader", { timeout: 30000 });
+  await expect(page.getByTestId("hardcover-username")).toHaveText(username, {
+    timeout: 30000,
+  });
 }
 
 export async function signOutHardcover(page: Page): Promise<void> {
-  await openHardcoverSettings(page);
+  // A hold banner or a previous assertion may have left settings open.
+  if ((await page.getByTestId("settings-window").count()) === 0) {
+    await openHardcoverSettings(page);
+  }
   await page.getByTestId("hardcover-sign-out").click();
   await expect(page.getByTestId("hardcover-sign-in")).toBeVisible();
 }

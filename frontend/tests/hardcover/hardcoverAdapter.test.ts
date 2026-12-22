@@ -4,12 +4,14 @@ import { HARDCOVER_REDIRECT_PATH, HardcoverAdapter } from "../../../electron/mai
 import { FakeHardcoverServer } from "../../../tests/support/hardcover/fakeHardcoverServer";
 import {
   CLIENT_ID,
+  adapterWithBrowser,
   fakeBrowser,
   harness,
   memorySecrets,
   memoryState,
   type Harness,
 } from "./adapterHarness";
+import { makeHardcoverStatus } from "../factories";
 
 function meRequests(server: FakeHardcoverServer): number {
   return server
@@ -28,12 +30,9 @@ describe("HardcoverAdapter", () => {
 
   it("starts off and persists the switch", async () => {
     current = await harness();
-    expect(await current.adapter.status()).toEqual({
-      enabled: false,
-      signedIn: false,
-      username: null,
-      error: null,
-    });
+    expect(await current.adapter.status()).toEqual(
+      makeHardcoverStatus({ writeHold: "unverified" }),
+    );
 
     const enabled = await current.adapter.setEnabled(true);
     expect(enabled.enabled).toBe(true);
@@ -44,12 +43,16 @@ describe("HardcoverAdapter", () => {
     current = await harness({}, { enabled: true });
     const status = await current.adapter.signIn();
 
-    expect(status).toEqual({
-      enabled: true,
-      signedIn: true,
-      username: "Reader",
-      error: null,
-    });
+    expect(status).toEqual(
+      makeHardcoverStatus({
+        enabled: true,
+        signedIn: true,
+        username: "Reader",
+        accountId: 101,
+        verifiedAccountId: 101,
+      }),
+    );
+    expect(current.secrets.stored?.accountId).toBe(101);
     expect(current.secrets.stored).not.toBeNull();
     expect(current.secrets.stored?.accessToken).toBe("hc_at_1");
     expect(current.secrets.stored?.refreshToken).toBe("hc_rt_1");
@@ -95,6 +98,7 @@ describe("HardcoverAdapter", () => {
       refreshToken: "hc_rt_1",
       expiresAt: now + 1,
       username: "Reader",
+      accountId: 101,
     });
     // Seed the fake server with generation 1 tokens via a sign-in.
     await current.adapter.signIn();
@@ -134,6 +138,7 @@ describe("HardcoverAdapter", () => {
       refreshToken: "hc_rt_0",
       expiresAt: 1,
       username: "Reader",
+      accountId: 101,
     });
     const adapter = new HardcoverAdapter({
       fetch: (input, init) => fetch(input, init),
@@ -190,6 +195,7 @@ describe("HardcoverAdapter", () => {
       refreshToken: "hc_rt_0",
       expiresAt: Date.now() - 1,
       username: "Reader",
+      accountId: 101,
     };
 
     const status = await current.adapter.status();
@@ -223,6 +229,7 @@ describe("HardcoverAdapter", () => {
       refreshToken: "hc_rt_1",
       expiresAt: Date.now() + 3_600_000,
       username: "Reader",
+      accountId: 101,
     };
 
     await expect(current.adapter.graphql("query { me { username } }")).rejects.toThrow(/off/i);
@@ -236,6 +243,7 @@ describe("HardcoverAdapter", () => {
       refreshToken: "hc_rt_1",
       expiresAt: Date.now() + 3_600_000,
       username: "Reader",
+      accountId: 101,
     };
 
     const status = await current.adapter.status();
@@ -284,12 +292,13 @@ describe("HardcoverAdapter", () => {
     current = await harness({}, { enabled: true });
     await current.adapter.signIn();
     const status = await current.adapter.signOut();
-    expect(status).toEqual({
-      enabled: true,
-      signedIn: false,
-      username: null,
-      error: null,
-    });
+    expect(status).toEqual(
+      makeHardcoverStatus({
+        enabled: true,
+        accountId: 101,
+        writeHold: "unverified",
+      }),
+    );
     expect(current.secrets.stored).toBeNull();
     expect(current.cacheClear.calls).toBe(1);
   });
@@ -305,32 +314,115 @@ describe("HardcoverAdapter", () => {
     expect(current.secrets.stored).toBeNull();
   });
 
+  it("keeps the verified account through a network failure during the probe", async () => {
+    current = await harness({}, { enabled: true });
+    await current.adapter.signIn();
+    const offline = adapterWithBrowser(current, fakeBrowser(), () =>
+      Promise.reject(new TypeError("fetch failed")),
+    );
+
+    const status = await offline.status();
+
+    expect(status.signedIn).toBe(true);
+    expect(status.verifiedAccountId).toBe(101);
+    expect(status.writeHold).toBe("none");
+    expect(status.error).toContain("Could not reach Hardcover to confirm the sign-in");
+  });
+
+  it("binds a legacy install without held work once the probe verifies it", async () => {
+    current = await harness({}, { enabled: true });
+    await current.adapter.signIn();
+    // Model an upgrade: the stored binding and verified id never existed.
+    current.state.current = {
+      ...current.state.current,
+      accountId: null,
+      verifiedAccountId: null,
+    };
+    const stored = current.secrets.stored;
+    if (stored === null) throw new Error("sign-in should have stored credentials");
+    current.secrets.stored = { ...stored, accountId: null };
+    const legacy = adapterWithBrowser(current, fakeBrowser());
+
+    const status = await legacy.status();
+
+    expect(status.verifiedAccountId).toBe(101);
+    expect(status.accountId).toBe(101);
+    expect(status.writeHold).toBe("none");
+    expect(current.secrets.stored?.accountId).toBe(101);
+  });
+
   it("records the account when me answers with a list", async () => {
     current = await harness({}, { enabled: true });
     current.server.enqueueGraphql({
       status: 200,
-      body: JSON.stringify({ data: { me: [{ username: "Reader" }] } }),
+      body: JSON.stringify({ data: { me: [{ id: 101, username: "Reader" }] } }),
     });
 
     const status = await current.adapter.signIn();
 
-    expect(status).toEqual({ enabled: true, signedIn: true, username: "Reader", error: null });
+    expect(status).toEqual(
+      makeHardcoverStatus({
+        enabled: true,
+        signedIn: true,
+        username: "Reader",
+        accountId: 101,
+        verifiedAccountId: 101,
+      }),
+    );
     expect(current.secrets.stored?.username).toBe("Reader");
   });
 
-  it("adopts a renamed account from a list-shaped probe", async () => {
+  it("adopts a renamed account without pausing when the id is stable", async () => {
     current = await harness({}, { enabled: true });
     await current.adapter.signIn();
     current.server.enqueueGraphql({
       status: 200,
-      body: JSON.stringify({ data: { me: [{ username: "Renamed" }] } }),
+      body: JSON.stringify({ data: { me: [{ id: 101, username: "Renamed" }] } }),
     });
 
     const status = await current.adapter.status();
 
     expect(status.username).toBe("Renamed");
     expect(status.error).toBeNull();
+    expect(status.writeHold).toBe("none");
+    expect(status.accountId).toBe(101);
+    expect(status.verifiedAccountId).toBe(101);
     expect(current.secrets.stored?.username).toBe("Renamed");
+  });
+
+  it("pauses automatic writes when the probe answers with a different account id", async () => {
+    current = await harness({}, { enabled: true });
+    await current.adapter.signIn();
+    const epochBefore = current.adapter.identityEpoch;
+    current.server.enqueueGraphql({
+      status: 200,
+      body: JSON.stringify({ data: { me: [{ id: 202, username: "SomeoneElse" }] } }),
+    });
+
+    const status = await current.adapter.status();
+
+    expect(status.verifiedAccountId).toBe(202);
+    expect(status.writeHold).toBe("different_account");
+    expect(status.error).toBeNull();
+    expect(current.adapter.identityEpoch).toBe(epochBefore + 1);
+    expect(await current.adapter.isAccountOwner()).toBe(false);
+  });
+
+  it("holds writes while the identity cannot be verified", async () => {
+    current = await harness({}, { enabled: true });
+    await current.adapter.signIn();
+    current.server.enqueueGraphql({
+      status: 200,
+      body: JSON.stringify({ data: { me: [{ username: "Reader" }] } }),
+    });
+
+    const status = await current.adapter.status();
+
+    expect(status.verifiedAccountId).toBeNull();
+    expect(status.writeHold).toBe("unverified");
+    expect(status.error).toContain("Could not verify which Hardcover account is signed in");
+    expect(await current.adapter.isAccountOwner()).toBe(false);
+    expect(current.secrets.stored).not.toBeNull();
   });
 
   it("keeps the account name null when me comes back empty", async () => {
@@ -339,7 +431,9 @@ describe("HardcoverAdapter", () => {
 
     const status = await current.adapter.signIn();
 
-    expect(status).toEqual({ enabled: true, signedIn: true, username: null, error: null });
+    expect(status).toEqual(
+      makeHardcoverStatus({ enabled: true, signedIn: true, writeHold: "unverified" }),
+    );
     expect(current.secrets.stored?.username).toBeNull();
   });
 });

@@ -5,21 +5,16 @@ import {
   PROBE_INTERVAL_MS,
   REFRESH_SKEW_MS,
 } from "./hardcoverConstants";
-import {
-  SignInCancelledError,
-  beginSignIn,
-  errorDetail,
-  exchangeCode,
-  isConfiguredClientId,
-  messageOf,
-  postToken,
-} from "./hardcoverAuth";
+import { errorDetail, messageOf, postToken } from "./hardcoverAuth";
+import { SignInFlow } from "./hardcoverSignIn";
 import type {
   HardcoverAdapterDeps,
   HardcoverCredentials,
   HardcoverEndpoints,
   HardcoverStatus,
+  TokenIdentity,
 } from "./hardcoverTypes";
+import { AccountIdentity, readMeProfile, type MeProfile } from "./hardcoverIdentity";
 
 /**
  * The Hardcover client (ADR 0025): status, single-flight refresh, and the
@@ -60,45 +55,49 @@ interface TokenPayload {
   expires_in?: unknown;
 }
 
-interface MeProfile {
-  username: string | null;
-  onboarded: boolean | null;
-}
-
-/**
- * `me` is a list in Hardcover's schema (`[users!]!`), while older answers
- * looked like an object: accept both and keep null on an empty result
- * (exoshelf-qcax.7).
- */
-function readMeProfile(data: { me?: unknown }): MeProfile {
-  const me = Array.isArray(data.me) ? data.me[0] : data.me;
-  const profile = me as { username?: unknown; onboarded?: unknown } | null | undefined;
-  const username = profile?.username;
-  return {
-    username: typeof username === "string" && username.trim().length > 0 ? username : null,
-    onboarded: typeof profile?.onboarded === "boolean" ? profile.onboarded : null,
-  };
-}
-
-function readMeUsername(data: { me?: unknown }): string | null {
-  return readMeProfile(data).username;
-}
-
 export class HardcoverAdapter {
   private readonly deps: HardcoverAdapterDeps;
   private readonly clientId: string;
   private readonly endpoints: HardcoverEndpoints;
   private readonly now: () => number;
   private refreshInFlight: Promise<HardcoverCredentials> | null = null;
-  private signInInFlight: Promise<HardcoverStatus> | null = null;
-  private signInAbort: AbortController | null = null;
   private lastProbeAt: number | null = null;
+  private readonly identity: AccountIdentity;
+  private readonly signInFlow: SignInFlow;
 
   constructor(deps: HardcoverAdapterDeps) {
     this.deps = deps;
     this.clientId = deps.clientId ?? HARDCOVER_CLIENT_ID;
     this.endpoints = { ...HARDCOVER_ENDPOINTS, ...deps.endpoints };
     this.now = deps.now ?? Date.now;
+    this.identity = new AccountIdentity(() => this.deps.onIdentityChanged?.());
+    this.signInFlow = new SignInFlow({
+      clientId: this.clientId,
+      endpoints: this.endpoints,
+      state: this.deps.state,
+      secrets: this.deps.secrets,
+      fetch: this.deps.fetch,
+      openExternal: this.deps.openExternal,
+      identity: this.identity,
+      requireEnabled: () => this.requireEnabled(),
+      parseToken: (payload, previous) => this.parseTokenResponse(payload, previous),
+      fetchProfile: (credentials, signal) => this.fetchProfile(credentials, signal),
+    });
+  }
+
+  /** Monotonic epoch that changes whenever the verified identity changes. */
+  get identityEpoch(): number {
+    return this.identity.identityEpoch;
+  }
+
+  /** The verified account id of the stored token, or null while unverified. */
+  get verifiedIdentity(): number | null {
+    return this.identity.verifiedIdentity;
+  }
+
+  /** True when the verified account owns this device's held Hardcover work. */
+  isAccountOwner(): Promise<boolean> {
+    return this.identity.isOwner(this.deps.state);
   }
 
   /**
@@ -111,11 +110,13 @@ export class HardcoverAdapter {
     const state = await this.deps.state.read();
     const credentials = await this.deps.secrets.load();
     if (credentials === null) {
+      this.identity.setVerified(null);
       if (state.signedIn) {
         return this.deps.state.setSession({
           signedIn: false,
           username: null,
           error: LOST_TOKEN_ERROR,
+          accountId: null,
         });
       }
       return state;
@@ -134,7 +135,14 @@ export class HardcoverAdapter {
       return { ...current, signedIn: true, username: current.username };
     }
     if (this.shouldProbe()) await this.probe(credentials);
-    const after = await this.deps.state.read();
+    let after = await this.deps.state.read();
+    // A verified account with nothing held and no binding (a legacy install
+    // whose probe just verified it, or a fresh device) binds here, so the
+    // "sign in once more" state never outlives the verification that could
+    // clear it (exoshelf-8sfi.1).
+    if (await this.identity.bindIfUnbound(after, this.deps.state)) {
+      after = await this.deps.state.read();
+    }
     return { ...after, signedIn: after.signedIn, username: after.username };
   }
 
@@ -149,34 +157,41 @@ export class HardcoverAdapter {
    * an abandoned attempt never blocks a retry.
    */
   async signIn(): Promise<HardcoverStatus> {
-    await this.requireEnabled();
-    while (this.signInInFlight !== null) await this.cancelPendingSignIn();
-    const abort = new AbortController();
-    this.signInAbort = abort;
-    const run: Promise<HardcoverStatus> = this.runSignIn(abort.signal).finally(() => {
-      if (this.signInInFlight === run) {
-        this.signInInFlight = null;
-        this.signInAbort = null;
-      }
-    });
-    this.signInInFlight = run;
-    return run;
+    return this.signInFlow.signIn();
   }
 
   /**
-   * Forget the token and the account name; the switch and links stay. The
-   * account-specific match cache is forgotten too, but a failure there must
-   * not block the local sign-out.
+   * Forget the token and the account name; the switch, links, and the device
+   * binding stay (the binding is what recognizes the same account again).
+   * The account-specific match cache is forgotten too, but a failure there
+   * must not block the local sign-out.
    */
   async signOut(): Promise<HardcoverStatus> {
-    await this.cancelPendingSignIn();
+    await this.signInFlow.cancelPendingSignIn();
+    this.identity.setVerified(null);
     await this.deps.secrets.clear();
     try {
       await this.deps.clearAccountCache?.();
     } catch {
-      // The token is already gone; the cached rating/status is cosmetic.
+      // The token is already gone; the cached rating/status is cosmetic, and
+      // account scoping keeps it invisible to a different account.
     }
-    return this.deps.state.setSession({ signedIn: false, username: null, error: null });
+    return this.deps.state.setSession({
+      signedIn: false,
+      username: null,
+      error: null,
+      accountId: null,
+    });
+  }
+
+  /** The one-time legacy prompt's confirm action: bind and adopt held work. */
+  confirmAccount(): Promise<HardcoverStatus> {
+    return this.identity.confirm(this.deps.state);
+  }
+
+  /** Decline the legacy ownership prompt; the held work stays held. */
+  declineAccount(): Promise<HardcoverStatus> {
+    return this.identity.decline(this.deps.state);
   }
 
   /** One bearer-authenticated GraphQL request; refused while the switch is off. */
@@ -193,77 +208,6 @@ export class HardcoverAdapter {
     return this.readData<T>(response);
   }
 
-  private async runSignIn(signal: AbortSignal): Promise<HardcoverStatus> {
-    let saved = false;
-    try {
-      if (!isConfiguredClientId(this.clientId)) {
-        throw new Error(
-          "Hardcover sign-in is not configured in this build. Add the app's client id.",
-        );
-      }
-      const { code, verifier, redirectUri } = await beginSignIn({
-        endpoints: this.endpoints,
-        clientId: this.clientId,
-        openExternal: this.deps.openExternal,
-        signal,
-      });
-      this.throwIfSignInCancelled(signal);
-      const payload = await exchangeCode({
-        endpoints: this.endpoints,
-        clientId: this.clientId,
-        fetch: this.deps.fetch,
-        code,
-        verifier,
-        redirectUri,
-        signal,
-      });
-      this.throwIfSignInCancelled(signal);
-      const credentials = this.parseTokenResponse(payload, null);
-      const profile = await this.fetchProfile(credentials, signal);
-      this.throwIfSignInCancelled(signal);
-      if (profile.onboarded === false) {
-        throw new Error(
-          "Finish setting up your Hardcover account in hardcover.app, then sign in again.",
-        );
-      }
-      const username = profile.username;
-      const stored = { ...credentials, username };
-      await this.deps.secrets.save(stored);
-      saved = true;
-      this.throwIfSignInCancelled(signal);
-      const status = await this.deps.state.setSession({
-        signedIn: true,
-        username,
-        error: null,
-      });
-      if (signal.aborted) return this.clearCancelledSignIn(true);
-      return status;
-    } catch (error) {
-      if (error instanceof SignInCancelledError || signal.aborted) {
-        return this.clearCancelledSignIn(saved);
-      }
-      const message = messageOf(error);
-      await this.deps.state.setSession({ signedIn: false, username: null, error: message });
-      throw error;
-    }
-  }
-
-  private async cancelPendingSignIn(): Promise<void> {
-    const pending = this.signInInFlight;
-    if (pending === null) return;
-    this.signInAbort?.abort();
-    await pending.catch(() => undefined);
-  }
-
-  private async clearCancelledSignIn(clearSaved: boolean): Promise<HardcoverStatus> {
-    if (clearSaved) await this.deps.secrets.clear();
-    return this.deps.state.setSession({ signedIn: false, username: null, error: null });
-  }
-
-  private throwIfSignInCancelled(signal: AbortSignal): void {
-    if (signal.aborted) throw new SignInCancelledError();
-  }
-
   private async fetchProfile(
     credentials: HardcoverCredentials,
     signal: AbortSignal,
@@ -277,7 +221,7 @@ export class HardcoverAdapter {
       );
       return readMeProfile(data);
     } catch {
-      return { username: null, onboarded: null };
+      return { id: null, username: null, onboarded: null };
     }
   }
 
@@ -335,13 +279,24 @@ export class HardcoverAdapter {
       );
       throw new Error(`Hardcover request failed (${response.status})`);
     }
-    const next = this.parseTokenResponse(await response.json(), credentials.username);
+    const next = this.parseTokenResponse(await response.json(), {
+      username: credentials.username,
+      // A refresh keeps the token's account; the next probe re-verifies it.
+      accountId: credentials.accountId,
+    });
     // Store the rotated pair before the old one is dropped.
     await this.deps.secrets.save(next);
     return next;
   }
 
-  /** A successful probe clears a stale connection error and adopts a new name. */
+  /**
+   * A successful probe re-verifies identity by the stable account id, adopts
+   * a renamed account (display data only — never a continuity signal), and
+   * clears a stale connection error. An id-less answer drops the verification
+   * so automatic writes hold until identity is confirmed again; a transport
+   * or server failure only records a connection error, because the last
+   * verified identity still stands until it can be re-confirmed.
+   */
   private async probe(credentials: HardcoverCredentials): Promise<void> {
     this.lastProbeAt = this.now();
     let current = credentials;
@@ -356,7 +311,9 @@ export class HardcoverAdapter {
     try {
       response = await this.request(current, ME_QUERY);
     } catch (error) {
-      await this.recordConnectionError(`Could not reach Hardcover: ${messageOf(error)}`);
+      await this.recordConnectionError(
+        `Could not reach Hardcover to confirm the sign-in: ${messageOf(error)}`,
+      );
       return;
     }
     if (response.status === 401) {
@@ -369,7 +326,9 @@ export class HardcoverAdapter {
       try {
         response = await this.request(current, ME_QUERY);
       } catch (error) {
-        await this.recordConnectionError(`Could not reach Hardcover: ${messageOf(error)}`);
+        await this.recordConnectionError(
+          `Could not reach Hardcover to confirm the sign-in: ${messageOf(error)}`,
+        );
         return;
       }
     }
@@ -378,24 +337,59 @@ export class HardcoverAdapter {
       if (response.status === 401 || response.status === 403) {
         await this.dropSession(REVOKED_ERROR);
       } else {
-        await this.recordConnectionError(`Could not reach Hardcover (${response.status}).`);
+        await this.recordConnectionError(
+          `Could not reach Hardcover to confirm the sign-in (${response.status}).`,
+        );
       }
       return;
     }
 
+    let profile: MeProfile;
     try {
-      const data = await this.readData<{ me?: unknown }>(response);
-      const username = readMeUsername(data) ?? current.username;
-      const state = await this.deps.state.read();
-      if (username !== current.username) {
-        await this.deps.secrets.save({ ...current, username });
-      }
-      if (!state.signedIn || state.username !== username || state.error !== null) {
-        await this.deps.state.setSession({ signedIn: true, username, error: null });
-      }
+      profile = readMeProfile(await this.readData<{ me?: unknown }>(response));
     } catch {
       // A malformed probe response leaves the sign-in as it was.
+      return;
     }
+    if (profile.id === null) {
+      await this.recordVerificationFailure(new Error("Hardcover did not report the account id."));
+      return;
+    }
+    this.identity.setVerified(profile.id);
+    const username = profile.username ?? current.username;
+    const state = await this.deps.state.read();
+    if (username !== current.username || current.accountId !== profile.id) {
+      await this.deps.secrets.save({ ...current, username, accountId: profile.id });
+    }
+    if (
+      !state.signedIn ||
+      state.username !== username ||
+      state.error !== null ||
+      state.verifiedAccountId !== profile.id
+    ) {
+      await this.deps.state.setSession({
+        signedIn: true,
+        username,
+        error: null,
+        accountId: profile.id,
+      });
+    }
+  }
+
+  /** The identity can no longer be verified: writes hold with a reason. */
+  private async recordVerificationFailure(error: unknown): Promise<void> {
+    this.identity.setVerified(null);
+    const message =
+      error instanceof Error && error.message.trim() !== ""
+        ? `Could not verify which Hardcover account is signed in (${messageOf(error)}); automatic syncing is paused.`
+        : "Could not verify which Hardcover account is signed in; automatic syncing is paused.";
+    const state = await this.deps.state.read();
+    await this.deps.state.setSession({
+      signedIn: state.signedIn,
+      username: state.username,
+      error: message,
+      accountId: null,
+    });
   }
 
   private shouldProbe(): boolean {
@@ -414,11 +408,15 @@ export class HardcoverAdapter {
   }
 
   private async dropSession(error: string): Promise<void> {
+    this.identity.setVerified(null);
     await this.deps.secrets.clear();
-    await this.deps.state.setSession({ signedIn: false, username: null, error });
+    await this.deps.state.setSession({ signedIn: false, username: null, error, accountId: null });
   }
 
-  private parseTokenResponse(payload: unknown, username: string | null): HardcoverCredentials {
+  private parseTokenResponse(
+    payload: unknown,
+    previous: TokenIdentity | null,
+  ): HardcoverCredentials {
     const token = (payload ?? {}) as TokenPayload;
     if (typeof token.access_token !== "string" || token.access_token.length === 0) {
       throw new Error("Hardcover sign-in failed: the token response had no access token.");
@@ -434,7 +432,8 @@ export class HardcoverAdapter {
       accessToken: token.access_token,
       refreshToken: token.refresh_token,
       expiresAt: this.now() + expiresIn * 1000,
-      username,
+      username: previous?.username ?? null,
+      accountId: previous?.accountId ?? null,
     };
   }
 

@@ -56,8 +56,9 @@ pub struct ProviderMatch {
 }
 
 /// The reader's rating, status, and (read sync) latest position on the
-/// provider, cached with the match (`provider_match_cache.user_book`). The
-/// position fields default so cached rows written before slice 5 still parse.
+/// provider, cached per account (`provider_user_book_cache`, migration 0035).
+/// The position fields default so cached rows written before slice 5 still
+/// parse.
 #[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderUserBook {

@@ -17,24 +17,25 @@ import {
 } from "./factories";
 import { hardcoverStatusMock, invokeMock, mockInvoke, pickBookFileMock } from "./mocks/bridge";
 
-const OFF: HardcoverStatus = {
+import { makeHardcoverStatus } from "./factories";
+const OFF: HardcoverStatus = makeHardcoverStatus({
   enabled: false,
   signedIn: false,
   username: null,
   error: null,
-};
-const ON_SIGNED_OUT: HardcoverStatus = {
+});
+const ON_SIGNED_OUT: HardcoverStatus = makeHardcoverStatus({
   enabled: true,
   signedIn: false,
   username: null,
   error: null,
-};
-const SIGNED_IN: HardcoverStatus = {
+});
+const SIGNED_IN: HardcoverStatus = makeHardcoverStatus({
   enabled: true,
   signedIn: true,
   username: "Reader",
   error: null,
-};
+});
 
 function renderHistory(
   history: ReturnType<typeof makeReadingHistoryBook>[],

@@ -10,6 +10,7 @@ import { IssuedPaths } from "../../../electron/main/ipcPolicy";
 import type { StorageDirs } from "../../../electron/main/storageSizing";
 import { IPC_CHANNELS, MAX_CLIPBOARD_TEXT_BYTES } from "../../../electron/shared/pathSchema";
 import type { StorageReport } from "../../../electron/shared/storageReport";
+import { makeHardcoverStatus } from "../factories";
 
 /**
  * What each registered channel does once the sender is admitted: the
@@ -59,9 +60,13 @@ function harness(storageDirs: StorageDirs = STORAGE_DIRS) {
   const shell = { showItemInFolder: vi.fn(), openPath: vi.fn(async () => "") };
   const clipboard = { writeText: vi.fn() };
   const hardcover = {
-    status: vi.fn(async () => ({ enabled: false, signedIn: false, username: null, error: null })),
-    signIn: vi.fn(async () => ({ enabled: true, signedIn: true, username: "Reader", error: null })),
-    signOut: vi.fn(async () => ({ enabled: true, signedIn: false, username: null, error: null })),
+    status: vi.fn(async () => makeHardcoverStatus()),
+    signIn: vi.fn(async () =>
+      makeHardcoverStatus({ enabled: true, signedIn: true, username: "Reader" }),
+    ),
+    signOut: vi.fn(async () => makeHardcoverStatus({ enabled: true })),
+    confirmAccount: vi.fn(async () => makeHardcoverStatus()),
+    declineAccount: vi.fn(async () => makeHardcoverStatus()),
     matchBook: vi.fn(async (): Promise<{ outcome: "not-found" }> => ({ outcome: "not-found" })),
     searchBooks: vi.fn(async () => ({ candidates: [] })),
     acceptMatch: vi.fn(async () => ({})),
@@ -167,6 +172,8 @@ describe("open sync folder channel (data-management spec)", () => {
         status: vi.fn(),
         signIn: vi.fn(),
         signOut: vi.fn(),
+        confirmAccount: vi.fn(),
+        declineAccount: vi.fn(),
         matchBook: vi.fn(),
         searchBooks: vi.fn(),
         acceptMatch: vi.fn(),

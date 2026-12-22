@@ -2,9 +2,9 @@
 
 SQLite (bundled, via SQLx) at a single file path. Migrations live in
 `sidecar/migrations/` and are embedded at compile time with
-`sqlx::migrate!`; they run automatically in `db::connection::init_pool`,
-so a clean database always converges to the current schema. Add numbered
-`.sql` files; never create schema procedurally at runtime.
+`sqlx::migrate!`; they run automatically in `db::connection::init_pool`, so a
+clean database always converges to the current schema. Add numbered `.sql`
+files; never create schema procedurally at runtime.
 
 Location: OS app-data dir (`exoshelf.db`) unless `TEST_DATABASE_PATH` is
 set. Timestamps are RFC 3339 TEXT (`strftime('%Y-%m-%dT%H:%M:%fZ','now')`)
@@ -228,14 +228,14 @@ books keep their own `book_records` row, file rows, progress, and annotations.
   status, queued page turn, stored match) onto its linked edition; progress never
   moves, the pair must be linked, and a same-provider target is a conflict.
 
-## Provider match cache (migration 0034)
+## Provider match and user book caches (migrations 0034–0035)
 
-`provider_match_cache` (`edition_id`, `facts` JSON, `cover_path`,
-`user_book`, `updated_at`) and `provider_match_miss` (`checked_at`)
-key on `(book_uid, provider)`, FK `book_records` with cascade, never in the sync
-folder. Accepting a match clears the miss; unlink deletes the match and stamps a
-new miss. `provider_match_cache.cover_path` counts as a referenced cover for the
-artwork-cache sweep; `book_provider_links` keeps its shape and uniqueness rules.
+`provider_match_cache` (`edition_id`, `facts` JSON, `cover_path`, `updated_at`) and
+`provider_match_miss` (`checked_at`) key on `(book_uid, provider)`, FK `book_records`
+with cascade, never in the sync folder; a match clears the miss, unlink stamps a new
+one, and `cover_path` is a referenced cover for the sweep.
+`provider_user_book_cache` (migration 0035) holds the reader's remote entry per
+`(book_uid, provider, account_id)`, scoped to the verified account; `0` = held.
 
 ## Reset, Forget, and the book trash (migration 0022)
 

@@ -9,12 +9,14 @@ import {
   stringOrNull,
   type HardcoverFixtureScenario,
   type HardcoverFixtureSnapshot,
+  type HardcoverFixtureUserBook,
   type NormalizedBook,
   type NormalizedRead,
   type NormalizedUserBook,
 } from "./fixtureModel";
 
 export type {
+  HardcoverFixtureAccount,
   HardcoverFixtureBook,
   HardcoverFixtureEdition,
   HardcoverFixtureRead,
@@ -24,6 +26,9 @@ export type {
   HardcoverFixtureSnapshot,
   NormalizedUserBook,
 } from "./fixtureModel";
+
+/** The account id the single-account shorthand gets. */
+export const DEFAULT_FIXTURE_ACCOUNT_ID = 101;
 
 function operationOf(query: string): string {
   const named = /\b(?:query|mutation)\s+(\w+)/.exec(query);
@@ -40,62 +45,143 @@ function fail(message: string): GraphqlReply {
   return { status: 200, body: { errors: [{ message }] } };
 }
 
+interface FixtureAccount {
+  id: number;
+  username: string;
+  userBooks: NormalizedUserBook[];
+}
+
 export class HardcoverFixtureState {
-  private username = "Reader";
+  private accounts: FixtureAccount[] = [];
+  private activeAccountId = DEFAULT_FIXTURE_ACCOUNT_ID;
   private books: NormalizedBook[] = [];
-  private userBooks: NormalizedUserBook[] = [];
   private nextUserBookId = 5000;
   private nextReadId = 7000;
 
   reset(scenario: HardcoverFixtureScenario): void {
-    this.username = scenario.username ?? "Reader";
+    this.pendingAccountId = null;
     this.books = (scenario.books ?? []).map(normalizeBook);
-    this.userBooks = [];
+    this.accounts = [];
+    this.nextUserBookId = 5000;
+    this.nextReadId = 7000;
+    if ((scenario.accounts ?? []).length > 0) {
+      for (const account of scenario.accounts ?? []) {
+        this.accounts.push({
+          id: account.id,
+          username: account.username,
+          userBooks: [],
+        });
+        this.seedUserBooks(account.id, account.userBooks ?? []);
+      }
+      this.activeAccountId = scenario.accounts![0]!.id;
+    } else {
+      this.accounts.push({
+        id: DEFAULT_FIXTURE_ACCOUNT_ID,
+        username: scenario.username ?? "Reader",
+        userBooks: [],
+      });
+      this.activeAccountId = DEFAULT_FIXTURE_ACCOUNT_ID;
+      this.seedUserBooks(DEFAULT_FIXTURE_ACCOUNT_ID, scenario.userBooks ?? []);
+    }
+  }
+
+  private seedUserBooks(accountId: number, seeds: HardcoverFixtureUserBook[]): void {
+    const account = this.account(accountId);
+    for (const seed of seeds) {
+      account.userBooks.push(this.seedUserBook(seed));
+    }
+  }
+
+  private seedUserBook(seed: HardcoverFixtureUserBook): NormalizedUserBook {
     let maxUserBookId = 4999;
     let maxReadId = 6999;
-    for (const seed of scenario.userBooks ?? []) {
-      const id = seed.id ?? ++maxUserBookId;
-      maxUserBookId = Math.max(maxUserBookId, id);
-      const reads = (seed.reads ?? []).map((read) => {
-        const readId = read.id ?? ++maxReadId;
-        maxReadId = Math.max(maxReadId, readId);
-        return {
-          id: readId,
-          editionId: read.editionId ?? null,
-          progress: read.progress ?? null,
-          progressPages: read.progressPages ?? null,
-          startedAt: read.startedAt ?? null,
-          finishedAt: read.finishedAt ?? null,
-        };
-      });
-      this.userBooks.push({
-        id,
-        bookId: seed.bookId,
-        editionId: seed.editionId ?? reads[0]?.editionId ?? null,
-        statusId: statusIdFromSeed(seed.status, seed.statusId),
-        rating: seed.rating ?? null,
-        reads,
-      });
+    for (const account of this.accounts) {
+      for (const userBook of account.userBooks) {
+        maxUserBookId = Math.max(maxUserBookId, userBook.id);
+        for (const read of userBook.reads) maxReadId = Math.max(maxReadId, read.id);
+      }
     }
-    this.nextUserBookId = maxUserBookId + 1;
-    this.nextReadId = maxReadId + 1;
+    const id = seed.id ?? maxUserBookId + 1;
+    const reads = (seed.reads ?? []).map((read) => ({
+      id: read.id ?? ++maxReadId,
+      editionId: read.editionId ?? null,
+      progress: read.progress ?? null,
+      progressPages: read.progressPages ?? null,
+      startedAt: read.startedAt ?? null,
+      finishedAt: read.finishedAt ?? null,
+    }));
+    return {
+      id,
+      bookId: seed.bookId,
+      editionId: seed.editionId ?? reads[0]?.editionId ?? null,
+      statusId: statusIdFromSeed(seed.status, seed.statusId),
+      rating: seed.rating ?? null,
+      reads,
+    };
+  }
+
+  /** The account the next authorization-code grant will sign in. */
+  switchAccount(accountId: number): void {
+    if (!this.accounts.some((account) => account.id === accountId)) {
+      throw new Error(`fixture Hardcover has no account ${accountId}`);
+    }
+    this.pendingAccountId = accountId;
+  }
+
+  private pendingAccountId: number | null = null;
+
+  /** The authorization-code grant activates the account chosen for it. */
+  activatePendingAccount(): void {
+    if (this.pendingAccountId !== null) {
+      this.activeAccountId = this.pendingAccountId;
+      this.pendingAccountId = null;
+    }
+  }
+
+  renameActive(username: string): void {
+    this.activeAccount().username = username;
+  }
+
+  private account(accountId: number): FixtureAccount {
+    const account = this.accounts.find((candidate) => candidate.id === accountId);
+    if (account === undefined) throw new Error(`fixture Hardcover has no account ${accountId}`);
+    return account;
+  }
+
+  private activeAccount(): FixtureAccount {
+    return this.account(this.activeAccountId);
   }
 
   snapshot(): HardcoverFixtureSnapshot {
     return {
-      userBooks: this.userBooks.map((userBook) => ({
+      userBooks: this.activeAccount().userBooks.map((userBook) => ({
         ...userBook,
         reads: userBook.reads.map((read) => ({ ...read })),
       })),
     };
   }
 
+  /** The active account's entry for one book (the previous assertion shape). */
   userBookFor(bookId: number): NormalizedUserBook | null {
-    return this.userBooks.find((userBook) => userBook.bookId === bookId) ?? null;
+    return this.userBookForAccount(this.activeAccountId, bookId);
+  }
+
+  /** One account's entry for one book: what that account received. */
+  userBookForAccount(accountId: number, bookId: number): NormalizedUserBook | null {
+    return this.account(accountId).userBooks.find((userBook) => userBook.bookId === bookId) ?? null;
+  }
+
+  /** Every entry one account holds: the write record journeys assert on. */
+  userBooksOf(accountId: number): NormalizedUserBook[] {
+    return this.account(accountId).userBooks.map((userBook) => ({
+      ...userBook,
+      reads: userBook.reads.map((read) => ({ ...read })),
+    }));
   }
 
   removeUserBooks(bookId: number): void {
-    this.userBooks = this.userBooks.filter((userBook) => userBook.bookId !== bookId);
+    const account = this.activeAccount();
+    account.userBooks = account.userBooks.filter((userBook) => userBook.bookId !== bookId);
   }
 
   private bookRow(book: NormalizedBook, baseUrl: string): Record<string, unknown> {
@@ -182,10 +268,10 @@ export class HardcoverFixtureState {
     };
   }
 
-  private readerRows(bookId: number): Record<string, unknown>[] {
+  private readerRows(accountId: number, bookId: number): Record<string, unknown>[] {
     const book = this.books.find((candidate) => candidate.id === bookId);
-    return this.userBooks
-      .filter((userBook) => userBook.bookId === bookId)
+    return this.account(accountId)
+      .userBooks.filter((userBook) => userBook.bookId === bookId)
       .map((userBook) => {
         const openRead = [...userBook.reads]
           .filter((read) => read.finishedAt === null)
@@ -213,7 +299,7 @@ export class HardcoverFixtureState {
       rating: hasOwn(object, "rating") ? numberOrNull(object.rating) : null,
       reads: [],
     };
-    this.userBooks.push(userBook);
+    this.activeAccount().userBooks.push(userBook);
     return { error: null, id: userBook.id, user_book: this.mutationUserBook(userBook) };
   }
 
@@ -222,7 +308,9 @@ export class HardcoverFixtureState {
     object: Record<string, unknown>,
   ): Record<string, unknown> {
     const userBook =
-      id === null ? undefined : this.userBooks.find((candidate) => candidate.id === id);
+      id === null
+        ? undefined
+        : this.activeAccount().userBooks.find((candidate) => candidate.id === id);
     if (userBook === undefined) return { error: "user book not found", id: null, user_book: null };
     if (hasOwn(object, "status_id")) userBook.statusId = numberOrNull(object.status_id);
     if (hasOwn(object, "rating")) userBook.rating = numberOrNull(object.rating);
@@ -237,7 +325,7 @@ export class HardcoverFixtureState {
     const userBook =
       userBookId === null
         ? undefined
-        : this.userBooks.find((candidate) => candidate.id === userBookId);
+        : this.activeAccount().userBooks.find((candidate) => candidate.id === userBookId);
     if (userBook === undefined) {
       return { error: "user book not found", id: null, user_book_read: null };
     }
@@ -262,7 +350,7 @@ export class HardcoverFixtureState {
   }
 
   private updateRead(id: number | null, object: Record<string, unknown>): Record<string, unknown> {
-    for (const userBook of this.userBooks) {
+    for (const userBook of this.activeAccount().userBooks) {
       const read =
         id === null ? undefined : userBook.reads.find((candidate) => candidate.id === id);
       if (read === undefined) continue;
@@ -295,7 +383,15 @@ export class HardcoverFixtureState {
     const bookRow = (book: NormalizedBook) => this.bookRow(book, baseUrl);
     switch (operation) {
       case "Me":
-        return ok({ me: [{ username: this.username }] });
+        return ok({
+          me: [
+            {
+              id: this.activeAccountId,
+              username: this.activeAccount().username,
+              onboarded: true,
+            },
+          ],
+        });
       case "SearchIds": {
         const words = String(variables.q ?? "")
           .toLowerCase()
@@ -339,7 +435,13 @@ export class HardcoverFixtureState {
       case "ReaderUserBook":
       case "ReaderProgress": {
         const bookId = numberOrNull(variables.bookId);
-        return ok({ me: [{ user_books: bookId === null ? [] : this.readerRows(bookId) }] });
+        return ok({
+          me: [
+            {
+              user_books: bookId === null ? [] : this.readerRows(this.activeAccountId, bookId),
+            },
+          ],
+        });
       }
       case "InsertProgressUserBook":
       case "InsertStatusUserBook":

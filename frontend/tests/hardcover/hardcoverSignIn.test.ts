@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import { adapterWithBrowser, fakeBrowser, harness, type Harness } from "./adapterHarness";
+import { makeHardcoverStatus } from "../factories";
 
 describe("HardcoverAdapter sign-in", () => {
   let current: Harness | null = null;
@@ -29,18 +30,18 @@ describe("HardcoverAdapter sign-in", () => {
     browser = fakeBrowser();
     const second = adapter.signIn();
 
-    await expect(first).resolves.toEqual({
-      enabled: true,
-      signedIn: false,
-      username: null,
-      error: null,
-    });
-    await expect(second).resolves.toEqual({
-      enabled: true,
-      signedIn: true,
-      username: "Reader",
-      error: null,
-    });
+    await expect(first).resolves.toEqual(
+      makeHardcoverStatus({ enabled: true, writeHold: "unverified" }),
+    );
+    await expect(second).resolves.toEqual(
+      makeHardcoverStatus({
+        enabled: true,
+        signedIn: true,
+        username: "Reader",
+        accountId: 101,
+        verifiedAccountId: 101,
+      }),
+    );
     expect(openedUrls[1]).toBeDefined();
     expect(openedUrls[1]).not.toBe(openedUrls[0]);
     expect(current.secrets.stored?.username).toBe("Reader");
@@ -75,18 +76,18 @@ describe("HardcoverAdapter sign-in", () => {
     await tokenRequested;
     const second = adapter.signIn();
 
-    await expect(first).resolves.toEqual({
-      enabled: true,
-      signedIn: false,
-      username: null,
-      error: null,
-    });
-    await expect(second).resolves.toEqual({
-      enabled: true,
-      signedIn: true,
-      username: "Reader",
-      error: null,
-    });
+    await expect(first).resolves.toEqual(
+      makeHardcoverStatus({ enabled: true, writeHold: "unverified" }),
+    );
+    await expect(second).resolves.toEqual(
+      makeHardcoverStatus({
+        enabled: true,
+        signedIn: true,
+        username: "Reader",
+        accountId: 101,
+        verifiedAccountId: 101,
+      }),
+    );
   });
 
   it("rejects an account that has not finished Hardcover onboarding, then accepts a retry", async () => {
@@ -107,12 +108,15 @@ describe("HardcoverAdapter sign-in", () => {
     });
 
     const status = await current.adapter.signIn();
-    expect(status).toEqual({
-      enabled: true,
-      signedIn: true,
-      username: "Reader",
-      error: null,
-    });
+    expect(status).toEqual(
+      makeHardcoverStatus({
+        enabled: true,
+        signedIn: true,
+        username: "Reader",
+        accountId: 101,
+        verifiedAccountId: 101,
+      }),
+    );
   });
 
   it("cancels a pending sign-in on sign-out", async () => {
@@ -128,12 +132,7 @@ describe("HardcoverAdapter sign-in", () => {
     const status = await adapter.signOut();
 
     await expect(pending).resolves.toMatchObject({ signedIn: false, username: null });
-    expect(status).toEqual({
-      enabled: true,
-      signedIn: false,
-      username: null,
-      error: null,
-    });
+    expect(status).toEqual(makeHardcoverStatus({ enabled: true, writeHold: "unverified" }));
     expect(current.secrets.stored).toBeNull();
   });
 });

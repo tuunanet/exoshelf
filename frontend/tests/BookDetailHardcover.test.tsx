@@ -11,6 +11,7 @@ import type { HardcoverStatus } from "@/lib/bridge";
 import type { HardcoverMatchController } from "@/hooks/useHardcoverMatch";
 import type { HardcoverCandidate, HardcoverMatchState } from "../../electron/shared/hardcoverMatch";
 import { makeBook } from "./factories";
+import { makeHardcoverStatus } from "./factories";
 import {
   emitBridgeEvent,
   hardcoverAcceptMatchMock,
@@ -25,19 +26,19 @@ import {
 
 const BOOK_UID = "0123456789abcdef0123456789abcdef";
 
-const OFF: HardcoverStatus = { enabled: false, signedIn: false, username: null, error: null };
-const ON_SIGNED_OUT: HardcoverStatus = {
+const OFF: HardcoverStatus = makeHardcoverStatus();
+const ON_SIGNED_OUT: HardcoverStatus = makeHardcoverStatus({
   enabled: true,
   signedIn: false,
   username: null,
   error: null,
-};
-const SIGNED_IN: HardcoverStatus = {
+});
+const SIGNED_IN: HardcoverStatus = makeHardcoverStatus({
   enabled: true,
   signedIn: true,
   username: "Reader",
   error: null,
-};
+});
 
 const NO_MATCH: HardcoverMatchState = { match: null, missCheckedAt: null, userBook: null };
 

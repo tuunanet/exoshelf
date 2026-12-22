@@ -40,11 +40,14 @@ function parseCredentials(raw: unknown): HardcoverCredentials | null {
   if (typeof record.expiresAt !== "number" || !Number.isFinite(record.expiresAt)) return null;
   const username = record.username;
   if (username !== null && typeof username !== "string") return null;
+  // Pairs stored before identity verification existed carry no id.
+  const accountId = record.accountId;
   return {
     accessToken: record.accessToken,
     refreshToken: record.refreshToken,
     expiresAt: record.expiresAt,
     username: username ?? null,
+    accountId: typeof accountId === "number" && Number.isSafeInteger(accountId) ? accountId : null,
   };
 }
 

@@ -119,6 +119,39 @@ export const coreHardcoverScenario: HardcoverFixtureScenario = {
   userBooks: [],
 };
 
+/**
+ * Two fixture accounts for the A→B journeys (exoshelf-8sfi.1). Account A
+ * (101, "Reader") holds a reading entry; account B (202, "Elsewhere") is a
+ * clean second Hardcover account.
+ */
+export const twoAccountScenario: HardcoverFixtureScenario = {
+  books: [minimalBookFixture, minimalManualFixture, duneFixture],
+  accounts: [
+    {
+      id: 101,
+      username: "Reader",
+      userBooks: [
+        {
+          id: 5001,
+          bookId: minimalBookFixture.id,
+          editionId: 1001,
+          status: "reading",
+          rating: 4,
+          reads: [
+            {
+              id: 7001,
+              editionId: 1001,
+              progressPages: 30,
+              startedAt: "2026-01-01",
+            },
+          ],
+        },
+      ],
+    },
+    { id: 202, username: "Elsewhere", userBooks: [] },
+  ],
+};
+
 export const matchedLibraryScenario: HardcoverFixtureScenario = {
   username: "Reader",
   books: [minimalBookFixture, minimalManualFixture, duneFixture],

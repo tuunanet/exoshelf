@@ -13,12 +13,13 @@ import type { HardcoverStatus } from "@/lib/bridge";
 import { makeBook, makeBookFile } from "./factories";
 import { hardcoverStatusMock, invokeMock, mockInvoke, pickBookFileMock } from "./mocks/bridge";
 
-const OFF: HardcoverStatus = {
+import { makeHardcoverStatus } from "./factories";
+const OFF: HardcoverStatus = makeHardcoverStatus({
   enabled: false,
   signedIn: false,
   username: null,
   error: null,
-};
+});
 
 function renderDetail(
   state: Partial<AppState> = {},

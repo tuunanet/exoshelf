@@ -30,6 +30,8 @@ function matchingHandlers(): {
     status: vi.fn(),
     signIn: vi.fn(),
     signOut: vi.fn(),
+    confirmAccount: vi.fn(),
+    declineAccount: vi.fn(),
     matchBook: vi.fn(async () => ({ outcome: "not-found" as const })),
     searchBooks: vi.fn(async () => ({ candidates: [] })),
     acceptMatch: vi.fn(async () => ({})),

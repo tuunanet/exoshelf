@@ -45,6 +45,12 @@ export interface FakeHardcoverOptions {
   graphqlQueue?: Array<{ status: number; headers?: Record<string, string>; body?: string }>;
   /** Catalog answers for matching queries, tried after the one-shot queue. */
   graphqlResponder?: GraphqlResponder;
+  /**
+   * Called when an authorization-code grant issues a new token pair, before
+   * the answer is written; the fixture server uses it to activate the
+   * account that just signed in (exoshelf-8sfi.1).
+   */
+  onAuthorizationCode?: () => void;
 }
 
 interface TokenState {
@@ -174,6 +180,7 @@ export class FakeHardcoverServer {
         this.json(res, 400, { error: "invalid_grant" });
         return;
       }
+      this.options.onAuthorizationCode?.();
       this.refreshGeneration += 1;
       this.tokens = {
         access: `hc_at_${this.refreshGeneration}`,
@@ -247,7 +254,7 @@ export class FakeHardcoverServer {
       }
     }
     if (parsed.query?.includes("me")) {
-      this.json(res, 200, { data: { me: { username: "Reader" } } });
+      this.json(res, 200, { data: { me: { id: 101, username: "Reader" } } });
       return;
     }
     this.json(res, 200, { data: {} });

@@ -7,6 +7,28 @@ export interface HardcoverProgressDeps {
   now?: () => number;
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
+  /**
+   * The verified-account identity (exoshelf-8sfi.1). While absent (legacy
+   * tests) every drain runs; while present, a drain only runs when the
+   * verified account owns this device's held work, and an identity change
+   * mid-flight aborts the send without acknowledging the pending row.
+   */
+  identity?: ProgressIdentity;
+}
+
+export interface ProgressIdentity {
+  /** Monotonic epoch; changes whenever the verified account identity changes. */
+  epoch(): number;
+  /** True when the verified account owns this device's held work. */
+  isOwner(): Promise<boolean>;
+}
+
+/** Thrown when the verified identity changed mid-send: drop everything. */
+export class IdentityChangedError extends Error {
+  constructor() {
+    super("the verified Hardcover account changed during the send");
+    this.name = "IdentityChangedError";
+  }
 }
 
 export interface BookState {

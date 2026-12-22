@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import type { HardcoverFacts } from "../../../electron/shared/hardcoverMatch";
+import { HardcoverMatcher } from "../../../electron/main/hardcoverMatching";
 import { UID_A, UID_B, graphqlRequests, harness, seed, type Harness } from "./matchingHarness";
 
 describe("HardcoverMatcher manual matching", () => {
@@ -104,6 +105,29 @@ describe("HardcoverMatcher manual matching", () => {
       status: "Currently Reading",
       userBookId: 5000,
     });
+  });
+
+  it("drops a display read that lands after the verified account changed", async () => {
+    current = await harness({ library: { 42: [{ rating: 4.5, status: "Currently Reading" }] } });
+    let epoch = 0;
+    const matcher = new HardcoverMatcher({
+      graphql: async <T>(query: string, variables?: Record<string, unknown>): Promise<T> => {
+        const result = await current!.adapter.graphql<T>(query, variables);
+        // The verified account changes while the display read is in flight.
+        if (query.includes("ReaderUserBook")) epoch += 1;
+        return result;
+      },
+      fetch: (input, init) => fetch(input, init),
+      sidecar: current.sidecar,
+      identity: { epoch: () => epoch },
+    });
+
+    const userBook = await matcher.readUserBook({ bookUid: UID_A, hardcoverBookId: 42 });
+
+    expect(userBook).toMatchObject({ rating: 4.5, status: "Currently Reading" });
+    expect(
+      current.sidecar.calls.some((entry) => entry.method === "set_provider_match_user_book"),
+    ).toBe(false);
   });
 
   it("tolerates an object-shaped me from an older answer", async () => {

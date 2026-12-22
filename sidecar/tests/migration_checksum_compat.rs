@@ -113,7 +113,7 @@ async fn pre_rename_catalog_heals_checksums_and_applies_0034() -> anyhow::Result
     let versions: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM _sqlx_migrations")
         .fetch_one(&pool)
         .await?;
-    assert_eq!(versions, 34);
+    assert_eq!(versions, 35);
     drop(pool);
 
     let backups = fs::read_dir(tmp.path())?

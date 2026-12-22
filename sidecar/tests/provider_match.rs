@@ -185,6 +185,7 @@ async fn reset_clears_the_match_and_the_miss_together() {
 async fn user_book_rating_and_status_merge_into_the_match_state() {
     let (env, uid) = linked_env().await;
     env.set_match(&uid, 11, false).await;
+    env.set_verified_account(Some(101)).await;
 
     let first = env
         .call(
@@ -255,6 +256,7 @@ async fn user_book_rating_and_status_merge_into_the_match_state() {
 async fn removal_marker_round_trips_and_clears_on_rematch() {
     let (env, uid) = linked_env().await;
     env.set_match(&uid, 11, false).await;
+    env.set_verified_account(Some(101)).await;
 
     let marked = env
         .call(
@@ -310,6 +312,7 @@ async fn clearing_the_account_cache_keeps_matches_and_links() {
     env.scan().await;
     let epub = env.uid(".epub").await;
     let pdf = env.uid(".pdf").await;
+    env.set_verified_account(Some(101)).await;
     for (uid, remote_id) in [(&epub, "777"), (&pdf, "778")] {
         env.link_remote(uid, remote_id).await;
         env.set_match(uid, 11, false).await;
@@ -343,6 +346,13 @@ async fn clearing_the_account_cache_keeps_matches_and_links() {
             "sign-out keeps the provider link"
         );
     }
+    let leftover: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM provider_user_book_cache WHERE provider = ?1")
+            .bind(PROVIDER)
+            .fetch_one(&env.pool)
+            .await
+            .unwrap();
+    assert_eq!(leftover, 0, "every account's cached entries go");
 }
 
 /// The startup sweep removes an orphan cover beside a stored match cover and
