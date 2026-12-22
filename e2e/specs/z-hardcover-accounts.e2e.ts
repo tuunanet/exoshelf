@@ -158,9 +158,9 @@ test.describe("Hardcover account isolation", () => {
       timeout: 30000,
     });
 
-    const hold = page.getByTestId("hardcover-hold");
-    await expect(hold).toBeVisible();
-    await expect(hold).toContainText("Paused: a different Hardcover account is signed in");
+    const choice = page.getByTestId("hardcover-sync-choice");
+    await expect(choice).toContainText("Automatic syncing is paused until you choose");
+    await expect(page.getByTestId("hardcover-sync-destination")).toHaveText("Elsewhere (#202)");
     await expect(page.getByTestId("hardcover-legacy-prompt")).toHaveCount(0);
     await closeHardcoverSettings(page);
 
@@ -184,7 +184,9 @@ test.describe("Hardcover account isolation", () => {
       server.state.userBookForAccount(101, minimalBookFixture.id)?.reads[0]?.progressPages,
     ).toBe(30);
     await openHardcoverSettings(page);
-    await expect(page.getByTestId("hardcover-hold")).toContainText("Paused");
+    await expect(page.getByTestId("hardcover-sync-choice")).toContainText(
+      "Automatic syncing is paused until you choose",
+    );
     await signOutHardcover(page);
   });
 
@@ -236,7 +238,7 @@ test.describe("Hardcover account isolation", () => {
     await expect(page.getByTestId("hardcover-username")).toHaveText("Elsewhere", {
       timeout: 30000,
     });
-    await expect(page.getByTestId("hardcover-hold")).toBeVisible();
+    await expect(page.getByTestId("hardcover-sync-choice")).toBeVisible();
     await queueProgress(page, bookId, 60);
     await ensureLibrary(page);
 

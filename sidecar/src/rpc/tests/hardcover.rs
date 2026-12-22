@@ -20,7 +20,8 @@ async fn hardcover_status_answers_through_the_json_rpc_line() {
     assert_eq!(
         response["result"],
         json!({"enabled": false, "signedIn": false, "username": null, "error": null,
-               "accountId": null, "verifiedAccountId": null, "writeHold": "unverified"})
+               "accountId": null, "verifiedAccountId": null, "writeHold": "unverified",
+               "syncChoice": null})
     );
 }
 
@@ -36,7 +37,8 @@ async fn hardcover_switch_and_session_persist_in_the_local_database() {
     assert_eq!(
         initial,
         json!({"enabled": false, "signedIn": false, "username": null, "error": null,
-               "accountId": null, "verifiedAccountId": null, "writeHold": "unverified"}),
+               "accountId": null, "verifiedAccountId": null, "writeHold": "unverified",
+               "syncChoice": null}),
         "a fresh profile has Hardcover off and no sign-in"
     );
 

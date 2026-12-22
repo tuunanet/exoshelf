@@ -161,24 +161,6 @@ describe("HardcoverSettings", () => {
     );
   });
 
-  it("explains the pause while a different account holds the device's work", async () => {
-    renderSettings(
-      makeHardcoverStatus({
-        enabled: true,
-        signedIn: true,
-        username: "SomeoneElse",
-        accountId: 101,
-        verifiedAccountId: 202,
-        writeHold: "different_account",
-      }),
-    );
-
-    const hold = await screen.findByTestId("hardcover-hold");
-    expect(hold).toHaveTextContent("Paused: a different Hardcover account is signed in");
-    expect(hold).toHaveTextContent("belongs to your previous account");
-    expect(screen.queryByTestId("hardcover-legacy-prompt")).not.toBeInTheDocument();
-  });
-
   it("explains the pause while the account identity is unverified", async () => {
     renderSettings(
       makeHardcoverStatus({
@@ -194,6 +176,125 @@ describe("HardcoverSettings", () => {
     expect(await screen.findByTestId("hardcover-hold")).toHaveTextContent(
       "could not verify which Hardcover account is signed in",
     );
+  });
+
+  it("asks the reader to choose after an account change, naming the verified destination", async () => {
+    renderSettings(
+      makeHardcoverStatus({
+        enabled: true,
+        signedIn: true,
+        username: "Elsewhere",
+        accountId: 101,
+        verifiedAccountId: 202,
+        writeHold: "different_account",
+      }),
+    );
+
+    const section = await screen.findByTestId("hardcover-sync-choice");
+    expect(section).toHaveTextContent("Automatic syncing is paused until you choose");
+    expect(screen.getByTestId("hardcover-sync-destination")).toHaveTextContent("Elsewhere (#202)");
+    expect(screen.getByTestId("hardcover-sync-future")).not.toBePressed();
+    expect(screen.getByTestId("hardcover-sync-pause")).not.toBePressed();
+    expect(screen.queryByTestId("hardcover-hold")).not.toBeInTheDocument();
+  });
+
+  it("records a future-only decision and shows it as the active choice", async () => {
+    const user = userEvent.setup();
+    const decided = makeHardcoverStatus({
+      enabled: true,
+      signedIn: true,
+      username: "Elsewhere",
+      accountId: 101,
+      verifiedAccountId: 202,
+      writeHold: "different_account",
+      syncChoice: {
+        accountId: 202,
+        choice: "future_only",
+        consentedAt: "2026-01-01T00:00:00.000Z",
+      },
+    });
+    mockInvoke({ hardcover_set_sync_choice: decided });
+    renderSettings(
+      makeHardcoverStatus({
+        enabled: true,
+        signedIn: true,
+        username: "Elsewhere",
+        accountId: 101,
+        verifiedAccountId: 202,
+        writeHold: "different_account",
+      }),
+    );
+
+    await user.click(await screen.findByTestId("hardcover-sync-future"));
+
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith("hardcover_set_sync_choice", {
+        choice: "future_only",
+      }),
+    );
+    expect(await screen.findByTestId("hardcover-sync-state")).toHaveTextContent(
+      "Future-only sync is on",
+    );
+    expect(screen.getByTestId("hardcover-sync-future")).toBePressed();
+    expect(screen.getByTestId("hardcover-sync-pause")).not.toBePressed();
+  });
+
+  it("records an explicit pause as the reader's own decision", async () => {
+    const user = userEvent.setup();
+    const decided = makeHardcoverStatus({
+      enabled: true,
+      signedIn: true,
+      username: "Elsewhere",
+      accountId: 101,
+      verifiedAccountId: 202,
+      writeHold: "different_account",
+      syncChoice: { accountId: 202, choice: "paused", consentedAt: "2026-01-01T00:00:00.000Z" },
+    });
+    mockInvoke({ hardcover_set_sync_choice: decided });
+    renderSettings(
+      makeHardcoverStatus({
+        enabled: true,
+        signedIn: true,
+        username: "Elsewhere",
+        accountId: 101,
+        verifiedAccountId: 202,
+        writeHold: "different_account",
+      }),
+    );
+
+    await user.click(await screen.findByTestId("hardcover-sync-pause"));
+
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith("hardcover_set_sync_choice", { choice: "paused" }),
+    );
+    expect(await screen.findByTestId("hardcover-sync-state")).toHaveTextContent(
+      "Syncing is paused — your choice",
+    );
+    expect(screen.getByTestId("hardcover-sync-pause")).toBePressed();
+  });
+
+  it("never applies a decision that belongs to a different account", async () => {
+    renderSettings(
+      makeHardcoverStatus({
+        enabled: true,
+        signedIn: true,
+        username: "Third",
+        accountId: 101,
+        verifiedAccountId: 203,
+        writeHold: "different_account",
+        syncChoice: {
+          accountId: 202,
+          choice: "future_only",
+          consentedAt: "2026-01-01T00:00:00.000Z",
+        },
+      }),
+    );
+
+    const section = await screen.findByTestId("hardcover-sync-choice");
+    expect(section).toHaveTextContent("Automatic syncing is paused until you choose");
+    expect(screen.getByTestId("hardcover-sync-destination")).toHaveTextContent("Third (#203)");
+    expect(screen.getByTestId("hardcover-sync-future")).not.toBePressed();
+    expect(screen.getByTestId("hardcover-sync-pause")).not.toBePressed();
   });
 
   it("asks once whether the signed-in account owns the held work, then binds", async () => {

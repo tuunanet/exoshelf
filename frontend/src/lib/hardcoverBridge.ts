@@ -16,7 +16,9 @@ import type {
   HardcoverPasteRequest,
   HardcoverRatingRequest,
   HardcoverSearchRequest,
+  HardcoverStatus,
   HardcoverStatusRequest,
+  HardcoverSyncChoiceKind,
   HardcoverUserBook,
   HardcoverUserBookRequest,
 } from "./bridgeTypes";
@@ -61,6 +63,15 @@ export function moveToProviderPosition(
 export function hardcoverMatchBook(request: HardcoverMatchRequest): Promise<HardcoverMatchOutcome> {
   const bridge = exoshelf();
   return bridge.hardcoverMatchBook(request);
+}
+
+/**
+ * Record the reader's sync decision for the signed-in Hardcover account
+ * (exoshelf-8sfi.2). Sidecar state: per device and per account, with the
+ * consent cutoff that keeps earlier queued turns held forever.
+ */
+export function setHardcoverSyncChoice(choice: HardcoverSyncChoiceKind): Promise<HardcoverStatus> {
+  return invoke<HardcoverStatus>("hardcover_set_sync_choice", { choice });
 }
 
 export function hardcoverSearchBooks(request: HardcoverSearchRequest) {

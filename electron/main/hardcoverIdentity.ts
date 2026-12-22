@@ -92,4 +92,21 @@ export class AccountIdentity {
   decline(state: HardcoverStateStore): Promise<HardcoverStatus> {
     return state.declineAccount();
   }
+
+  /**
+   * The consent cutoff of an active future-only decision (exoshelf-8sfi.2),
+   * or null while automatic writes stay held. The decision must belong to
+   * the live verified account on a device whose held work is bound to a
+   * different account — that is the only state consent can lift — so an
+   * unverified session, a legacy hold, or a record left by another account
+   * all keep the hold.
+   */
+  async futureOnlyConsent(state: HardcoverStateStore): Promise<string | null> {
+    const status = await state.read();
+    if (this.verified === null || status.accountId === this.verified) return null;
+    if (status.writeHold !== "different_account") return null;
+    const record = status.syncChoice;
+    if (!record || record.accountId !== this.verified) return null;
+    return record.choice === "future_only" ? record.consentedAt : null;
+  }
 }

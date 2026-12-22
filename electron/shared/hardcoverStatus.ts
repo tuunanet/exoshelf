@@ -1,4 +1,23 @@
 /**
+ * The reader's sync decisions. `future_only` sends only progress and
+ * finishes queued after the consent to that account; `paused` keeps
+ * automatic writes off.
+ */
+export type HardcoverSyncChoiceKind = "future_only" | "paused";
+
+/**
+ * The reader's recorded sync decision for one Hardcover account
+ * (exoshelf-8sfi.2). `accountId` is the verified account the decision
+ * belongs to — a different signed-in account never sees or inherits it.
+ */
+export interface HardcoverSyncChoice {
+  accountId: number;
+  choice: HardcoverSyncChoiceKind;
+  /** RFC 3339 cutoff: pending turns queued before it are never sent. */
+  consentedAt: string;
+}
+
+/**
  * The renderer-facing Hardcover state: the per-device switch, the last
  * sign-in, and the account-ownership state (exoshelf-8sfi.1). `accountId` is
  * the device binding — the account this device's held Hardcover work belongs
@@ -23,4 +42,10 @@ export interface HardcoverStatus {
     | "legacy_pending"
     | "legacy_declined"
     | "unbound";
+  /**
+   * The recorded sync decision, whoever it belongs to (exoshelf-8sfi.2).
+   * Callers must check `accountId` against `verifiedAccountId` before
+   * treating it as the signed-in account's choice.
+   */
+  syncChoice: HardcoverSyncChoice | null;
 }

@@ -100,8 +100,9 @@ Responsibilities by module:
   `state/hardcoverState.ts`, `lib/hardcoverBridge.ts`: status context and
   typed renderer bridge.
 - `frontend/src/components/settings/HardcoverSettings.tsx`: the Hardcover
-  switch, Sign in, Sign out, account name and connection error, plus the
-  account-hold note and the one-time legacy ownership prompt.
+  switch, Sign in, Sign out, account name and connection error, the
+  account-hold notes, the one-time legacy ownership prompt, and the sync
+  decision (future-only or paused) a different verified account asks for.
 - `frontend/src/components/books/hardcover/` and
   `frontend/src/hooks/useHardcoverMatch.ts`: the Overview match panel and
   matched Hardcover section.
@@ -164,16 +165,16 @@ stores the API's status label or slug (for example `Currently Reading` or
 
 ## Local state
 
-| Location                                     | Contents                                                                                                                                                                                                     | Owner / lifetime                                                                              |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| `sync_meta` keys in the sidecar database     | `hardcover_enabled`, `hardcover_signed_in`, `hardcover_username`, `hardcover_error`, plus the device account binding (`hardcover_account_id`, `hardcover_verified_account_id`, `hardcover_legacy_prompt`)    | Sidecar; per-device, never in the sync folder                                                 |
-| `book_provider_links`                        | One row per `(book_uid, provider)`: `remote_id`, cached provider status and timestamps                                                                                                                       | Sidecar; cascades with the durable book; unique `(provider, remote_id)`                       |
-| `book_provider_pending_progress`             | At most one coalesced page turn per linked book: `progress_percent`, `queued_at` version token                                                                                                               | Sidecar; deleted when the link is deleted                                                     |
-| `provider_match_cache`                       | One row per `(book_uid, provider)`: matched `edition_id`, `facts` JSON, `cover_path`                                                                                                                         | Sidecar; cascades with the durable book                                                       |
-| `provider_user_book_cache`                   | One row per `(book_uid, provider, account_id)`: `user_book` JSON (rating, status, user book id, progress, progress pages, edition id, `removedOnSite`) for one account; `account_id` `0` means held, unowned | Sidecar; cascades with the durable book                                                       |
-| `provider_match_miss`                        | `checked_at` stamp for a "nothing found" answer                                                                                                                                                              | Sidecar; cascades with the durable book                                                       |
-| Token file `hardcover-tokens` under app data | Encrypted `HardcoverCredentials` (`accessToken`, `refreshToken`, `expiresAt`, `username`)                                                                                                                    | Main via Electron `safeStorage`; memory only when no OS key store is available                |
-| Artwork cover cache                          | Downloaded match and candidate cover files; match rows hold a path                                                                                                                                           | Sidecar artwork cache; candidate paths are transient and kept in main memory only for the run |
+| Location                                     | Contents                                                                                                                                                                                                                                                                                                                        | Owner / lifetime                                                                              |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `sync_meta` keys in the sidecar database     | `hardcover_enabled`, `hardcover_signed_in`, `hardcover_username`, `hardcover_error`, plus the device account binding (`hardcover_account_id`, `hardcover_verified_account_id`, `hardcover_legacy_prompt`) and the reader's sync decision (`hardcover_sync_choice_account`, `hardcover_sync_choice`, `hardcover_sync_choice_at`) | Sidecar; per-device, never in the sync folder                                                 |
+| `book_provider_links`                        | One row per `(book_uid, provider)`: `remote_id`, cached provider status and timestamps                                                                                                                                                                                                                                          | Sidecar; cascades with the durable book; unique `(provider, remote_id)`                       |
+| `book_provider_pending_progress`             | At most one coalesced page turn per linked book: `progress_percent`, `queued_at` version token                                                                                                                                                                                                                                  | Sidecar; deleted when the link is deleted                                                     |
+| `provider_match_cache`                       | One row per `(book_uid, provider)`: matched `edition_id`, `facts` JSON, `cover_path`                                                                                                                                                                                                                                            | Sidecar; cascades with the durable book                                                       |
+| `provider_user_book_cache`                   | One row per `(book_uid, provider, account_id)`: `user_book` JSON (rating, status, user book id, progress, progress pages, edition id, `removedOnSite`) for one account; `account_id` `0` means held, unowned                                                                                                                    | Sidecar; cascades with the durable book                                                       |
+| `provider_match_miss`                        | `checked_at` stamp for a "nothing found" answer                                                                                                                                                                                                                                                                                 | Sidecar; cascades with the durable book                                                       |
+| Token file `hardcover-tokens` under app data | Encrypted `HardcoverCredentials` (`accessToken`, `refreshToken`, `expiresAt`, `username`)                                                                                                                                                                                                                                       | Main via Electron `safeStorage`; memory only when no OS key store is available                |
+| Artwork cover cache                          | Downloaded match and candidate cover files; match rows hold a path                                                                                                                                                                                                                                                              | Sidecar artwork cache; candidate paths are transient and kept in main memory only for the run |
 
 The renderer's `HardcoverStatus` is the sidecar state combined with whether
 main currently holds a token. `showsHardcoverSurfaces(status)` is true only when
@@ -210,7 +211,7 @@ Renderer-to-main IPC channels (`electron/shared/pathSchema.ts`,
 
 Renderer-to-sidecar methods allowed through the generic sidecar channel and
 used by the Hardcover surfaces: `hardcover_set_enabled`,
-`get_provider_match_state`, `set_provider_match_edition`,
+`hardcover_set_sync_choice`, `get_provider_match_state`, `set_provider_match_edition`,
 `unlink_provider_book`, `move_to_provider_position`, `count_book_pages`. The
 provider allowlist also contains `list_provider_links`, `link_provider_book`
 and `apply_provider_reading_update`.
@@ -265,6 +266,36 @@ The catalog queries apply the dedupe filter
 `me` is accepted as either a list or an object (`readMeProfile` / `readMeUsername`). A sign-in
 whose `me` profile reports `onboarded: false` is rejected before tokens are stored, with a
 message to finish setup on hardcover.app and sign in again.
+
+## The sync decision (future-only or paused, exoshelf-8sfi.2)
+
+When a different verified account is signed in than the one this device's
+held work is bound to (`writeHold: "different_account"`), Settings > Hardcover
+asks the reader to decide — nothing is decided silently:
+
+- **Sync future reading only** records a `future_only` decision for the
+  verified account with a consent cutoff (the RFC 3339 time of the click).
+  After it, only page turns and finishes queued _after_ the cutoff drain to
+  that account; everything queued before it stays held on this device
+  forever, so a switch can never drain earlier activity into the new
+  account. The decision is per device and per account: restart and a
+  same-account reconnect keep it, and a different account never sees or
+  inherits it (the record is single-slot; a later account's decision
+  replaces it).
+- **Keep syncing paused** records the pause explicitly. Writes stay held
+  exactly like the undecided hold.
+
+The choice buttons stay available either way, so the reader can switch
+later. Manual actions (rating, status picks, matching) are deliberate and
+unaffected; the automatic status whitelist and deliberate-removal rules of
+ADR 0026 apply unchanged to consented pushes. The gate itself lives in
+`AccountIdentity.futureOnlyConsent` (the decision must belong to the live
+verified account on a device bound to a different one) and
+`HardcoverProgressSync.drain` (a pending row whose `queued_at` predates the
+cutoff is skipped without acknowledging it). The renderer reaches the
+decision through the sidecar RPC `hardcover_set_sync_choice`; the status
+carries the raw record as `syncChoice`, and both the renderer and main match
+its `accountId` against the verified identity before trusting it.
 
 ## Flow: outbound progress sync
 
@@ -356,26 +387,27 @@ sequenceDiagram
 
 ## Failure surfaces and guarantees
 
-| Situation                              | Behavior                                                                                                                                                       |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Hardcover switch off                   | Surfaces are hidden; `graphql()` and `signIn()` refuse before any fetch; status does not probe                                                                 |
-| Sign-in browser handoff abandoned      | A new sign-in cancels the pending listener and opens a fresh browser flow; the old call resolves signed out with no error, so no app restart is needed         |
-| Hardcover onboarding not finished      | Sign-in rejects before storing tokens with an actionable message; the switch stays on, Sign in remains available, and a later sign-in succeeds                 |
-| Sign-in missing/cleared token          | Status reports signed out; if the sidecar still said signed in, `status()` records the lost-token error                                                        |
-| Refresh rejected (400/401/403)         | Tokens cleared; session recorded signed out with expired message                                                                                               |
-| Refresh network/5xx error              | Session kept signed in; connection error recorded and shown                                                                                                    |
-| GraphQL 401                            | One refresh and one retry; a second failure surfaces                                                                                                           |
-| GraphQL non-2xx                        | `HardcoverRequestError` with status and parsed `Retry-After`; progress sync schedules retries, other callers surface the error                                 |
-| GraphQL `errors` or missing `data`     | `Hardcover error: ...` / `Hardcover returned no data` rejected                                                                                                 |
-| Mutation action `error` / missing echo | Human-readable failure; cache is not updated and UI reverts optimistic rating/status                                                                           |
-| Matching network failure               | Error shown in the match panel; no miss stamp written                                                                                                          |
-| Matching clean miss                    | `provider_match_miss` stamped; auto-match quiet for 30 days; manual search/paste still available                                                               |
-| Cover download failure/invalid type    | Match still saves facts without a cover; comparison returns no cover                                                                                           |
-| Display read failure                   | Cached user book remains; UI does not overwrite it                                                                                                             |
-| Removed from Hardcover shelf           | `removedOnSite` set; Overview shows removed state; automatic pushes hold the queued position and never re-insert; user action or a later found entry clears it |
-| Remote status changed on site          | Only position is pushed for Paused/Did Not Finish/Read; Read is written on an explicit local finish                                                            |
-| Reset reading data                     | Deletes local reading progress, annotations, collections, metadata overrides, provider links, match cache/miss; queued turns cascade; book and file stay       |
-| Forget book                            | Local provider link is unlinked before the old record moves to trash; remote history stays; file rebinds to a fresh durable id                                 |
+| Situation                              | Behavior                                                                                                                                                           |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Hardcover switch off                   | Surfaces are hidden; `graphql()` and `signIn()` refuse before any fetch; status does not probe                                                                     |
+| Sign-in browser handoff abandoned      | A new sign-in cancels the pending listener and opens a fresh browser flow; the old call resolves signed out with no error, so no app restart is needed             |
+| Hardcover onboarding not finished      | Sign-in rejects before storing tokens with an actionable message; the switch stays on, Sign in remains available, and a later sign-in succeeds                     |
+| Sign-in missing/cleared token          | Status reports signed out; if the sidecar still said signed in, `status()` records the lost-token error                                                            |
+| Refresh rejected (400/401/403)         | Tokens cleared; session recorded signed out with expired message                                                                                                   |
+| Refresh network/5xx error              | Session kept signed in; connection error recorded and shown                                                                                                        |
+| GraphQL 401                            | One refresh and one retry; a second failure surfaces                                                                                                               |
+| GraphQL non-2xx                        | `HardcoverRequestError` with status and parsed `Retry-After`; progress sync schedules retries, other callers surface the error                                     |
+| GraphQL `errors` or missing `data`     | `Hardcover error: ...` / `Hardcover returned no data` rejected                                                                                                     |
+| Mutation action `error` / missing echo | Human-readable failure; cache is not updated and UI reverts optimistic rating/status                                                                               |
+| Matching network failure               | Error shown in the match panel; no miss stamp written                                                                                                              |
+| Matching clean miss                    | `provider_match_miss` stamped; auto-match quiet for 30 days; manual search/paste still available                                                                   |
+| Cover download failure/invalid type    | Match still saves facts without a cover; comparison returns no cover                                                                                               |
+| Display read failure                   | Cached user book remains; UI does not overwrite it                                                                                                                 |
+| Removed from Hardcover shelf           | `removedOnSite` set; Overview shows removed state; automatic pushes hold the queued position and never re-insert; user action or a later found entry clears it     |
+| Remote status changed on site          | Only position is pushed for Paused/Did Not Finish/Read; Read is written on an explicit local finish                                                                |
+| Future-only consent active             | Turns queued before the consent cutoff stay held without being sent or acknowledged; turns queued after it drain to the verified account under the usual whitelist |
+| Reset reading data                     | Deletes local reading progress, annotations, collections, metadata overrides, provider links, match cache/miss; queued turns cascade; book and file stay           |
+| Forget book                            | Local provider link is unlinked before the old record moves to trash; remote history stays; file rebinds to a fresh durable id                                     |
 
 The no-traffic boundary is structural: the renderer CSP has no network origin,
 the sidecar has no HTTP client and builds without sockets, and main only uses
@@ -418,6 +450,11 @@ credentials.
 - `e2e/specs/settings-hardcover.e2e.ts` checks the signed-out switch surface.
   `e2e/specs/hardcover.e2e.ts` runs the core journeys through the real
   Electron app against the fixture-backed local endpoint.
+- `e2e/specs/z-hardcover-accounts.e2e.ts` and
+  `e2e/specs/z-hardcover-future-sync.e2e.ts` run the two-account isolation
+  journeys and the sync-decision journeys (paused hold, future-only opt-in,
+  restart and reconnect keeping the decision, first post-consent write with
+  the backlog held).
 - No default test suite connects to the real Hardcover API.
 
 ### Local endpoint

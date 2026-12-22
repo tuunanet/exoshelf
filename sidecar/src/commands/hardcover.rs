@@ -10,12 +10,17 @@
 //! Hardcover work belongs to; it survives sign-out, so a same-account
 //! reconnect is recognized and a different account's session cannot send the
 //! held work. A username is display data and never decides either.
+//!
+//! The sync decision (exoshelf-8sfi.2) is the reader's explicit choice for
+//! one verified account — future-only sync or an intentional pause. It is
+//! bound to that account's id, so a different account never inherits it, and
+//! it carries the consent cutoff Electron main applies to the outgoing queue.
 
 use serde::Serialize;
 
 use crate::error::AppError;
 use crate::repository::provider_match as repo;
-use crate::sync::clock::{delete_meta, get_meta, set_meta};
+use crate::sync::clock::{delete_meta, get_meta, now_rfc3339, set_meta};
 use crate::AppState;
 
 const META_ENABLED: &str = "hardcover_enabled";
@@ -25,6 +30,9 @@ const META_ERROR: &str = "hardcover_error";
 const META_ACCOUNT: &str = "hardcover_account_id";
 const META_VERIFIED_ACCOUNT: &str = "hardcover_verified_account_id";
 const META_LEGACY_PROMPT: &str = "hardcover_legacy_prompt";
+const META_CHOICE_ACCOUNT: &str = "hardcover_sync_choice_account";
+const META_CHOICE: &str = "hardcover_sync_choice";
+const META_CHOICE_AT: &str = "hardcover_sync_choice_at";
 
 /// The only provider with an account binding; the cached-entry table is
 /// provider-generic but the account concept is the Hardcover integration's.
@@ -56,6 +64,46 @@ pub enum WriteHold {
     Unbound,
 }
 
+/// The reader's explicit sync decision for one verified account
+/// (exoshelf-8sfi.2). Nothing is decided silently: until the reader picks,
+/// automatic writes stay held exactly as the account hold leaves them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SyncChoice {
+    /// Sync only progress and finishes queued after the consent.
+    FutureOnly,
+    /// Stay signed in with automatic writes off, by choice.
+    Paused,
+}
+
+impl SyncChoice {
+    fn as_meta(&self) -> &'static str {
+        match self {
+            SyncChoice::FutureOnly => "future_only",
+            SyncChoice::Paused => "paused",
+        }
+    }
+
+    fn from_meta(raw: Option<&str>) -> Option<Self> {
+        match raw {
+            Some("future_only") => Some(SyncChoice::FutureOnly),
+            Some("paused") => Some(SyncChoice::Paused),
+            _ => None,
+        }
+    }
+}
+
+/// One recorded sync decision: the verified account it belongs to, the
+/// choice, and the RFC 3339 consent cutoff. The record is device-local and
+/// single-slot; a decision made for a later account replaces it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncChoiceRecord {
+    pub account_id: i64,
+    pub choice: SyncChoice,
+    pub consented_at: String,
+}
+
 /// The renderer-facing Hardcover state. `signedIn` and `username` describe the
 /// last sign-in recorded on this device; Electron main only reports signed-in
 /// when it also holds a token.
@@ -71,6 +119,9 @@ pub struct HardcoverStatus {
     /// The account id the signed-in token was last verified against.
     pub verified_account_id: Option<i64>,
     pub write_hold: WriteHold,
+    /// The recorded sync decision, whoever it belongs to. Callers match
+    /// `account_id` against the live verified identity before trusting it.
+    pub sync_choice: Option<SyncChoiceRecord>,
 }
 
 /// One sign-in outcome written to the local database.
@@ -115,6 +166,25 @@ async fn meta_i64(state: &AppState, key: &str) -> Result<Option<i64>, AppError> 
     }
 }
 
+async fn sync_choice_of(state: &AppState) -> Result<Option<SyncChoiceRecord>, AppError> {
+    let account = meta_i64(state, META_CHOICE_ACCOUNT).await?;
+    let Some(account) = account else {
+        return Ok(None);
+    };
+    let Some(choice) = SyncChoice::from_meta(get_meta(&state.db, META_CHOICE).await?.as_deref())
+    else {
+        return Ok(None);
+    };
+    let Some(consented_at) = get_meta(&state.db, META_CHOICE_AT).await? else {
+        return Ok(None);
+    };
+    Ok(Some(SyncChoiceRecord {
+        account_id: account,
+        choice,
+        consented_at,
+    }))
+}
+
 pub async fn status(state: &AppState) -> Result<HardcoverStatus, AppError> {
     let account = meta_i64(state, META_ACCOUNT).await?;
     let verified = meta_i64(state, META_VERIFIED_ACCOUNT).await?;
@@ -139,6 +209,7 @@ pub async fn status(state: &AppState) -> Result<HardcoverStatus, AppError> {
         account_id: account,
         verified_account_id: verified,
         write_hold,
+        sync_choice: sync_choice_of(state).await?,
     })
 }
 
@@ -203,5 +274,23 @@ pub async fn confirm_account(state: &AppState) -> Result<HardcoverStatus, AppErr
 /// is never assigned or sent automatically.
 pub async fn decline_account(state: &AppState) -> Result<HardcoverStatus, AppError> {
     set_meta(&state.db, META_LEGACY_PROMPT, "declined").await?;
+    status(state).await
+}
+
+/// Record the reader's explicit sync decision for the verified account. The
+/// consent cutoff is now: pending turns queued before it stay held forever
+/// under this decision, so opting in can never drain earlier activity.
+pub async fn set_sync_choice(
+    state: &AppState,
+    choice: SyncChoice,
+) -> Result<HardcoverStatus, AppError> {
+    let verified = meta_i64(state, META_VERIFIED_ACCOUNT)
+        .await?
+        .ok_or_else(|| {
+            AppError::InvalidInput("Hardcover sign-in is not verified yet; try again".into())
+        })?;
+    set_meta(&state.db, META_CHOICE_ACCOUNT, &verified.to_string()).await?;
+    set_meta(&state.db, META_CHOICE, choice.as_meta()).await?;
+    set_meta(&state.db, META_CHOICE_AT, &now_rfc3339()).await?;
     status(state).await
 }

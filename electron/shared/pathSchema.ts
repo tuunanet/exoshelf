@@ -311,6 +311,7 @@ export const SIDECAR_METHODS: ReadonlySet<string> = new Set([
   "sync_set_auto_retry",
   "sync_diagnostics",
   "hardcover_set_enabled",
+  "hardcover_set_sync_choice",
   "get_provider_match_state",
   "set_provider_match_edition",
   "move_to_provider_position",

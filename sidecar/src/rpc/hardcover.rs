@@ -101,6 +101,12 @@ struct ClearAccountCacheArgs {
     provider: String,
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SyncChoiceArgs {
+    choice: commands::hardcover::SyncChoice,
+}
+
 /// Tri-state extraction for the user-book fields: absent keeps the stored
 /// value, an explicit null clears it, a value writes it. `Option<T>` cannot
 /// tell the first two apart — serde maps JSON null to `None`.
@@ -152,6 +158,12 @@ pub(super) async fn dispatch(
         }
         "hardcover_confirm_account" => Ok(Some(call!(commands::hardcover::confirm_account(state)))),
         "hardcover_decline_account" => Ok(Some(call!(commands::hardcover::decline_account(state)))),
+        "hardcover_set_sync_choice" => {
+            let p: SyncChoiceArgs = parse_params(params)?;
+            Ok(Some(call!(commands::hardcover::set_sync_choice(
+                state, p.choice
+            ))))
+        }
         "get_provider_match_state" => {
             let p: ProviderMatchArgs = parse_params(params)?;
             Ok(Some(call!(

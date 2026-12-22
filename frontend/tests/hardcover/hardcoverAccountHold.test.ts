@@ -27,6 +27,7 @@ async function heldHarness(initial: Identity): Promise<{
     identity: {
       epoch: () => identity.epoch,
       isOwner: async () => identity.owner,
+      consent: async () => null,
     },
   });
   return { current, clock, sync, identity };
@@ -84,6 +85,7 @@ describe("progress sync account hold (exoshelf-8sfi.1)", () => {
       identity: {
         epoch: () => identity.epoch,
         isOwner: async () => identity.owner,
+        consent: async () => null,
       },
     });
 

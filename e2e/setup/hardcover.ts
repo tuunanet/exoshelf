@@ -56,6 +56,12 @@ export async function signOutHardcover(page: Page): Promise<void> {
   await expect(page.getByTestId("hardcover-sign-in")).toBeVisible();
 }
 
+/** Record the future-only sync decision for the signed-in account. */
+export async function chooseFutureOnlySync(page: Page): Promise<void> {
+  await page.getByTestId("hardcover-sync-future").click();
+  await expect(page.getByTestId("hardcover-sync-state")).toHaveText("Future-only sync is on.");
+}
+
 export async function resetHardcoverApp(page: Page): Promise<void> {
   await page.evaluate(async () => {
     const bridge = window.exoshelf;
