@@ -124,7 +124,32 @@ function setDeviceBinding(accountId: number | null): void {
   db.close();
 }
 
-function seedEvidence(page: Page, books: LibraryBook[]): void {
+function repointEvidence(bookUid: string, remoteId: number): void {
+  const db = scratchDatabase();
+  db.prepare(
+    "UPDATE book_provider_links SET remote_id = ? WHERE book_uid = ? AND provider = 'hardcover'",
+  ).run(String(remoteId), bookUid);
+  db.prepare(
+    "UPDATE provider_match_cache SET facts = ?, edition_id = 11 WHERE book_uid = ? AND provider = 'hardcover'",
+  ).run(JSON.stringify({ hardcoverBookId: remoteId }), bookUid);
+  db.prepare(
+    "DELETE FROM provider_user_book_cache WHERE book_uid = ? AND provider = 'hardcover'",
+  ).run(bookUid);
+  db.close();
+}
+
+function cachedEntryCount(bookUid: string): number {
+  const db = scratchDatabase();
+  const row = db
+    .prepare(
+      "SELECT COUNT(*) AS count FROM provider_user_book_cache WHERE book_uid = ? AND provider = 'hardcover'",
+    )
+    .get(bookUid) as { count: number };
+  db.close();
+  return row.count;
+}
+
+function seedEvidence(books: LibraryBook[]): void {
   const byTitle = new Map(books.map((book) => [book.title, book]));
   const book = (title: string): LibraryBook => {
     const found = byTitle.get(title);
@@ -233,7 +258,7 @@ async function signInDestination(page: Page, server: FixtureHardcoverServer): Pr
   await expect(page.getByTestId("hardcover-username")).toHaveText("Elsewhere", {
     timeout: 30000,
   });
-  seedEvidence(page, await libraryBooks(page));
+  seedEvidence(await libraryBooks(page));
   server.clearRequests();
 }
 
@@ -306,6 +331,35 @@ test.describe("Hardcover rebuild preview (exoshelf-8sfi.3)", () => {
     expect(mutationCount(server)).toBe(0);
     expect(remoteSnapshot(server)).toBe(remoteBefore);
     expect(localSnapshot()).toBe(localBefore);
+
+    const pdf = (await libraryBooks(page)).find((book) => book.title === seededBookTitles.pdf);
+    if (!pdf) throw new Error("seeded manual book not found");
+    const releaseRead = server.delayOperation("ReaderUserBook", minimalManualFixture.id);
+    const pendingRead = page.evaluate(
+      async ({ bookUid, hardcoverBookId }) => {
+        const bridge = window.exoshelf as unknown as {
+          hardcoverReadUserBook: (request: {
+            bookUid: string;
+            hardcoverBookId: number;
+          }) => Promise<unknown>;
+        };
+        try {
+          await bridge.hardcoverReadUserBook({ bookUid, hardcoverBookId });
+          return "resolved";
+        } catch {
+          return "rejected";
+        }
+      },
+      { bookUid: pdf.bookUid, hardcoverBookId: minimalManualFixture.id },
+    );
+    await expect
+      .poll(() => server.graphqlBodies("ReaderUserBook").length, { timeout: 30000 })
+      .toBeGreaterThan(0);
+    repointEvidence(pdf.bookUid, 999999);
+    releaseRead();
+    await expect(pendingRead).resolves.toBe("rejected");
+    expect(cachedEntryCount(pdf.bookUid)).toBe(0);
+    expect(mutationCount(server)).toBe(0);
   });
 
   test("preview and cancel leave an owned pending progress row untouched", async ({
@@ -340,15 +394,18 @@ test.describe("Hardcover rebuild preview (exoshelf-8sfi.3)", () => {
     hardcoverServer,
   }) => {
     const server = hardcoverServer!;
+    const releaseLookup = server.delayOperation("RebuildDestination");
     await page.getByTestId("hardcover-rebuild-open").click();
-    await expect(page.getByTestId("hardcover-rebuild-destination")).toHaveText(
-      "Destination: Elsewhere (#202)",
-      { timeout: 30000 },
-    );
-
+    await expect
+      .poll(() => server.graphqlBodies("RebuildDestination").length, { timeout: 30000 })
+      .toBeGreaterThan(0);
+    const lookupCount = server.graphqlBodies("RebuildDestination").length;
     await page.getByTestId("hardcover-sign-out").click();
+    releaseLookup();
     await expect(page.getByTestId("hardcover-rebuild-dialog")).toHaveCount(0);
     await expect(page.getByTestId("hardcover-sign-in")).toBeVisible();
+    await page.waitForTimeout(300);
+    expect(server.graphqlBodies("RebuildDestination")).toHaveLength(lookupCount);
 
     server.switchAccount(203);
     await page.getByTestId("hardcover-sign-in").click();

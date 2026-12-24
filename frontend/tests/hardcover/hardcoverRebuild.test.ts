@@ -132,7 +132,7 @@ describe("HardcoverRebuildPlanner", () => {
     expect(preview.items[1]?.preservedValues.join(" ")).toContain("0 pages");
     expect(preview.items[1]?.preservedValues.join(" ")).toContain("started: 2026-01-01");
     expect(preview.items[1]?.readState).toBe("populated-position");
-    expect(preview.items[2]).toMatchObject({ destination: "unavailable", action: "exclude" });
+    expect(preview.items[2]).toMatchObject({ destination: "lookup-failed", action: "exclude" });
     expect(preview.exceptions[0]).toMatchObject({
       kind: "lookup-failed",
       hardcoverBookId: 203,

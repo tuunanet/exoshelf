@@ -29,7 +29,8 @@ const ACTION_LABEL = {
 const DESTINATION_LABEL: Record<HardcoverRebuildItem["destination"], string> = {
   missing: "Missing",
   existing: "Existing",
-  unavailable: "Not checked",
+  "not-checked": "Not checked",
+  "lookup-failed": "Lookup failed",
 };
 
 const READ_STATE_LABEL: Record<HardcoverRebuildItem["readState"], string> = {

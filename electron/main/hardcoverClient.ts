@@ -287,14 +287,14 @@ export class HardcoverAdapter {
     return next;
   }
 
-  private async probe(credentials: HardcoverCredentials): Promise<boolean> {
+  private async probe(credentials: HardcoverCredentials): Promise<void> {
     this.lastProbeAt = this.now();
     let current = credentials;
     try {
       current = await this.freshCredentials(current);
     } catch {
       // The refresh already recorded the reason, or dropped the session.
-      return false;
+      return;
     }
 
     let response: Response;
@@ -304,14 +304,14 @@ export class HardcoverAdapter {
       await this.recordConnectionError(
         `Could not reach Hardcover to confirm the sign-in: ${messageOf(error)}`,
       );
-      return false;
+      return;
     }
     if (response.status === 401) {
       await response.body?.cancel();
       try {
         current = await this.refresh(current);
       } catch {
-        return false;
+        return;
       }
       try {
         response = await this.request(current, ME_QUERY);
@@ -319,7 +319,7 @@ export class HardcoverAdapter {
         await this.recordConnectionError(
           `Could not reach Hardcover to confirm the sign-in: ${messageOf(error)}`,
         );
-        return false;
+        return;
       }
     }
     if (!response.ok) {
@@ -331,7 +331,7 @@ export class HardcoverAdapter {
           `Could not reach Hardcover to confirm the sign-in (${response.status}).`,
         );
       }
-      return false;
+      return;
     }
 
     let profile: MeProfile;
@@ -339,11 +339,11 @@ export class HardcoverAdapter {
       profile = readMeProfile(await this.readData<{ me?: unknown }>(response));
     } catch {
       // A malformed probe response leaves the sign-in as it was.
-      return false;
+      return;
     }
     if (profile.id === null) {
       await this.recordVerificationFailure(new Error("Hardcover did not report the account id."));
-      return false;
+      return;
     }
     this.identity.setVerified(profile.id);
     const username = profile.username ?? current.username;
@@ -364,7 +364,6 @@ export class HardcoverAdapter {
         accountId: profile.id,
       });
     }
-    return true;
   }
 
   /** The identity can no longer be verified: writes hold with a reason. */

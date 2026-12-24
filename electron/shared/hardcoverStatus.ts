@@ -1,3 +1,38 @@
+export type HardcoverCanonicalStatus = "want_to_read" | "reading" | "read" | "paused" | "dropped";
+
+export const HARDCOVER_STATUS_LABELS = {
+  want_to_read: "Want to Read",
+  reading: "Currently Reading",
+  read: "Read",
+  paused: "Paused",
+  dropped: "Did Not Finish",
+} as const satisfies Record<HardcoverCanonicalStatus, string>;
+
+const CANONICAL_BY_LABEL: Record<string, HardcoverCanonicalStatus> = {
+  "want to read": "want_to_read",
+  want_to_read: "want_to_read",
+  "currently reading": "reading",
+  currently_reading: "reading",
+  reading: "reading",
+  read: "read",
+  finished: "read",
+  paused: "paused",
+  dnf: "dropped",
+  dropped: "dropped",
+  "did not finish": "dropped",
+  did_not_finish: "dropped",
+};
+
+export function normalizeHardcoverStatus(label: string): HardcoverCanonicalStatus | null {
+  return CANONICAL_BY_LABEL[label.trim().toLowerCase()] ?? null;
+}
+
+export function progressStatusLabel(
+  finished: boolean,
+): (typeof HARDCOVER_STATUS_LABELS)["read" | "reading"] {
+  return finished ? HARDCOVER_STATUS_LABELS.read : HARDCOVER_STATUS_LABELS.reading;
+}
+
 /**
  * The reader's sync decisions. `future_only` sends only progress and
  * finishes queued after the consent to that account; `paused` keeps

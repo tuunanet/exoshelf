@@ -372,7 +372,14 @@ export class HardcoverProgressSync {
     guard();
     const readState = await this.read.ensureReadState(stored.match.facts, state);
     if (
-      await this.read.holdIfRemovedOnSite(bookUid, state, readState, rememberedUserBookId, guard)
+      await this.read.holdIfRemovedOnSite(
+        bookUid,
+        stored.match.facts.hardcoverBookId,
+        state,
+        readState,
+        rememberedUserBookId,
+        guard,
+      )
     ) {
       return suppressedResult();
     }

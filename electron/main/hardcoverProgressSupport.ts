@@ -77,10 +77,12 @@ export function suppressedPush(): { page: null; suppressed: true } {
 export async function markRemovedOnSite(
   sidecar: HardcoverProgressDeps["sidecar"],
   bookUid: string,
+  hardcoverBookId: number,
 ): Promise<void> {
   await sidecar.call("set_provider_match_user_book", {
     bookUid,
     provider: HARDCOVER_PROVIDER,
+    hardcoverBookId,
     rating: null,
     status: null,
     userBookId: null,

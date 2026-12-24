@@ -237,6 +237,40 @@ describe("HardcoverRebuildDialog", () => {
     expect(screen.queryByTestId("hardcover-rebuild-dialog")).not.toBeInTheDocument();
   });
 
+  it("distinguishes an unchecked destination from a failed lookup", async () => {
+    const user = userEvent.setup();
+    const preview: HardcoverRebuildPreview = {
+      ...PREVIEW,
+      items: [
+        {
+          ...PREVIEW.items[0]!,
+          hardcoverBookId: 105,
+          titles: ["Unchecked record"],
+          action: "exclude",
+          proposedStatus: null,
+          destination: "not-checked",
+          exclusionReason: "Match only supplies no reading intent.",
+        },
+        {
+          ...PREVIEW.items[0]!,
+          hardcoverBookId: 106,
+          titles: ["Failed lookup record"],
+          action: "exclude",
+          destination: "lookup-failed",
+          exclusionReason: "The destination could not be read.",
+        },
+      ],
+    };
+    hardcoverRebuildPreviewMock.mockResolvedValueOnce(preview);
+    renderDialog();
+
+    await user.click(screen.getByRole("button", { name: "Rebuild my Hardcover library" }));
+
+    expect(await screen.findByText("Destination entry: Not checked")).toBeInTheDocument();
+    expect(screen.getByText("Destination entry: Lookup failed")).toBeInTheDocument();
+    expect(screen.getAllByText(/^Destination entry:/)).toHaveLength(2);
+  });
+
   it("shows a preview failure without offering an apply action", async () => {
     const user = userEvent.setup();
     hardcoverRebuildPreviewMock.mockRejectedValueOnce(new Error("Destination unverified"));

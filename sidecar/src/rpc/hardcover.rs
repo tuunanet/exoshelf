@@ -70,6 +70,8 @@ struct SetEditionArgs {
 struct SetUserBookArgs {
     book_uid: String,
     provider: String,
+    #[serde(default)]
+    hardcover_book_id: Option<i64>,
 }
 
 #[derive(serde::Deserialize)]
@@ -225,7 +227,8 @@ pub(super) async fn dispatch(
                 state,
                 p.book_uid.clone(),
                 p.provider,
-                patch
+                patch,
+                p.hardcover_book_id
             ));
             emit_hardcover_changed(events, &p.book_uid);
             Ok(Some(result))

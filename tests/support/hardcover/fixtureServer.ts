@@ -74,39 +74,37 @@ export class FixtureHardcoverServer extends FakeHardcoverServer {
     this.failures.push({ operation, ...(bookId === undefined ? {} : { bookId }) });
   }
 
-  delayNextOperation(operation: string, bookId?: number): () => void {
-    let release!: () => void;
-    const promise = new Promise<void>((resolve) => {
-      release = resolve;
+  private registerDelay(
+    operation: string,
+    bookId: number | undefined,
+    once: boolean,
+  ): { delay: FixtureDelay; resolve: () => void } {
+    let resolve!: () => void;
+    const promise = new Promise<void>((done) => {
+      resolve = done;
     });
-    this.delays.push({
+    const delay: FixtureDelay = {
       operation,
       ...(bookId === undefined ? {} : { bookId }),
       promise,
-      release,
-      once: true,
-    });
-    return release;
+      release: () => resolve(),
+      once,
+    };
+    this.delays.push(delay);
+    return { delay, resolve };
+  }
+
+  delayNextOperation(operation: string, bookId?: number): () => void {
+    return this.registerDelay(operation, bookId, true).resolve;
   }
 
   delayOperation(operation: string, bookId?: number): () => void {
-    let release!: () => void;
-    const promise = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    let delay!: FixtureDelay;
-    delay = {
-      operation,
-      ...(bookId === undefined ? {} : { bookId }),
-      promise,
-      once: false,
-      release: () => {
-        release();
-        const index = this.delays.indexOf(delay);
-        if (index >= 0) this.delays.splice(index, 1);
-      },
+    const { delay, resolve } = this.registerDelay(operation, bookId, false);
+    delay.release = () => {
+      resolve();
+      const index = this.delays.indexOf(delay);
+      if (index >= 0) this.delays.splice(index, 1);
     };
-    this.delays.push(delay);
     return delay.release;
   }
 

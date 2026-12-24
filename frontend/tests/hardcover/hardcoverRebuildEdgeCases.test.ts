@@ -121,6 +121,9 @@ describe("HardcoverRebuildPlanner edge cases", () => {
 
     const confirmed = await planner.preview({ confirmedSourceAccountId: 101 });
     expect(confirmed.items[0]).toMatchObject({ action: "add-entry", proposedStatus: "Paused" });
+    expect(confirmed.exceptions).toContainEqual(
+      expect.objectContaining({ kind: "ambiguous-evidence", hardcoverBookId: 803 }),
+    );
     expect(confirmed.exceptions).not.toContainEqual(
       expect.objectContaining({ message: expect.stringMatching(/no source was selected/i) }),
     );

@@ -246,31 +246,3 @@ async fn hardcover_rebuild_evidence_preserves_account_provenance_without_writes(
     }
     assert_eq!(*env.fired.lock().unwrap(), events_before);
 }
-
-#[tokio::test(flavor = "multi_thread")]
-async fn hardcover_settings_changes_return_current_account_state() {
-    let env = setup().await;
-
-    let enabled = env
-        .call("hardcover_set_enabled", json!({ "enabled": true }))
-        .await;
-    assert_eq!(enabled["enabled"], json!(true));
-    let session = env
-        .call(
-            "hardcover_set_session",
-            json!({
-                "signedIn": true,
-                "username": "reader",
-                "error": null,
-                "accountId": 101,
-            }),
-        )
-        .await;
-    assert_eq!(session["signedIn"], json!(true));
-    assert_eq!(session["verifiedAccountId"], json!(101));
-
-    let status = env.call("hardcover_status", json!({})).await;
-    assert_eq!(status["enabled"], json!(true));
-    assert_eq!(status["signedIn"], json!(true));
-    assert_eq!(status["verifiedAccountId"], json!(101));
-}

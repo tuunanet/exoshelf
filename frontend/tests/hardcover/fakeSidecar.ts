@@ -84,6 +84,17 @@ export function fakeSidecar(options: SidecarOptions = {}): SidecarFake & {
           misses.set(uid(params), "2026-01-01T00:00:00.000Z");
           return null;
         case "set_provider_match_user_book": {
+          const expected = params?.hardcoverBookId;
+          if (typeof expected === "number") {
+            const match = (matches.get(uid(params)) ?? options.match) as
+              | { facts?: { hardcoverBookId?: unknown } }
+              | null
+              | undefined;
+            const knownBookId = match?.facts?.hardcoverBookId;
+            if (typeof knownBookId === "number" && knownBookId !== expected) {
+              throw new Error("The Hardcover book changed while the cache write was in flight.");
+            }
+          }
           const current = userBooks.get(uid(params)) ?? { rating: null, status: null };
           const entry: Record<string, unknown> = { ...current };
           for (const key of [

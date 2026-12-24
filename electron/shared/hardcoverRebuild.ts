@@ -106,7 +106,7 @@ export interface HardcoverRebuildItem {
   titles: string[];
   action: HardcoverRebuildAction;
   proposedStatus: HardcoverRebuildStatus | null;
-  destination: "missing" | "existing" | "unavailable";
+  destination: "missing" | "existing" | "not-checked" | "lookup-failed";
   editionId: number | null;
   destinationEditionId: number | null;
   localProgressPercent: number | null;

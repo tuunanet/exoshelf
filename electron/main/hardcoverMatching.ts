@@ -130,6 +130,7 @@ export class HardcoverMatcher {
           null,
           shouldMarkRemoved ? { removedOnSite: true } : undefined,
           epoch,
+          request.hardcoverBookId,
         );
       } else {
         await this.library.writeUserBook(
@@ -137,6 +138,7 @@ export class HardcoverMatcher {
           userBook,
           clearRemovalMarker(previous),
           epoch,
+          request.hardcoverBookId,
         );
       }
       return userBook;

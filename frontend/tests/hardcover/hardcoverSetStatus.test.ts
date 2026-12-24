@@ -118,6 +118,7 @@ describe("HardcoverMatcher setStatus", () => {
       {
         bookUid: UID_A,
         provider: "hardcover",
+        hardcoverBookId: 42,
         rating: 4.5,
         status: "Did Not Finish",
         userBookId: 777,

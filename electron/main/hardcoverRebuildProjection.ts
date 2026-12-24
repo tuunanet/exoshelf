@@ -51,15 +51,37 @@ export function parseCachedEntry(
     if (hardcoverBookId !== currentBookId) {
       return { accountId: cached.accountId, kind: "different", hardcoverBookId };
     }
+    let status: string | null = null;
+    if (userBook.status !== undefined && userBook.status !== null) {
+      if (typeof userBook.status !== "string") {
+        return { accountId: cached.accountId, kind: "invalid", reason: "malformed" };
+      }
+      status = userBook.status.trim() === "" ? null : userBook.status;
+    }
+    let userBookId: number | null = null;
+    if (userBook.userBookId !== undefined && userBook.userBookId !== null) {
+      if (
+        typeof userBook.userBookId !== "number" ||
+        !Number.isSafeInteger(userBook.userBookId) ||
+        userBook.userBookId <= 0
+      ) {
+        return { accountId: cached.accountId, kind: "invalid", reason: "malformed" };
+      }
+      userBookId = userBook.userBookId;
+    }
+    let removedOnSite = false;
+    if (userBook.removedOnSite !== undefined) {
+      if (typeof userBook.removedOnSite !== "boolean") {
+        return { accountId: cached.accountId, kind: "invalid", reason: "malformed" };
+      }
+      removedOnSite = userBook.removedOnSite;
+    }
     return {
       accountId: cached.accountId,
       kind: "match",
-      status:
-        typeof userBook.status === "string" && userBook.status.trim() !== ""
-          ? userBook.status
-          : null,
-      userBookId: positiveId(userBook.userBookId),
-      removedOnSite: userBook.removedOnSite === true,
+      status,
+      userBookId,
+      removedOnSite,
     };
   } catch {
     return { accountId: cached.accountId, kind: "invalid", reason: "malformed" };
@@ -142,7 +164,7 @@ export function excludedItem(
     titles: records.map((record) => record.title),
     action: "exclude",
     proposedStatus: null,
-    destination: "unavailable",
+    destination: "not-checked",
     editionId: null,
     destinationEditionId: null,
     localProgressPercent: null,
