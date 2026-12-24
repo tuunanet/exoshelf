@@ -38,7 +38,7 @@ function harness(): {
     readComparison: vi.fn(async () => ({}) as never),
     applyMetadata: vi.fn(async () => ({}) as never),
     rebuildPreview: vi.fn(async () => ({}) as never),
-    rebuildCancel: vi.fn(async () => true),
+    rebuildCancel: vi.fn(async () => "cancelled" as const),
   };
   registerIpcHandlers((channel, handler) => handlers.set(channel, handler), {
     sidecar: { call: vi.fn(async () => ({})) },

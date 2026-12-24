@@ -12,6 +12,9 @@ import {
 import {
   hardcoverRebuildCancel,
   hardcoverRebuildPreview,
+  type HardcoverRebuildBlankField,
+  type HardcoverRebuildExceptionKind,
+  type HardcoverRebuildItem,
   type HardcoverRebuildPreview,
   type HardcoverStatus,
 } from "@/lib/bridge";
@@ -21,6 +24,37 @@ const ACTION_LABEL = {
   "fill-blank-status": "Fill blank status",
   preserve: "Preserve existing values",
   exclude: "Excluded",
+};
+
+const DESTINATION_LABEL: Record<HardcoverRebuildItem["destination"], string> = {
+  missing: "Missing",
+  existing: "Existing",
+  unavailable: "Not checked",
+};
+
+const READ_STATE_LABEL: Record<HardcoverRebuildItem["readState"], string> = {
+  "not-checked": "Not checked",
+  "no-read": "No read",
+  "blank-position": "Blank position",
+  "populated-position": "Position populated",
+  "multiple-reads": "Multiple reads",
+};
+
+const EXCEPTION_LABEL: Record<HardcoverRebuildExceptionKind, string> = {
+  "ambiguous-evidence": "Conflicting evidence",
+  "deliberate-removal": "Possible deliberate removal",
+  "lookup-failed": "Destination lookup failed",
+  "source-confirmation-required": "Source confirmation needed",
+  "source-unavailable": "Source unavailable",
+  "invalid-evidence": "Invalid evidence",
+  "pending-progress": "Pending local progress",
+};
+
+const BLANK_FIELD_LABEL: Record<HardcoverRebuildBlankField, string> = {
+  status: "Status",
+  rating: "Rating",
+  edition: "Edition",
+  position: "Position",
 };
 
 function cancelId(previewId: string | null): void {
@@ -120,8 +154,10 @@ function AccountRebuildDialog() {
           <DialogHeader>
             <DialogTitle>Rebuild my Hardcover library</DialogTitle>
             <DialogDescription>
-              Review local evidence and the verified destination. This preview makes no remote
-              changes and does not alter local progress, caches, queues, or sync consent.
+              Review local evidence and the verified destination. This preview uses the existing
+              sign-in only for read requests and does not refresh tokens or rewrite sign-in state.
+              It makes no remote changes and does not alter local progress, caches, queues, pending
+              automatic sync, or sync consent.
             </DialogDescription>
           </DialogHeader>
 
@@ -159,15 +195,18 @@ function AccountRebuildDialog() {
                       >
                         <p className="font-medium">{item.titles.join(", ") || "Untitled"}</p>
                         <p>Action: {ACTION_LABEL[item.action]}</p>
-                        <p>Destination entry: {item.destination}</p>
+                        <p>Destination entry: {DESTINATION_LABEL[item.destination]}</p>
                         {(item.action === "add-entry" || item.action === "fill-blank-status") &&
                         item.proposedStatus ? (
                           <p>Suggested status: {item.proposedStatus}</p>
                         ) : null}
                         {item.editionId !== null ? <p>Matched edition: {item.editionId}</p> : null}
-                        <p>Read state: {item.readState}</p>
+                        <p>Read state: {READ_STATE_LABEL[item.readState]}</p>
                         {item.blankFields.length > 0 ? (
-                          <p>Blank fields: {item.blankFields.join(", ")}</p>
+                          <p>
+                            Blank fields:{" "}
+                            {item.blankFields.map((field) => BLANK_FIELD_LABEL[field]).join(", ")}
+                          </p>
                         ) : null}
                         {item.preservedValues.map((value) => (
                           <p key={value}>Preserved: {value}</p>
@@ -196,7 +235,9 @@ function AccountRebuildDialog() {
                         >
                           <p className="font-medium">{exception.titles.join(", ")}</p>
                           <p>{exception.message}</p>
-                          <p className="text-xs text-muted-foreground">Type: {exception.kind}</p>
+                          <p className="text-xs text-muted-foreground">
+                            Type: {EXCEPTION_LABEL[exception.kind]}
+                          </p>
                           {exception.kind === "source-confirmation-required" &&
                           exception.sourceAccountId !== null &&
                           exception.sourceAccountId > 0 ? (

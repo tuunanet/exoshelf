@@ -16,6 +16,7 @@ import type {
   HardcoverPasteRequest,
   HardcoverRatingRequest,
   HardcoverRebuildCancelRequest,
+  HardcoverRebuildCancelResult,
   HardcoverRebuildPreview,
   HardcoverRebuildPreviewRequest,
   HardcoverSearchRequest,
@@ -70,7 +71,9 @@ export function hardcoverRebuildPreview(
   return bridge.hardcoverRebuildPreview(request);
 }
 
-export function hardcoverRebuildCancel(request: HardcoverRebuildCancelRequest): Promise<boolean> {
+export function hardcoverRebuildCancel(
+  request: HardcoverRebuildCancelRequest,
+): Promise<HardcoverRebuildCancelResult> {
   const bridge = exoshelf();
   return bridge.hardcoverRebuildCancel(request);
 }
@@ -135,4 +138,8 @@ export function hardcoverApplyMetadata(
 
 export function onHardcoverChanged(callback: (payload: { bookUid: string }) => void) {
   return Promise.resolve(onEvent<{ bookUid: string }>("hardcover-changed", callback));
+}
+
+export function onHardcoverSettingsChanged(callback: () => void): () => void {
+  return onEvent("hardcover-settings-changed", callback);
 }

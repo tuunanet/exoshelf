@@ -62,6 +62,34 @@ pub async fn get_match(
     }))
 }
 
+pub async fn hardcover_book_id(
+    pool: &SqlitePool,
+    book_uid: &str,
+    provider: &str,
+) -> Result<Option<i64>, AppError> {
+    let row: Option<(String, String)> = sqlx::query_as(
+        "SELECT l.remote_id, m.facts FROM book_provider_links l \
+         JOIN provider_match_cache m ON m.book_uid = l.book_uid AND m.provider = l.provider \
+         WHERE l.book_uid = ?1 AND l.provider = ?2",
+    )
+    .bind(book_uid)
+    .bind(provider)
+    .fetch_optional(pool)
+    .await?;
+    let Some((remote_id, facts)) = row else {
+        return Ok(None);
+    };
+    let Ok(link_id) = remote_id.parse::<i64>() else {
+        return Ok(None);
+    };
+    let facts: serde_json::Value = serde_json::from_str(&facts)
+        .map_err(|err| AppError::InvalidInput(format!("stored match facts are not JSON: {err}")))?;
+    let match_id = facts
+        .get("hardcoverBookId")
+        .and_then(serde_json::Value::as_i64);
+    Ok((link_id > 0 && match_id == Some(link_id)).then_some(link_id))
+}
+
 /// The reader's cached rating/status for one book and provider, but only for
 /// the verified account. Rows from another account, held (unowned) rows, and
 /// everything written while the sign-in is unverified stay invisible, so an

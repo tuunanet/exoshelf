@@ -1,4 +1,5 @@
 import type {
+  HardcoverRebuildBlankField,
   HardcoverRebuildDestinationEntry,
   HardcoverRebuildEvidenceRecord,
   HardcoverRebuildException,
@@ -11,13 +12,67 @@ export function positiveId(value: unknown): number | null {
   return typeof id === "number" && Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
+export type ParsedCachedEntry =
+  | {
+      accountId: number;
+      kind: "match";
+      status: string | null;
+      userBookId: number | null;
+      removedOnSite: boolean;
+    }
+  | { accountId: number; kind: "different"; hardcoverBookId: number }
+  | {
+      accountId: number;
+      kind: "invalid";
+      reason: "malformed" | "unknown-identity";
+    };
+
+export function parseCachedEntry(
+  cached: { accountId: number; userBook: string | null },
+  currentBookId: number,
+): ParsedCachedEntry {
+  if (typeof cached.userBook !== "string") {
+    return { accountId: cached.accountId, kind: "invalid", reason: "malformed" };
+  }
+  try {
+    const userBook = JSON.parse(cached.userBook) as {
+      hardcoverBookId?: unknown;
+      status?: unknown;
+      userBookId?: unknown;
+      removedOnSite?: unknown;
+    } | null;
+    if (userBook === null || typeof userBook !== "object" || Array.isArray(userBook)) {
+      return { accountId: cached.accountId, kind: "invalid", reason: "malformed" };
+    }
+    const hardcoverBookId = positiveId(userBook.hardcoverBookId);
+    if (hardcoverBookId === null) {
+      return { accountId: cached.accountId, kind: "invalid", reason: "unknown-identity" };
+    }
+    if (hardcoverBookId !== currentBookId) {
+      return { accountId: cached.accountId, kind: "different", hardcoverBookId };
+    }
+    return {
+      accountId: cached.accountId,
+      kind: "match",
+      status:
+        typeof userBook.status === "string" && userBook.status.trim() !== ""
+          ? userBook.status
+          : null,
+      userBookId: positiveId(userBook.userBookId),
+      removedOnSite: userBook.removedOnSite === true,
+    };
+  } catch {
+    return { accountId: cached.accountId, kind: "invalid", reason: "malformed" };
+  }
+}
+
 export function destinationDetails(
   entry: HardcoverRebuildDestinationEntry,
 ): Pick<
   HardcoverRebuildItem,
   "action" | "destinationEditionId" | "blankFields" | "preservedValues" | "readState"
 > {
-  const blankFields: string[] = [];
+  const blankFields: HardcoverRebuildBlankField[] = [];
   const preservedValues: string[] = [];
   const statusBlank = entry.status === null || entry.status.trim() === "";
   if (statusBlank) blankFields.push("status");
@@ -67,22 +122,13 @@ export function destinationDetails(
 }
 
 export function destinationRemoval(
-  record: HardcoverRebuildEvidenceRecord,
+  entries: ParsedCachedEntry[],
   destinationAccountId: number,
 ): boolean | null {
-  const cached = record.cachedEntries.find((entry) => entry.accountId === destinationAccountId);
-  if (cached === undefined) return false;
-  if (typeof cached.userBook !== "string") return null;
-  try {
-    const userBook = JSON.parse(cached.userBook) as {
-      userBookId?: unknown;
-      removedOnSite?: unknown;
-    } | null;
-    if (userBook === null || typeof userBook !== "object") return null;
-    return userBook.removedOnSite === true || positiveId(userBook.userBookId) !== null;
-  } catch {
-    return null;
-  }
+  const cached = entries.find((entry) => entry.accountId === destinationAccountId);
+  if (cached === undefined || cached.kind === "different") return false;
+  if (cached.kind === "invalid") return null;
+  return cached.removedOnSite || cached.userBookId !== null;
 }
 
 export function excludedItem(
@@ -113,7 +159,6 @@ export function bookExclusion(
   records: HardcoverRebuildEvidenceRecord[],
   kind: HardcoverRebuildExceptionKind,
   message: string,
-  sourceAccountId: number | null = null,
 ): { item: HardcoverRebuildItem; exception: HardcoverRebuildException } {
   const item = excludedItem(bookId, records, message);
   return {
@@ -124,7 +169,7 @@ export function bookExclusion(
       bookUids: item.bookUids,
       titles: item.titles,
       message,
-      sourceAccountId,
+      sourceAccountId: null,
     },
   };
 }

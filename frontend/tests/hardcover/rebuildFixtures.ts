@@ -1,10 +1,14 @@
 import { vi } from "vitest";
 
+import type { HardcoverRebuildDeps } from "../../../electron/main/hardcoverRebuild";
 import type { HardcoverRebuildDestinationEntry } from "../../../electron/shared/hardcoverRebuild";
 
 export const NOW = "2026-12-24T00:00:00.000Z";
 
 export function evidence(overrides: Record<string, unknown> = {}) {
+  const link = overrides.link as { remoteId?: unknown } | null | undefined;
+  const remoteId = Number(link?.remoteId ?? 101);
+  const hardcoverBookId = Number.isSafeInteger(remoteId) && remoteId > 0 ? remoteId : 101;
   return {
     bookUid: "book-1",
     bookId: 1,
@@ -24,7 +28,11 @@ export function evidence(overrides: Record<string, unknown> = {}) {
     cachedEntries: [
       {
         accountId: 101,
-        userBook: JSON.stringify({ status: "Did Not Finish", userBookId: 9001 }),
+        userBook: JSON.stringify({
+          hardcoverBookId,
+          status: "Did Not Finish",
+          userBookId: 9001,
+        }),
         updatedAt: NOW,
       },
     ],
@@ -38,7 +46,7 @@ export function harness(records: ReturnType<typeof evidence>[]) {
   const readDestination = vi.fn(
     async (_bookId: number): Promise<HardcoverRebuildDestinationEntry[]> => [],
   );
-  const deps = {
+  const deps: HardcoverRebuildDeps = {
     loadEvidence: vi.fn(async () => records),
     verifyDestination: vi.fn(async () => ({
       accountId: 202,

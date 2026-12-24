@@ -59,7 +59,7 @@ describe("HardcoverRebuildPlanner edge cases", () => {
         cachedEntries: [
           {
             accountId: 202,
-            userBook: JSON.stringify({ status: "Paused" }),
+            userBook: JSON.stringify({ hardcoverBookId: 802, status: "Paused" }),
             updatedAt: NOW,
           },
         ],
@@ -86,7 +86,7 @@ describe("HardcoverRebuildPlanner edge cases", () => {
     });
   });
 
-  it("reports conflicting cached accounts as ambiguous evidence", async () => {
+  it("offers safe confirmation for conflicts and honors the confirmed source", async () => {
     const records = [
       withBook("multiple-accounts", 803, {
         progressPercent: null,
@@ -94,12 +94,12 @@ describe("HardcoverRebuildPlanner edge cases", () => {
         cachedEntries: [
           {
             accountId: 101,
-            userBook: JSON.stringify({ status: "Paused" }),
+            userBook: JSON.stringify({ hardcoverBookId: 803, status: "Paused" }),
             updatedAt: NOW,
           },
           {
             accountId: 303,
-            userBook: JSON.stringify({ status: "Read" }),
+            userBook: JSON.stringify({ hardcoverBookId: 803, status: "Read" }),
             updatedAt: NOW,
           },
         ],
@@ -108,15 +108,23 @@ describe("HardcoverRebuildPlanner edge cases", () => {
     const { deps } = harness(records);
     const planner = new HardcoverRebuildPlanner(deps);
 
-    const preview = await planner.preview({});
+    const unconfirmed = await planner.preview({});
 
-    expect(preview.exceptions).toContainEqual(
-      expect.objectContaining({ kind: "ambiguous-evidence", hardcoverBookId: 803 }),
+    expect(unconfirmed.exceptions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: "ambiguous-evidence", hardcoverBookId: 803 }),
+        expect.objectContaining({ kind: "source-confirmation-required", sourceAccountId: 101 }),
+        expect.objectContaining({ kind: "source-unavailable", sourceAccountId: 303 }),
+      ]),
     );
-    expect(preview.exceptions).not.toContainEqual(
-      expect.objectContaining({ kind: "source-confirmation-required" }),
+    expect(unconfirmed.items[0]?.action).toBe("exclude");
+
+    const confirmed = await planner.preview({ confirmedSourceAccountId: 101 });
+    expect(confirmed.items[0]).toMatchObject({ action: "add-entry", proposedStatus: "Paused" });
+    expect(confirmed.exceptions).not.toContainEqual(
+      expect.objectContaining({ message: expect.stringMatching(/no source was selected/i) }),
     );
-    expect(preview.items[0]?.action).toBe("exclude");
+    await expect(planner.preview({ confirmedSourceAccountId: 303 })).rejects.toThrow(/source/i);
   });
 
   it("reports conflicting edition-linked identities without merging them", async () => {
@@ -162,11 +170,11 @@ describe("HardcoverRebuildPlanner edge cases", () => {
     await vi.waitFor(() => expect(deps.readDestination).toHaveBeenCalled());
     const rejection = expect(pending).rejects.toThrow(/account|switch/i);
     active = false;
-    planner.handleEvent("hardcover-settings-changed");
+    planner.invalidate();
     release?.([]);
 
     await rejection;
-    expect(planner.cancel("preview-1")).toBe(false);
+    expect(planner.cancel("preview-1")).toBe("missing");
   });
 
   it("drops a stale stored preview but reports that it was not current", async () => {
@@ -181,8 +189,76 @@ describe("HardcoverRebuildPlanner edge cases", () => {
     epoch = 8;
     accountId = 303;
 
-    expect(planner.cancel(preview.previewId)).toBe(false);
-    expect(planner.cancel(preview.previewId)).toBe(false);
+    expect(planner.cancel(preview.previewId)).toBe("stale");
+    expect(planner.cancel(preview.previewId)).toBe("missing");
+  });
+
+  it("does not store a delayed lookup after binding-only invalidation", async () => {
+    const { deps } = harness([evidence()]);
+    let release!: (value: []) => void;
+    deps.readDestination = vi.fn(
+      () =>
+        new Promise<[]>((resolve) => {
+          release = resolve;
+        }),
+    );
+    const planner = new HardcoverRebuildPlanner(deps);
+    const pending = planner.preview({});
+    await vi.waitFor(() => expect(deps.readDestination).toHaveBeenCalled());
+
+    planner.invalidate();
+    release([]);
+
+    await expect(pending).rejects.toThrow(/account changed/i);
+    expect(planner.cancel("preview-1")).toBe("missing");
+  });
+
+  it("rejects a delayed lookup when only the device binding changes", async () => {
+    const { deps } = harness([evidence()]);
+    let binding = 101;
+    deps.destinationActive = vi.fn(async (_accountId, deviceAccountId) => {
+      return deviceAccountId === binding;
+    });
+    let release!: (value: []) => void;
+    deps.readDestination = vi.fn(
+      () =>
+        new Promise<[]>((resolve) => {
+          release = resolve;
+        }),
+    );
+    const planner = new HardcoverRebuildPlanner(deps);
+    const pending = planner.preview({});
+    await vi.waitFor(() => expect(deps.readDestination).toHaveBeenCalled());
+
+    binding = 202;
+    release([]);
+
+    await expect(pending).rejects.toThrow(/account changed/i);
+    expect(planner.cancel("preview-1")).toBe("missing");
+  });
+
+  it("does not continue a preview whose delayed identity response was invalidated", async () => {
+    const { deps } = harness([evidence()]);
+    let release!: (value: { accountId: number; username: string; deviceAccountId: number }) => void;
+    deps.verifyDestination = vi.fn(
+      () =>
+        new Promise<{
+          accountId: number;
+          username: string;
+          deviceAccountId: number;
+        }>((resolve) => {
+          release = resolve;
+        }),
+    );
+    const planner = new HardcoverRebuildPlanner(deps);
+    const pending = planner.preview({});
+    await vi.waitFor(() => expect(deps.verifyDestination).toHaveBeenCalled());
+
+    planner.invalidate();
+    release({ accountId: 202, username: "Elsewhere", deviceAccountId: 101 });
+
+    await expect(pending).rejects.toThrow(/account changed/i);
+    expect(planner.cancel("preview-1")).toBe("missing");
   });
 
   it("keeps a different destination account's cache out of source evidence", async () => {
@@ -191,7 +267,7 @@ describe("HardcoverRebuildPlanner edge cases", () => {
         cachedEntries: [
           {
             accountId: 202,
-            userBook: JSON.stringify({ status: "Did Not Finish" }),
+            userBook: JSON.stringify({ hardcoverBookId: 806, status: "Did Not Finish" }),
             updatedAt: NOW,
           },
         ],
@@ -219,12 +295,12 @@ describe("HardcoverRebuildPlanner edge cases", () => {
         cachedEntries: [
           {
             accountId: 101,
-            userBook: JSON.stringify({ status: "Paused" }),
+            userBook: JSON.stringify({ hardcoverBookId: 807, status: "Paused" }),
             updatedAt: NOW,
           },
           {
             accountId: 303,
-            userBook: JSON.stringify({ status: "paused" }),
+            userBook: JSON.stringify({ hardcoverBookId: 807, status: "paused" }),
             updatedAt: NOW,
           },
         ],
@@ -262,7 +338,10 @@ describe("HardcoverRebuildPlanner edge cases", () => {
         cachedEntries: [
           {
             accountId: 101,
-            userBook: JSON.stringify({ status: "Not a supported status" }),
+            userBook: JSON.stringify({
+              hardcoverBookId: 808,
+              status: "Not a supported status",
+            }),
             updatedAt: NOW,
           },
         ],
@@ -286,12 +365,12 @@ describe("HardcoverRebuildPlanner edge cases", () => {
         cachedEntries: [
           {
             accountId: 101,
-            userBook: JSON.stringify({ status: "Paused" }),
+            userBook: JSON.stringify({ hardcoverBookId: 810, status: "Paused" }),
             updatedAt: NOW,
           },
           {
             accountId: 303,
-            userBook: JSON.stringify({ status: "Read" }),
+            userBook: JSON.stringify({ hardcoverBookId: 810, status: "Read" }),
             updatedAt: NOW,
           },
         ],

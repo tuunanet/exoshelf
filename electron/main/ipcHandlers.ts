@@ -43,11 +43,10 @@ import {
   isHardcoverRebuildCancelRequest,
   isHardcoverRebuildPreviewRequest,
   type HardcoverRebuildCancelRequest,
+  type HardcoverRebuildCancelResult,
   type HardcoverRebuildPreview,
   type HardcoverRebuildPreviewRequest,
 } from "../shared/hardcoverRebuild";
-
-/** Injected IPC with app-sender checks (T-6); main-only Hardcover network/tokens block hostile EPUB frames. */
 
 export interface NativeDialogSurface {
   showOpenDialog(options: {
@@ -83,7 +82,7 @@ export interface HardcoverSurface {
   readComparison(request: HardcoverComparisonRequest): Promise<HardcoverComparison>;
   applyMetadata(request: HardcoverApplyMetadataRequest): Promise<HardcoverBookMetadata>;
   rebuildPreview(request: HardcoverRebuildPreviewRequest): Promise<HardcoverRebuildPreview>;
-  rebuildCancel(request: HardcoverRebuildCancelRequest): Promise<boolean>;
+  rebuildCancel(request: HardcoverRebuildCancelRequest): Promise<HardcoverRebuildCancelResult>;
 }
 
 export interface SenderEvent {

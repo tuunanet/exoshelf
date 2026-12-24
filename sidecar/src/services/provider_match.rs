@@ -155,15 +155,14 @@ pub async fn set_user_book(
 ) -> Result<ProviderMatchState, AppError> {
     let mut user_book = repo::get_user_book(pool, book_uid, provider)
         .await?
-        .unwrap_or(ProviderUserBook {
-            rating: None,
-            status: None,
-            user_book_id: None,
-            progress: None,
-            progress_pages: None,
-            edition_id: None,
-            removed_on_site: false,
-        });
+        .unwrap_or_default();
+    if provider == "hardcover" {
+        let current_book_id = repo::hardcover_book_id(pool, book_uid, provider).await?;
+        if user_book.hardcover_book_id != current_book_id {
+            user_book = ProviderUserBook::default();
+        }
+        user_book.hardcover_book_id = current_book_id;
+    }
     if let Some(rating) = patch.rating {
         user_book.rating = rating;
     }

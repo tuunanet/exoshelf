@@ -29,7 +29,7 @@ function harness() {
     readComparison: vi.fn(),
     applyMetadata: vi.fn(),
     rebuildPreview: vi.fn(async () => ({}) as never),
-    rebuildCancel: vi.fn(async () => true),
+    rebuildCancel: vi.fn(async () => "cancelled" as const),
   };
   registerIpcHandlers((channel, handler) => handlers.set(channel, handler), {
     sidecar: { call: vi.fn() },
@@ -63,7 +63,7 @@ describe("Hardcover rebuild IPC", () => {
       handlers.get(IPC_CHANNELS.hardcoverRebuildCancel)!(senderEvent(), {
         previewId: PREVIEW_ID,
       }),
-    ).resolves.toBe(true);
+    ).resolves.toBe("cancelled");
     expect(hardcover.rebuildCancel).toHaveBeenCalledWith({ previewId: PREVIEW_ID });
   });
 

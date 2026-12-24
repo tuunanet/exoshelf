@@ -150,7 +150,11 @@ describe("HardcoverRebuildPlanner", () => {
         cachedEntries: [
           {
             accountId: 101,
-            userBook: JSON.stringify({ status: "Paused", userBookId: 9001 }),
+            userBook: JSON.stringify({
+              hardcoverBookId: 301,
+              status: "Paused",
+              userBookId: 9001,
+            }),
             updatedAt: NOW,
           },
         ],
@@ -238,22 +242,26 @@ describe("HardcoverRebuildPlanner", () => {
   });
 
   it("protects deliberate removals and duplicate destination entries", async () => {
-    const destinationCache = (userBook: Record<string, unknown>) => [
-      { accountId: 202, userBook: JSON.stringify(userBook), updatedAt: NOW },
+    const destinationCache = (bookId: number, userBook: Record<string, unknown>) => [
+      {
+        accountId: 202,
+        userBook: JSON.stringify({ hardcoverBookId: bookId, ...userBook }),
+        updatedAt: NOW,
+      },
     ];
     const records = [
       evidence({
         bookUid: "removed",
         link: { ...evidence().link, remoteId: "501" },
         match: { editionId: 11, facts: JSON.stringify({ hardcoverBookId: 501 }), updatedAt: NOW },
-        cachedEntries: destinationCache({ removedOnSite: true }),
+        cachedEntries: destinationCache(501, { removedOnSite: true }),
       }),
       evidence({
         bookUid: "remembered",
         bookId: 2,
         link: { ...evidence().link, remoteId: "502" },
         match: { editionId: 11, facts: JSON.stringify({ hardcoverBookId: 502 }), updatedAt: NOW },
-        cachedEntries: destinationCache({ userBookId: 9002, removedOnSite: false }),
+        cachedEntries: destinationCache(502, { userBookId: 9002, removedOnSite: false }),
       }),
       evidence({
         bookUid: "source-removed",
@@ -263,7 +271,11 @@ describe("HardcoverRebuildPlanner", () => {
         cachedEntries: [
           {
             accountId: 101,
-            userBook: JSON.stringify({ removedOnSite: true, status: "Did Not Finish" }),
+            userBook: JSON.stringify({
+              hardcoverBookId: 503,
+              removedOnSite: true,
+              status: "Did Not Finish",
+            }),
             updatedAt: NOW,
           },
         ],
@@ -305,17 +317,18 @@ describe("HardcoverRebuildPlanner", () => {
     expect(preview.totals.addEntry).toBe(1);
   });
 
-  it("cancels and invalidates only main-owned previews", async () => {
+  it("distinguishes cancelled, missing, and invalidated main-owned previews", async () => {
     const { deps, readDestination } = harness([evidence()]);
     const planner = new HardcoverRebuildPlanner(deps);
     const preview = await planner.preview({});
 
-    expect(planner.cancel("another-preview")).toBe(false);
-    expect(planner.cancel(preview.previewId)).toBe(true);
-    expect(planner.cancel(preview.previewId)).toBe(false);
+    expect(planner.cancel("another-preview")).toBe("missing");
+    expect(planner.cancel(preview.previewId)).toBe("cancelled");
+    expect(planner.cancel(preview.previewId)).toBe("missing");
     const second = await planner.preview({});
-    planner.handleEvent("hardcover-settings-changed");
-    expect(planner.cancel(second.previewId)).toBe(false);
+    planner.invalidate();
+    expect(planner.cancel(second.previewId)).toBe("stale");
+    expect(planner.cancel(second.previewId)).toBe("missing");
     expect(readDestination).toHaveBeenCalledTimes(2);
   });
 
@@ -343,7 +356,7 @@ describe("HardcoverRebuildPlanner", () => {
     release?.([]);
 
     await rejection;
-    expect(planner.cancel("preview-1")).toBe(false);
+    expect(planner.cancel("preview-1")).toBe("missing");
   });
 
   it("reports pending and malformed evidence without adopting it", async () => {

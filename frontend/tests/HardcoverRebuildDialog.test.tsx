@@ -95,7 +95,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockInvoke({});
   hardcoverRebuildPreviewMock.mockResolvedValue(PREVIEW);
-  hardcoverRebuildCancelMock.mockResolvedValue(true);
+  hardcoverRebuildCancelMock.mockResolvedValue("cancelled");
 });
 
 describe("HardcoverRebuildDialog", () => {
@@ -123,6 +123,19 @@ describe("HardcoverRebuildDialog", () => {
     expect(screen.getByText(/Destination lookup failed: fixture unavailable/)).toBeInTheDocument();
     expect(screen.getByText(/date-neutral status or read behavior/)).toBeInTheDocument();
     expect(screen.getByText(/Ratings, reviews, lists, and historical reads/)).toBeInTheDocument();
+    expect(screen.getByText("Destination entry: Missing", { exact: true })).toBeInTheDocument();
+    expect(screen.getByText("Read state: Not checked", { exact: true })).toBeInTheDocument();
+    expect(screen.getByText("Read state: Position populated", { exact: true })).toBeInTheDocument();
+    expect(
+      screen.getByText("Type: Destination lookup failed", { exact: true }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/not-checked|populated-position|lookup-failed/),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/does not refresh tokens or rewrite sign-in state/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/pending automatic sync/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /apply/i })).not.toBeInTheDocument();
     expect(hardcoverRebuildPreviewMock).toHaveBeenCalledWith({});
     expect(invokeMock).not.toHaveBeenCalled();
@@ -179,7 +192,7 @@ describe("HardcoverRebuildDialog", () => {
     expect(hardcoverRebuildCancelMock).not.toHaveBeenCalled();
   });
 
-  it.each(["account", "sign-out", "switch-off"] as const)(
+  it.each(["account", "sign-out", "switch-off", "binding"] as const)(
     "invalidates a visible preview on %s",
     async (change) => {
       const user = userEvent.setup();
@@ -192,7 +205,9 @@ describe("HardcoverRebuildDialog", () => {
           ? { ...SIGNED_IN, username: "Third", verifiedAccountId: 203 }
           : change === "sign-out"
             ? { ...SIGNED_IN, signedIn: false, username: null, verifiedAccountId: null }
-            : { ...SIGNED_IN, enabled: false };
+            : change === "switch-off"
+              ? { ...SIGNED_IN, enabled: false }
+              : { ...SIGNED_IN, accountId: 303 };
       view.rerender(<HardcoverRebuildDialog status={next} />);
 
       await waitFor(() =>

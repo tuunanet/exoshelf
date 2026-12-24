@@ -65,6 +65,8 @@ export interface HardcoverRebuildCancelRequest {
   previewId: string;
 }
 
+export type HardcoverRebuildCancelResult = "cancelled" | "stale" | "missing";
+
 function exactRecord(value: unknown, keys: string[]): Record<string, unknown> | null {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
   const record = value as Record<string, unknown>;
@@ -96,6 +98,7 @@ export function isHardcoverRebuildCancelRequest(
 }
 
 export type HardcoverRebuildAction = "add-entry" | "fill-blank-status" | "preserve" | "exclude";
+export type HardcoverRebuildBlankField = "status" | "rating" | "edition" | "position";
 
 export interface HardcoverRebuildItem {
   hardcoverBookId: number | null;
@@ -107,7 +110,7 @@ export interface HardcoverRebuildItem {
   editionId: number | null;
   destinationEditionId: number | null;
   localProgressPercent: number | null;
-  blankFields: string[];
+  blankFields: HardcoverRebuildBlankField[];
   preservedValues: string[];
   readState: "not-checked" | "no-read" | "blank-position" | "populated-position" | "multiple-reads";
   evidence: string[];
@@ -149,7 +152,7 @@ export interface HardcoverRebuildPreview {
 }
 
 export const HARDCOVER_REBUILD_LIMITATIONS = [
-  "This installed version provides a read-only preview. It does not apply changes or restore reading positions.",
+  "This installed version provides a read-only preview using the existing sign-in. It does not refresh tokens, rewrite sign-in state, apply remote changes, or restore reading positions.",
   "Ratings, reviews, lists, and historical reads are not restored. Populated destination values are preserved.",
   "Current Hardcover documentation does not prove date-neutral status or read behavior. A future status write may create dated reads or journal entries, so this preview does not claim date-safe recovery.",
   "Sign-out can erase cached account statuses and removal markers. A missing entry is not proof that it was deliberately removed.",

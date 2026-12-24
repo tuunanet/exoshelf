@@ -26,6 +26,7 @@ import type {
 } from "../../../electron/shared/hardcoverMatch";
 import type {
   HardcoverRebuildCancelRequest,
+  HardcoverRebuildCancelResult,
   HardcoverRebuildPreview,
   HardcoverRebuildPreviewRequest,
 } from "../../../electron/shared/hardcoverRebuild";
@@ -49,8 +50,11 @@ export type {
 };
 export type { HardcoverCandidate, HardcoverMatchOutcome, HardcoverMatchState, HardcoverUserBook };
 export type {
+  HardcoverRebuildBlankField,
   HardcoverRebuildCancelRequest,
+  HardcoverRebuildCancelResult,
   HardcoverRebuildException,
+  HardcoverRebuildExceptionKind,
   HardcoverRebuildItem,
   HardcoverRebuildPreview,
   HardcoverRebuildPreviewRequest,
@@ -262,7 +266,9 @@ export interface ExoShelfApi {
   hardcoverRebuildPreview(
     request: HardcoverRebuildPreviewRequest,
   ): Promise<HardcoverRebuildPreview>;
-  hardcoverRebuildCancel(request: HardcoverRebuildCancelRequest): Promise<boolean>;
+  hardcoverRebuildCancel(
+    request: HardcoverRebuildCancelRequest,
+  ): Promise<HardcoverRebuildCancelResult>;
   hardcoverMatchBook(request: HardcoverMatchRequest): Promise<HardcoverMatchOutcome>;
   hardcoverSearchBooks(
     request: HardcoverSearchRequest,

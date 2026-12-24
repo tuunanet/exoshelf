@@ -6,17 +6,27 @@ export interface FixtureHardcoverServerOptions {
   expiresIn?: number;
 }
 
+interface FixtureDelay {
+  operation: string;
+  bookId?: number;
+  promise: Promise<void>;
+  release: () => void;
+  once: boolean;
+}
+
 export class FixtureHardcoverServer extends FakeHardcoverServer {
   readonly state: HardcoverFixtureState;
   private readonly failures: Array<{ operation: string; bookId?: number }>;
+  private readonly delays: FixtureDelay[];
 
   constructor(options: FixtureHardcoverServerOptions = {}) {
     const state = new HardcoverFixtureState();
     const failures: Array<{ operation: string; bookId?: number }> = [];
+    const delays: FixtureDelay[] = [];
     state.reset(options.scenario ?? {});
     super({
       expiresIn: options.expiresIn,
-      graphqlResponder: (body, baseUrl) => {
+      graphqlResponder: async (body, baseUrl) => {
         const operation = operationOf(body.query);
         const index = failures.findIndex(
           (failure) =>
@@ -27,21 +37,77 @@ export class FixtureHardcoverServer extends FakeHardcoverServer {
           failures.splice(index, 1);
           return { status: 503, body: "fixture destination lookup failed" };
         }
+        const delayIndex = delays.findIndex(
+          (delay) =>
+            delay.operation === operation &&
+            (delay.bookId === undefined || delay.bookId === body.variables?.bookId),
+        );
+        if (delayIndex >= 0) {
+          const delay = delays[delayIndex]!;
+          await delay.promise;
+          const completedIndex = delays.indexOf(delay);
+          if (delay.once && completedIndex >= 0) delays.splice(completedIndex, 1);
+        }
         return state.respond(body, baseUrl);
       },
       onAuthorizationCode: () => state.activatePendingAccount(),
     });
     this.state = state;
     this.failures = failures;
+    this.delays = delays;
+  }
+
+  async close(): Promise<void> {
+    for (const delay of [...this.delays]) delay.release();
+    this.delays.length = 0;
+    await super.close();
   }
 
   reset(scenario: HardcoverFixtureScenario): void {
     this.state.reset(scenario);
     this.failures.length = 0;
+    for (const delay of [...this.delays]) delay.release();
+    this.delays.length = 0;
   }
 
   failNextOperation(operation: string, bookId?: number): void {
     this.failures.push({ operation, ...(bookId === undefined ? {} : { bookId }) });
+  }
+
+  delayNextOperation(operation: string, bookId?: number): () => void {
+    let release!: () => void;
+    const promise = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    this.delays.push({
+      operation,
+      ...(bookId === undefined ? {} : { bookId }),
+      promise,
+      release,
+      once: true,
+    });
+    return release;
+  }
+
+  delayOperation(operation: string, bookId?: number): () => void {
+    let release!: () => void;
+    const promise = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let delay!: FixtureDelay;
+    delay = {
+      operation,
+      ...(bookId === undefined ? {} : { bookId }),
+      promise,
+      once: false,
+      release: () => {
+        release();
+        const index = this.delays.indexOf(delay);
+        if (index >= 0) this.delays.splice(index, 1);
+      },
+    };
+    this.delays.push(delay);
+    return delay.release;
   }
 
   /**

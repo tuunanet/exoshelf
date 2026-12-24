@@ -59,11 +59,13 @@ pub struct ProviderMatch {
 /// provider, cached per account (`provider_user_book_cache`, migration 0035).
 /// The position fields default so cached rows written before slice 5 still
 /// parse.
-#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderUserBook {
     pub rating: Option<f64>,
     pub status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hardcover_book_id: Option<i64>,
     #[serde(default)]
     pub user_book_id: Option<i64>,
     #[serde(default)]

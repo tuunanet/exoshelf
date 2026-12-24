@@ -86,7 +86,7 @@ export function createHardcoverWiring(
     },
   });
   const destination = new HardcoverRebuildDestination({
-    graphql: (query, variables) => hardcover.graphql(query, variables),
+    graphql: (query, variables) => hardcover.graphqlReadOnly(query, variables),
   });
   const rebuild = new HardcoverRebuildPlanner({
     loadEvidence: async () =>
@@ -94,13 +94,13 @@ export function createHardcoverWiring(
     verifyDestination: () => hardcover.verifyRebuildDestination(),
     verifiedAccountId: () => hardcover.verifiedIdentity,
     identityEpoch: () => hardcover.identityEpoch,
-    destinationActive: async () => {
+    destinationActive: async (accountId, deviceAccountId) => {
       const current = await state.read();
       return (
         current.enabled &&
         current.signedIn &&
-        hardcover.verifiedIdentity !== null &&
-        current.verifiedAccountId === hardcover.verifiedIdentity
+        current.verifiedAccountId === accountId &&
+        current.accountId === deviceAccountId
       );
     },
     readDestination: (bookId) => destination.readDestination(bookId),

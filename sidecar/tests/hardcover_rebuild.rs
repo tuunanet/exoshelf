@@ -223,6 +223,15 @@ async fn hardcover_rebuild_evidence_preserves_account_provenance_without_writes(
             .unwrap();
         assert!(entry["userBook"].is_string());
         assert!(entry["updatedAt"].is_string());
+        let payload = entry["userBook"].as_str().unwrap();
+        if account_id == 0 {
+            assert!(
+                !payload.contains("hardcoverBookId"),
+                "legacy row stays unbound"
+            );
+        } else {
+            assert!(payload.contains("\"hardcoverBookId\":777"), "{payload}");
+        }
     }
     assert!(cached
         .iter()
@@ -239,27 +248,29 @@ async fn hardcover_rebuild_evidence_preserves_account_provenance_without_writes(
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn hardcover_settings_changes_emit_preview_invalidation() {
+async fn hardcover_settings_changes_return_current_account_state() {
     let env = setup().await;
 
-    env.call("hardcover_set_enabled", json!({ "enabled": true }))
+    let enabled = env
+        .call("hardcover_set_enabled", json!({ "enabled": true }))
         .await;
-    env.call(
-        "hardcover_set_session",
-        json!({
-            "signedIn": true,
-            "username": "reader",
-            "error": null,
-            "accountId": 101,
-        }),
-    )
-    .await;
+    assert_eq!(enabled["enabled"], json!(true));
+    let session = env
+        .call(
+            "hardcover_set_session",
+            json!({
+                "signedIn": true,
+                "username": "reader",
+                "error": null,
+                "accountId": 101,
+            }),
+        )
+        .await;
+    assert_eq!(session["signedIn"], json!(true));
+    assert_eq!(session["verifiedAccountId"], json!(101));
 
-    let events = env.fired.lock().unwrap().clone();
-    assert!(events.iter().any(|(name, payload)| {
-        *name == "hardcover-settings-changed" && payload["enabled"] == json!(true)
-    }));
-    assert!(events.iter().any(|(name, payload)| {
-        *name == "hardcover-settings-changed" && payload["signedIn"] == json!(true)
-    }));
+    let status = env.call("hardcover_status", json!({})).await;
+    assert_eq!(status["enabled"], json!(true));
+    assert_eq!(status["signedIn"], json!(true));
+    assert_eq!(status["verifiedAccountId"], json!(101));
 }

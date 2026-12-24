@@ -25,6 +25,7 @@ import type {
 import type { HardcoverStatus, StorageReport, StorageRootId } from "@/lib/bridge";
 import type {
   HardcoverRebuildCancelRequest,
+  HardcoverRebuildCancelResult,
   HardcoverRebuildPreview,
   HardcoverRebuildPreviewRequest,
 } from "../../../electron/shared/hardcoverRebuild";
@@ -104,8 +105,8 @@ export const hardcoverRebuildPreviewMock: Mock<
   (request: HardcoverRebuildPreviewRequest) => Promise<HardcoverRebuildPreview>
 > = vi.fn(async () => ({}) as HardcoverRebuildPreview);
 export const hardcoverRebuildCancelMock: Mock<
-  (request: HardcoverRebuildCancelRequest) => Promise<boolean>
-> = vi.fn(async () => true);
+  (request: HardcoverRebuildCancelRequest) => Promise<HardcoverRebuildCancelResult>
+> = vi.fn(async () => "cancelled");
 export const hardcoverMatchBookMock: Mock<
   (request: HardcoverMatchRequest) => Promise<HardcoverMatchOutcome>
 > = vi.fn(async () => ({ outcome: "not-found" }));

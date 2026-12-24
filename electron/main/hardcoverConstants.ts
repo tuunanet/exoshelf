@@ -28,6 +28,7 @@ export const HARDCOVER_SCOPES = "read:catalog read:library write:library read:me
  * continuity (exoshelf-8sfi.1).
  */
 export const ME_QUERY = "query { me { id username onboarded } }";
+export const REBUILD_IDENTITY_QUERY = "query RebuildIdentity { me { id username onboarded } }";
 
 export const REFRESH_SKEW_MS = 30_000;
 export const SIGN_IN_TIMEOUT_MS = 5 * 60_000;

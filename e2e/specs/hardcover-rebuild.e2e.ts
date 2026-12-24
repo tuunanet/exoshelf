@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 
-import { expect, test, type Page } from "../fixtures/electron-app.js";
+import { expect, launchElectronApp, test, type Page } from "../fixtures/electron-app.js";
 import {
   installFakeHardcoverBrowser,
   prepareHardcoverTest,
@@ -103,6 +103,27 @@ function clearLocalEvidence(): void {
   db.close();
 }
 
+function deviceBinding(): number | null {
+  const db = scratchDatabase();
+  const row = db.prepare("SELECT value FROM sync_meta WHERE key = 'hardcover_account_id'").get() as
+    | { value: string }
+    | undefined;
+  db.close();
+  return row === undefined ? null : Number(row.value);
+}
+
+function setDeviceBinding(accountId: number | null): void {
+  const db = scratchDatabase();
+  if (accountId === null) {
+    db.prepare("DELETE FROM sync_meta WHERE key = 'hardcover_account_id'").run();
+  } else {
+    db.prepare(
+      "INSERT INTO sync_meta (key, value) VALUES ('hardcover_account_id', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    ).run(String(accountId));
+  }
+  db.close();
+}
+
 function seedEvidence(page: Page, books: LibraryBook[]): void {
   const byTitle = new Map(books.map((book) => [book.title, book]));
   const book = (title: string): LibraryBook => {
@@ -140,7 +161,11 @@ function seedEvidence(page: Page, books: LibraryBook[]): void {
   cache.run(
     book(seededBookTitles.epub).bookUid,
     101,
-    JSON.stringify({ status: "Did Not Finish", userBookId: 9001 }),
+    JSON.stringify({
+      hardcoverBookId: minimalBookFixture.id,
+      status: "Did Not Finish",
+      userBookId: 9001,
+    }),
     STAMP,
   );
   db.prepare(
@@ -160,7 +185,7 @@ function seedEvidence(page: Page, books: LibraryBook[]): void {
   cache.run(
     book(seededBookTitles.densePdf).bookUid,
     202,
-    JSON.stringify({ removedOnSite: true }),
+    JSON.stringify({ hardcoverBookId: REMOVED_BOOK_ID, removedOnSite: true }),
     STAMP,
   );
   db.close();
@@ -213,12 +238,26 @@ async function signInDestination(page: Page, server: FixtureHardcoverServer): Pr
 }
 
 test.describe("Hardcover rebuild preview (exoshelf-8sfi.3)", () => {
+  let bindingBeforeSuite: number | null | undefined;
+  let bindingBeforeTest: number | null;
+
+  test.afterAll(() => {
+    expect(deviceBinding()).toBe(bindingBeforeSuite);
+  });
+
   test.beforeEach(async ({ electronApp, page, hardcoverServer }) => {
     await installFakeHardcoverBrowser(electronApp);
     await prepareHardcoverTest(page, hardcoverServer, scenario);
+    const currentBinding = deviceBinding();
+    if (bindingBeforeSuite === undefined) bindingBeforeSuite = currentBinding;
+    bindingBeforeTest = currentBinding;
     hardcoverServer?.setExpiresIn(3600);
     clearLocalEvidence();
     await signInDestination(page, hardcoverServer!);
+  });
+
+  test.afterEach(() => {
+    setDeviceBinding(bindingBeforeTest);
   });
 
   test("previews mixed evidence and cancels with zero mutations", async ({
@@ -246,7 +285,7 @@ test.describe("Hardcover rebuild preview (exoshelf-8sfi.3)", () => {
     await expect(page.getByText(/Cached status Did Not Finish from account #101/)).toBeVisible();
     await expect(page.getByText("Preserved: position: 0 pages", { exact: true })).toBeVisible();
     await expect(page.getByText("Preserved: rating: 4.5", { exact: true })).toBeVisible();
-    await expect(page.getByText("Blank fields: status", { exact: true })).toBeVisible();
+    await expect(page.getByText("Blank fields: Status", { exact: true })).toBeVisible();
     await expect(
       page.getByText(/Pending local progress 60% was not used or acknowledged/),
     ).toBeVisible();
@@ -260,6 +299,33 @@ test.describe("Hardcover rebuild preview (exoshelf-8sfi.3)", () => {
     await expect(page.getByText(/Ratings, reviews, lists, and historical reads/)).toBeVisible();
     await expect(page.getByRole("button", { name: /apply/i })).toHaveCount(0);
 
+    await page.getByTestId("hardcover-rebuild-cancel").click();
+    await expect(page.getByTestId("hardcover-rebuild-dialog")).toHaveCount(0);
+    await page.waitForTimeout(250);
+
+    expect(mutationCount(server)).toBe(0);
+    expect(remoteSnapshot(server)).toBe(remoteBefore);
+    expect(localSnapshot()).toBe(localBefore);
+  });
+
+  test("preview and cancel leave an owned pending progress row untouched", async ({
+    page,
+    hardcoverServer,
+  }) => {
+    const server = hardcoverServer!;
+    setDeviceBinding(202);
+    server.clearRequests();
+    const localBefore = localSnapshot();
+    const remoteBefore = remoteSnapshot(server);
+
+    await page.getByTestId("hardcover-rebuild-open").click();
+    await expect(page.getByTestId("hardcover-rebuild-destination")).toHaveText(
+      "Destination: Elsewhere (#202)",
+      { timeout: 30000 },
+    );
+    await expect(
+      page.getByText(/Pending local progress 60% was not used or acknowledged/),
+    ).toBeVisible();
     await page.getByTestId("hardcover-rebuild-cancel").click();
     await expect(page.getByTestId("hardcover-rebuild-dialog")).toHaveCount(0);
     await page.waitForTimeout(250);
@@ -296,5 +362,51 @@ test.describe("Hardcover rebuild preview (exoshelf-8sfi.3)", () => {
     );
     await page.getByTestId("hardcover-rebuild-cancel").click();
     expect(mutationCount(server)).toBe(0);
+  });
+
+  test("delayed restart preview preserves the owned queue through the public API", async ({
+    hardcoverServer,
+    electronApp,
+  }) => {
+    const server = hardcoverServer!;
+    setDeviceBinding(202);
+    server.clearRequests();
+    const localBefore = localSnapshot();
+    const remoteBefore = remoteSnapshot(server);
+    await electronApp.close();
+
+    const releaseStartupProbe = server.delayOperation("Me");
+    const relaunched = await launchElectronApp({
+      EXOSHELF_HARDCOVER_BASE_URL: server.baseUrl,
+    });
+    const restarted = await relaunched.firstWindow();
+    try {
+      await expect
+        .poll(() =>
+          server
+            .requestsFor("/v1/graphql")
+            .filter((request) => request.body.includes("me") && request.body.includes("username")),
+        )
+        .toHaveLength(1);
+
+      const result = await restarted.evaluate(async () => {
+        const bridge = window.exoshelf!;
+        const preview = await bridge.hardcoverRebuildPreview({});
+        const cancel = await bridge.hardcoverRebuildCancel({ previewId: preview.previewId });
+        return { destination: preview.destination, cancel };
+      });
+      expect(result).toEqual({
+        destination: { accountId: 202, username: "Elsewhere" },
+        cancel: "cancelled",
+      });
+      await restarted.waitForTimeout(250);
+
+      expect(mutationCount(server)).toBe(0);
+      expect(remoteSnapshot(server)).toBe(remoteBefore);
+      expect(localSnapshot()).toBe(localBefore);
+    } finally {
+      releaseStartupProbe();
+      await relaunched.close();
+    }
   });
 });

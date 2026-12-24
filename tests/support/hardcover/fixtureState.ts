@@ -395,6 +395,7 @@ export class HardcoverFixtureState {
     const bookRow = (book: NormalizedBook) => this.bookRow(book, baseUrl);
     switch (operation) {
       case "Me":
+      case "RebuildIdentity":
         return ok({
           me: [
             {

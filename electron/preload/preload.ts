@@ -34,6 +34,7 @@ import {
   isHardcoverRebuildCancelRequest,
   isHardcoverRebuildPreviewRequest,
   type HardcoverRebuildCancelRequest,
+  type HardcoverRebuildCancelResult,
   type HardcoverRebuildPreview,
   type HardcoverRebuildPreviewRequest,
 } from "../shared/hardcoverRebuild";
@@ -204,13 +205,15 @@ const api = {
   },
 
   /** Drop one main-owned preview without any remote or local write. */
-  hardcoverRebuildCancel(request: HardcoverRebuildCancelRequest): Promise<boolean> {
+  hardcoverRebuildCancel(
+    request: HardcoverRebuildCancelRequest,
+  ): Promise<HardcoverRebuildCancelResult> {
     if (!isHardcoverRebuildCancelRequest(request)) {
       return Promise.reject(new TypeError("invalid rebuild cancel request"));
     }
     return ipcRenderer.invoke(IPC_CHANNELS.hardcoverRebuildCancel, {
       previewId: request.previewId,
-    }) as Promise<boolean>;
+    }) as Promise<HardcoverRebuildCancelResult>;
   },
 
   /** One match attempt against the Hardcover catalog; network stays in main. */

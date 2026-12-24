@@ -3,6 +3,7 @@ import {
   HARDCOVER_ENDPOINTS,
   ME_QUERY,
   PROBE_INTERVAL_MS,
+  REBUILD_IDENTITY_QUERY,
   REFRESH_SKEW_MS,
 } from "./hardcoverConstants";
 import {
@@ -21,9 +22,6 @@ import type {
   TokenIdentity,
 } from "./hardcoverTypes";
 import { AccountIdentity, readMeProfile, type MeProfile } from "./hardcoverIdentity";
-
-/** Hardcover status, refresh, and GraphQL (ADR 0025); only Electron main speaks HTTP. */
-/** Tokens stay in the injected secret store; the sidecar holds per-device state. */
 
 const LOST_TOKEN_ERROR =
   "Your Hardcover sign-in ended because this build could not keep the token. Sign in again.";
@@ -68,27 +66,18 @@ export class HardcoverAdapter {
     });
   }
 
-  /** Monotonic epoch that changes whenever the verified identity changes. */
   get identityEpoch(): number {
     return this.identity.identityEpoch;
   }
 
-  /** The verified account id of the stored token, or null while unverified. */
   get verifiedIdentity(): number | null {
     return this.identity.verifiedIdentity;
   }
 
-  /** True when the verified account owns this device's held Hardcover work. */
   isAccountOwner(): Promise<boolean> {
     return this.identity.isOwner(this.deps.state);
   }
 
-  /**
-   * Combine the sidecar's per-device state with the token this process holds.
-   * While the switch is on, a signed-in status probes Hardcover on a throttle
-   * so a revoked sign-in returns to "on, not signed in" by itself; off means
-   * no traffic at all.
-   */
   async status(): Promise<HardcoverStatus> {
     const state = await this.deps.state.read();
     const credentials = await this.deps.secrets.load();
@@ -129,45 +118,39 @@ export class HardcoverAdapter {
     return { ...after, signedIn: after.signedIn, username: after.username };
   }
 
-  /** Flip the per-device switch; the sign-in and the links stay put. */
   setEnabled(enabled: boolean): Promise<HardcoverStatus> {
     return this.deps.state.setEnabled(enabled);
   }
 
-  /** Fresh numeric identity proof for a read-only rebuild preview. */
+  /** Fresh numeric identity proof without changing identity, tokens, or session state. */
   async verifyRebuildDestination(): Promise<{
     accountId: number;
     username: string | null;
     deviceAccountId: number | null;
   }> {
-    await this.requireEnabled();
-    const credentials = await this.requireCredentials();
-    if (!(await this.probe(credentials))) {
-      throw new Error("Could not confirm the Hardcover account for the rebuild preview.");
-    }
+    const data = await this.graphqlReadOnly<{ me?: unknown }>(REBUILD_IDENTITY_QUERY);
+    const profile = readMeProfile(data);
     const state = await this.deps.state.read();
-    const accountId = this.identity.verifiedIdentity;
-    if (accountId === null || !state.signedIn || state.verifiedAccountId !== accountId) {
+    const verified = this.identity.verifiedIdentity;
+    if (
+      profile.id === null ||
+      !state.signedIn ||
+      state.verifiedAccountId !== profile.id ||
+      (verified !== null && verified !== profile.id)
+    ) {
       throw new Error("Could not confirm the Hardcover account for the rebuild preview.");
     }
-    return { accountId, username: state.username, deviceAccountId: state.accountId };
+    return {
+      accountId: profile.id,
+      username: profile.username ?? state.username,
+      deviceAccountId: state.accountId,
+    };
   }
 
-  /**
-   * Run the browser sign-in; refused while the switch is off. A new request
-   * cancels any pending loopback handoff and starts a fresh browser flow, so
-   * an abandoned attempt never blocks a retry.
-   */
   async signIn(): Promise<HardcoverStatus> {
     return this.signInFlow.signIn();
   }
 
-  /**
-   * Forget the token and the account name; the switch, links, and the device
-   * binding stay (the binding is what recognizes the same account again).
-   * The account-specific match cache is forgotten too, but a failure there
-   * must not block the local sign-out.
-   */
   async signOut(): Promise<HardcoverStatus> {
     await this.signInFlow.cancelPendingSignIn();
     this.identity.setVerified(null);
@@ -186,22 +169,30 @@ export class HardcoverAdapter {
     });
   }
 
-  /** The one-time legacy prompt's confirm action: bind and adopt held work. */
   confirmAccount(): Promise<HardcoverStatus> {
     return this.identity.confirm(this.deps.state);
   }
 
-  /** Decline the legacy ownership prompt; the held work stays held. */
   declineAccount(): Promise<HardcoverStatus> {
     return this.identity.decline(this.deps.state);
   }
 
-  /** Active future-only consent cutoff, or null while writes stay held. */
   futureOnlyConsent(): Promise<string | null> {
     return this.identity.futureOnlyConsent(this.deps.state);
   }
 
-  /** One bearer-authenticated GraphQL request; refused while the switch is off. */
+  /** A read that never refreshes credentials or rewrites sign-in state. */
+  async graphqlReadOnly<T>(query: string, variables?: Record<string, unknown>): Promise<T> {
+    await this.requireEnabled();
+    const credentials = await this.requireCredentials();
+    const response = await this.request(credentials, query, variables);
+    if (response.status === 401) {
+      await response.body?.cancel();
+      throw new Error("Hardcover sign-in needs attention before the preview can be read.");
+    }
+    return this.readData<T>(response);
+  }
+
   async graphql<T>(query: string, variables?: Record<string, unknown>): Promise<T> {
     await this.requireEnabled();
     let credentials = await this.requireCredentials();
@@ -296,14 +287,6 @@ export class HardcoverAdapter {
     return next;
   }
 
-  /**
-   * A successful probe re-verifies identity by the stable account id, adopts
-   * a renamed account (display data only — never a continuity signal), and
-   * clears a stale connection error. An id-less answer drops the verification
-   * so automatic writes hold until identity is confirmed again; a transport
-   * or server failure only records a connection error, because the last
-   * verified identity still stands until it can be re-confirmed.
-   */
   private async probe(credentials: HardcoverCredentials): Promise<boolean> {
     this.lastProbeAt = this.now();
     let current = credentials;

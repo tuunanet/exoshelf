@@ -1,30 +1,41 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { getHardcoverStatus, type HardcoverStatus } from "@/lib/bridge";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { getHardcoverStatus, onHardcoverSettingsChanged, type HardcoverStatus } from "@/lib/bridge";
 import { HardcoverContext, type HardcoverContextValue } from "./hardcoverState";
 
-/**
- * Loads the per-device Hardcover state once for the whole shell and lets the
- * settings pane publish what a switch toggle, sign-in, or sign-out returned.
- * A failed read leaves the surfaces hidden; the next mount recovers.
- */
+/** Shares current per-device state and follows changes detected in main. */
 export function HardcoverProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<HardcoverStatus | null>(null);
+  const requestSeq = useRef(0);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (invalidate = false) => {
+    const seq = ++requestSeq.current;
     try {
-      setStatus(await getHardcoverStatus());
+      const next = await getHardcoverStatus();
+      if (requestSeq.current === seq) setStatus(next);
     } catch {
-      // A failed status read must not break the shell.
+      if (invalidate && requestSeq.current === seq) setStatus(null);
     }
   }, []);
 
+  const updateStatus = useCallback((next: HardcoverStatus) => {
+    requestSeq.current += 1;
+    setStatus(next);
+  }, []);
+
+  /* oxlint-disable react/set-state-in-effect -- status writes follow awaited reads */
   useEffect(() => {
     void refresh();
+    const unlisten = onHardcoverSettingsChanged(() => void refresh(true));
+    return () => {
+      requestSeq.current += 1;
+      unlisten();
+    };
   }, [refresh]);
+  /* oxlint-enable react/set-state-in-effect */
 
   const value = useMemo<HardcoverContextValue>(
-    () => ({ status, setStatus, refresh }),
-    [status, refresh],
+    () => ({ status, setStatus: updateStatus, refresh }),
+    [status, refresh, updateStatus],
   );
 
   return <HardcoverContext.Provider value={value}>{children}</HardcoverContext.Provider>;

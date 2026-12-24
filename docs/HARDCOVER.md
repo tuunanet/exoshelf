@@ -84,8 +84,9 @@ Responsibilities by module:
   whitelist, position writes and retries.
 - `electron/main/hardcoverSurface.ts`: assembles the renderer surface from the
   adapter, matcher, comparison engine and rebuild planner.
-- `electron/main/hardcoverRebuild.ts` and `hardcoverRebuildDestination.ts`:
-  main-owned read-only preview planning and destination lookups.
+- `electron/main/hardcoverRebuild.ts`, `hardcoverRebuildSource.ts`,
+  `hardcoverRebuildProjection.ts`, and `hardcoverRebuildDestination.ts`:
+  main-owned read-only preview planning, source validation, and destination lookups.
 - `electron/shared/hardcover*.ts`: wire types, request shapes, position helpers
   and status type.
 - `sidecar/src/commands/hardcover.rs`, `commands/provider_match.rs`,
@@ -156,16 +157,16 @@ stores the API's status label or slug (for example `Currently Reading` or
 
 ## Local state
 
-| Location                                     | Contents                                                                                                                                                                                                                                                                                                                        | Owner / lifetime                                                                              |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `sync_meta` keys in the sidecar database     | `hardcover_enabled`, `hardcover_signed_in`, `hardcover_username`, `hardcover_error`, plus the device account binding (`hardcover_account_id`, `hardcover_verified_account_id`, `hardcover_legacy_prompt`) and the reader's sync decision (`hardcover_sync_choice_account`, `hardcover_sync_choice`, `hardcover_sync_choice_at`) | Sidecar; per-device, never in the sync folder                                                 |
-| `book_provider_links`                        | One row per `(book_uid, provider)`: `remote_id`, cached provider status and timestamps                                                                                                                                                                                                                                          | Sidecar; cascades with the durable book; unique `(provider, remote_id)`                       |
-| `book_provider_pending_progress`             | At most one coalesced page turn per linked book: `progress_percent`, `queued_at` version token                                                                                                                                                                                                                                  | Sidecar; deleted when the link is deleted                                                     |
-| `provider_match_cache`                       | One row per `(book_uid, provider)`: matched `edition_id`, `facts` JSON, `cover_path`                                                                                                                                                                                                                                            | Sidecar; cascades with the durable book                                                       |
-| `provider_user_book_cache`                   | One row per `(book_uid, provider, account_id)`: `user_book` JSON (rating, status, user book id, progress, progress pages, edition id, `removedOnSite`) for one account; `account_id` `0` means held, unowned                                                                                                                    | Sidecar; cascades with the durable book                                                       |
-| `provider_match_miss`                        | `checked_at` stamp for a "nothing found" answer                                                                                                                                                                                                                                                                                 | Sidecar; cascades with the durable book                                                       |
-| Token file `hardcover-tokens` under app data | Encrypted `HardcoverCredentials` (`accessToken`, `refreshToken`, `expiresAt`, `username`)                                                                                                                                                                                                                                       | Main via Electron `safeStorage`; memory only when no OS key store is available                |
-| Artwork cover cache                          | Downloaded match and candidate cover files; match rows hold a path                                                                                                                                                                                                                                                              | Sidecar artwork cache; candidate paths are transient and kept in main memory only for the run |
+| Location                                     | Contents                                                                                                                                                                                                                                                                                                                                                                                                               | Owner / lifetime                                                                              |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `sync_meta` keys in the sidecar database     | `hardcover_enabled`, `hardcover_signed_in`, `hardcover_username`, `hardcover_error`, plus the device account binding (`hardcover_account_id`, `hardcover_verified_account_id`, `hardcover_legacy_prompt`) and the reader's sync decision (`hardcover_sync_choice_account`, `hardcover_sync_choice`, `hardcover_sync_choice_at`)                                                                                        | Sidecar; per-device, never in the sync folder                                                 |
+| `book_provider_links`                        | One row per `(book_uid, provider)`: `remote_id`, cached provider status and timestamps                                                                                                                                                                                                                                                                                                                                 | Sidecar; cascades with the durable book; unique `(provider, remote_id)`                       |
+| `book_provider_pending_progress`             | At most one coalesced page turn per linked book: `progress_percent`, `queued_at` version token                                                                                                                                                                                                                                                                                                                         | Sidecar; deleted when the link is deleted                                                     |
+| `provider_match_cache`                       | One row per `(book_uid, provider)`: matched `edition_id`, `facts` JSON, `cover_path`                                                                                                                                                                                                                                                                                                                                   | Sidecar; cascades with the durable book                                                       |
+| `provider_user_book_cache`                   | One row per `(book_uid, provider, account_id)`: `user_book` JSON (rating, status, user book id, progress, progress pages, edition id, `removedOnSite`, `hardcoverBookId`) for one account; `account_id` `0` means held, unowned; rebuild trusts only a payload whose `hardcoverBookId` matches the current link/match, legacy or different-book rows stay visible exceptions, and re-pointing clears every account row | Sidecar; cascades with the durable book                                                       |
+| `provider_match_miss`                        | `checked_at` stamp for a "nothing found" answer                                                                                                                                                                                                                                                                                                                                                                        | Sidecar; cascades with the durable book                                                       |
+| Token file `hardcover-tokens` under app data | Encrypted `HardcoverCredentials` (`accessToken`, `refreshToken`, `expiresAt`, `username`)                                                                                                                                                                                                                                                                                                                              | Main via Electron `safeStorage`; memory only when no OS key store is available                |
+| Artwork cover cache                          | Downloaded match and candidate cover files; match rows hold a path                                                                                                                                                                                                                                                                                                                                                     | Sidecar artwork cache; candidate paths are transient and kept in main memory only for the run |
 
 `HardcoverStatus` combines sidecar state with main's token;
 `showsHardcoverSurfaces(status)` requires the switch on and a signed-in device.
@@ -239,21 +240,22 @@ All GraphQL calls are `POST` JSON (`{ query }` or `{ query, variables }`) with
 `data`, and turns non-2xx responses into `HardcoverRequestError(status,
 retryAfterMs)`.
 
-| Operation                                                    | Constants / module                            | Used for                                                           |
-| ------------------------------------------------------------ | --------------------------------------------- | ------------------------------------------------------------------ |
-| anonymous `query { me { username onboarded } }` (`ME_QUERY`) | `hardcoverClient.ts`                          | Sign-in profile/onboarding check, status probe / revoked detection |
-| `BookById`, `BooksByIds`, `BooksByIsbn`, `BooksBySlug`       | `hardcoverMatching.ts`                        | Accept, manual suggestions, ISBN lookup, pasted slug               |
-| `SearchIds`                                                  | `hardcoverMatching.ts`                        | Catalog search ids                                                 |
-| `HardcoverComparison`                                        | `hardcoverCompare.ts`                         | Comparison dialog values                                           |
-| `ReaderUserBook`                                             | `hardcoverLibrary.ts`                         | Current library entry, rating/status writes                        |
-| `ReaderProgress`                                             | `hardcoverProgress.ts`                        | Open read/user book, edition pages, current status                 |
-| `RebuildDestination`                                         | `hardcoverRebuildDestination.ts`              | Every destination entry/read for the read-only preview             |
-| `InsertProgressUserBook`                                     | `hardcoverProgress.ts`                        | First automatic shelf insert                                       |
-| `UpdateUserBookStatus`                                       | `hardcoverProgress.ts`, `hardcoverLibrary.ts` | Status writes (automatic and picked)                               |
-| `InsertStatusUserBook`                                       | `hardcoverLibrary.ts`                         | Picked status on an unshelved book                                 |
-| `InsertUserBookRead` / `UpdateUserBookRead`                  | `hardcoverReadEcho.ts`                        | Position and finished date on the read record                      |
-| `InsertRatedUserBook`                                        | `hardcoverLibrary.ts`                         | Rating an unshelved book (inserts as Want to Read)                 |
-| `UpdateUserBookRating`                                       | `hardcoverLibrary.ts`                         | Rating update or clear                                             |
+| Operation                                                       | Constants / module                            | Used for                                                           |
+| --------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------ |
+| anonymous `query { me { id username onboarded } }` (`ME_QUERY`) | `hardcoverClient.ts`                          | Sign-in profile/onboarding check, status probe / revoked detection |
+| `RebuildIdentity`                                               | `hardcoverClient.ts`                          | Read-only preview identity; no token or session writes             |
+| `BookById`, `BooksByIds`, `BooksByIsbn`, `BooksBySlug`          | `hardcoverMatching.ts`                        | Accept, manual suggestions, ISBN lookup, pasted slug               |
+| `SearchIds`                                                     | `hardcoverMatching.ts`                        | Catalog search ids                                                 |
+| `HardcoverComparison`                                           | `hardcoverCompare.ts`                         | Comparison dialog values                                           |
+| `ReaderUserBook`                                                | `hardcoverLibrary.ts`                         | Current library entry, rating/status writes                        |
+| `ReaderProgress`                                                | `hardcoverProgress.ts`                        | Open read/user book, edition pages, current status                 |
+| `RebuildDestination`                                            | `hardcoverRebuildDestination.ts`              | Every destination entry/read for the read-only preview             |
+| `InsertProgressUserBook`                                        | `hardcoverProgress.ts`                        | First automatic shelf insert                                       |
+| `UpdateUserBookStatus`                                          | `hardcoverProgress.ts`, `hardcoverLibrary.ts` | Status writes (automatic and picked)                               |
+| `InsertStatusUserBook`                                          | `hardcoverLibrary.ts`                         | Picked status on an unshelved book                                 |
+| `InsertUserBookRead` / `UpdateUserBookRead`                     | `hardcoverReadEcho.ts`                        | Position and finished date on the read record                      |
+| `InsertRatedUserBook`                                           | `hardcoverLibrary.ts`                         | Rating an unshelved book (inserts as Want to Read)                 |
+| `UpdateUserBookRating`                                          | `hardcoverLibrary.ts`                         | Rating update or clear                                             |
 
 The catalog queries apply the dedupe filter
 `canonical_id is null, is_partial_book = false, book_status_id = 1`.
@@ -285,10 +287,11 @@ renderer/main both match its `accountId` to the verified identity before trustin
 ## Read-only rebuild preview (exoshelf-8sfi.3)
 
 Settings > Hardcover offers **Rebuild my Hardcover library** for every verified
-sign-in. Electron main freshly reads `me.id`, captures the identity epoch, and
-loads a main-only sidecar projection of durable books, local progress, provider
-links, edition matches and links, account-scoped cache rows, and pending
-progress. The renderer cannot submit evidence or an action list.
+sign-in. Electron main freshly reads `me.id` through `RebuildIdentity`, captures
+the identity epoch, and loads a main-only sidecar projection of durable books,
+local progress, provider links, edition matches and links, account-scoped cache
+rows, and pending progress. Preview reads never refresh tokens or rewrite
+sign-in state. The renderer cannot submit evidence or an action list.
 
 The planner groups evidence by Hardcover book. Local completion suggests Read;
 positive partial progress suggests Currently Reading ahead of a stale cached
@@ -301,8 +304,9 @@ return every matching entry and read, distinguish no read from a blank position,
 and never write the match cache, removal markers, progress, or queue.
 
 The dialog names the destination and shows action totals, blank and preserved
-fields, exceptions, and limitations. Cancel only drops the main-owned in-memory
-preview. Account, sign-in, binding, and switch changes invalidate it. This
+fields, exceptions, and limitations. Cancel returns `cancelled`, `stale`, or
+`missing` and only drops the main-owned in-memory preview. Account, sign-in,
+binding, and switch changes invalidate it. This
 installed version has no apply action and does not restore positions, ratings,
 reviews, lists, or historical reads. Current Hardcover documentation does not
 prove date-neutral status/read behavior, so the preview does not claim date-safe
@@ -468,8 +472,9 @@ credentials.
   restart and reconnect keeping the decision, first post-consent write with
   the backlog held).
 - `e2e/specs/hardcover-rebuild.e2e.ts` runs the read-only preview against the
-  real app with mixed local evidence, existing and missing entries, a targeted
-  failed lookup, cancellation, account invalidation, and zero mutations.
+  real app with mixed evidence, failed lookups, cancellation, account
+  invalidation, and a delayed-restart owned queue, asserting zero mutations and
+  unchanged local/remote state.
 - No default test suite connects to the real Hardcover API.
 
 ### Local endpoint

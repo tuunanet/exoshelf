@@ -77,6 +77,7 @@ const EXPORT_SURFACE = [
   "moveProviderLinks",
   "moveToProviderPosition",
   "onHardcoverChanged",
+  "onHardcoverSettingsChanged",
   "onImportProgress",
   "onLibraryChanged",
   "onSyncApplied",
