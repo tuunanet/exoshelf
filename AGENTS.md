@@ -114,10 +114,10 @@ code changes.
 
 ## Writing for humans
 
-Invoke the `unslop` skill over anything a person will read before you commit,
-post, or send it: commit messages, the PR title and body, README and doc edits,
-code comments, and the closing reply. Apply it to text you wrote or changed,
-not to prose you did not touch.
+Invoke the `unslop` skill only for commits, PRs, documentation, code comments,
+and final responses: commit messages, the PR title and body, README and doc
+edits, code comments, and the closing reply. Skip it for intermediate updates.
+Apply it to text you wrote or changed, not to prose you did not touch.
 
 ## External knowledge
 
