@@ -14,6 +14,13 @@ import { pageForPercent } from "../shared/hardcoverPosition";
 
 export type { HardcoverProgressDeps } from "./hardcoverProgressSupport";
 
+/** Whether one drain may run, and the consent rule that allows it. */
+interface DrainGate {
+  held: boolean;
+  /** RFC 3339 consent cutoff when future-only consent lifts the hold. */
+  cutoff: string | null;
+}
+
 export const PROGRESS_QUIET_MS = 60_000;
 export const PROGRESS_CAP_MS = 300_000;
 export const PROGRESS_FLOOR_MS = 15_000;
@@ -192,8 +199,11 @@ export class HardcoverProgressSync {
     const state = this.stateFor(bookUid);
     if (state.sending || this.stopped) return;
     // Held for its verified owner: no sends, no retry ladder, the queued
-    // row stays until the owner is verified again (exoshelf-8sfi.1).
-    if (this.identity !== null && !(await this.identity.isOwner())) return;
+    // row stays until the owner is verified again (exoshelf-8sfi.1). An
+    // active future-only consent lets the drain run for the verified
+    // account; the cutoff is applied to the row below (exoshelf-8sfi.2).
+    const gate = await this.writeGate();
+    if (gate.held) return;
     const epoch = this.identity?.epoch() ?? 0;
     const stale = (): boolean => this.identity !== null && this.identity.epoch() !== epoch;
     const guard = (): void => {
@@ -209,6 +219,11 @@ export class HardcoverProgressSync {
     if (pending === null) {
       this.resetQueue(state);
       return;
+    }
+    if (gate.cutoff !== null) {
+      // Both stamps are RFC 3339 UTC with milliseconds from the sidecar
+      // clock, so the string compare decides what predates the consent.
+      if (pending.queuedAt < gate.cutoff) return;
     }
 
     state.sending = true;
@@ -284,6 +299,18 @@ export class HardcoverProgressSync {
     } else {
       this.schedule(bookUid, state.immediate);
     }
+  }
+
+  /**
+   * Whether one drain may run and under what rule: `held` keeps writes off,
+   * `cutoff` is the RFC 3339 consent cutoff when future-only consent lifts
+   * the hold for the verified account, and both clear for the owner.
+   */
+  private async writeGate(): Promise<DrainGate> {
+    if (this.identity === null) return { held: false, cutoff: null };
+    if (await this.identity.isOwner()) return { held: false, cutoff: null };
+    const cutoff = await this.identity.consent();
+    return { held: cutoff === null, cutoff };
   }
 
   private retryPlan(error: unknown, state: BookState): { delay: number; consumed: boolean } {

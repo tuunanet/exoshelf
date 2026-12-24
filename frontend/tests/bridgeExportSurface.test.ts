@@ -110,6 +110,7 @@ const EXPORT_SURFACE = [
   "searchLibrary",
   "setBookCover",
   "setHardcoverEnabled",
+  "setHardcoverSyncChoice",
   "setProviderMatchEdition",
   "setSyncAutoRetry",
   "setSyncDeviceName",

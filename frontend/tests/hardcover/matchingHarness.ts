@@ -112,7 +112,7 @@ function memoryState(initial: Partial<HardcoverStatus> = {}): HardcoverStateStor
           : current.accountId === current.verifiedAccountId
             ? "none"
             : "different_account";
-    return { ...current, writeHold };
+    return { ...current, syncChoice: current.syncChoice ?? null, writeHold };
   };
   return {
     read,

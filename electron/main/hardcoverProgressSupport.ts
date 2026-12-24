@@ -21,6 +21,11 @@ export interface ProgressIdentity {
   epoch(): number;
   /** True when the verified account owns this device's held work. */
   isOwner(): Promise<boolean>;
+  /**
+   * The consent cutoff of an active future-only decision (exoshelf-8sfi.2),
+   * or null while writes stay held.
+   */
+  consent(): Promise<string | null>;
 }
 
 /** Thrown when the verified identity changed mid-send: drop everything. */

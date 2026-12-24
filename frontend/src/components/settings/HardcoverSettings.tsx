@@ -4,19 +4,22 @@ import {
   confirmHardcoverAccount,
   declineHardcoverAccount,
   setHardcoverEnabled,
+  setHardcoverSyncChoice,
   signInHardcover,
   signOutHardcover,
   type HardcoverStatus,
+  type HardcoverSyncChoiceKind,
 } from "@/lib/bridge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useHardcover } from "@/state/hardcoverState";
 
-type BusyKind = "sign-in" | "other" | "prompt";
+type BusyKind = "sign-in" | "other" | "prompt" | "choice";
 
-const HOLD_COPY: Record<Exclude<HardcoverStatus["writeHold"], "none">, string> = {
-  different_account:
-    "Paused: a different Hardcover account is signed in. The reading progress held on this device belongs to your previous account, so nothing is sent until that account signs back in. Your books and links are untouched.",
+const HOLD_COPY: Record<
+  Exclude<HardcoverStatus["writeHold"], "none" | "different_account">,
+  string
+> = {
   unverified:
     "Paused: ExoShelf could not verify which Hardcover account is signed in, so nothing is sent. Check your connection, or sign in again.",
   legacy_pending:
@@ -29,8 +32,10 @@ const HOLD_COPY: Record<Exclude<HardcoverStatus["writeHold"], "none">, string> =
 
 /**
  * Settings > Hardcover. One per-device switch, the signed-in account (or a
- * Sign in action), Sign out, the last connection error, and the account-hold
- * explanations with the one-time legacy ownership prompt. Off hides every
+ * Sign in action), Sign out, the last connection error, the account-hold
+ * explanations, the one-time legacy ownership prompt, and the explicit sync
+ * decision a different verified account asks for (exoshelf-8sfi.2): future-
+ * only sync or an intentional pause, never a silent default. Off hides every
  * Hardcover surface and stops the adapter; it keeps the sign-in and the
  * matched books. See CONTEXT.md ("Hardcover switch", "Sign out").
  */
@@ -85,9 +90,37 @@ export function HardcoverSettings() {
     [run],
   );
 
+  const chooseSync = useCallback(
+    (choice: HardcoverSyncChoiceKind) =>
+      void run(() => setHardcoverSyncChoice(choice), undefined, "choice"),
+    [run],
+  );
+
   const connectionError = error ?? status?.error ?? null;
   const hold = status?.writeHold ?? "none";
-  const holdCopy = hold === "none" ? null : HOLD_COPY[hold];
+  const holdCopy = hold === "none" || hold === "different_account" ? null : HOLD_COPY[hold];
+  const record = status?.syncChoice ?? null;
+  const choiceOwnsAccount =
+    hold === "different_account" &&
+    record !== null &&
+    status !== null &&
+    record.accountId === status.verifiedAccountId;
+  const futureOnly = choiceOwnsAccount && record?.choice === "future_only";
+  const pausedByChoice = choiceOwnsAccount && record?.choice === "paused";
+  const destinationId = `#${status?.verifiedAccountId ?? "?"}`;
+  const destination = status?.username
+    ? `${status.username} (${destinationId})`
+    : `account ${destinationId}`;
+  const choiceHeadline = futureOnly
+    ? "Future-only sync is on."
+    : pausedByChoice
+      ? "Syncing is paused — your choice."
+      : "Automatic syncing is paused until you choose.";
+  const choiceDetail = futureOnly
+    ? "New reading progress and finishes sync to this account. The progress held for your previous account is never sent."
+    : pausedByChoice
+      ? "Nothing is sent until you change this. The progress held for your previous account is never sent."
+      : "Reading progress on this device can sync here, or stay paused. Pick one: sync future reading only, or keep syncing paused. Earlier progress is never sent either way.";
 
   return (
     <div data-testid="hardcover-settings" className="mt-6 flex flex-col gap-6">
@@ -153,6 +186,49 @@ export function HardcoverSettings() {
               </Button>
             </div>
           )}
+        </section>
+      ) : null}
+
+      {status?.enabled && status.signedIn && hold === "different_account" ? (
+        <section
+          data-testid="hardcover-sync-choice"
+          className={
+            futureOnly
+              ? "rounded-lg border p-4"
+              : "rounded-lg border border-amber-500/40 bg-amber-500/10 p-4"
+          }
+        >
+          <p data-testid="hardcover-sync-state" className="text-sm font-medium">
+            {choiceHeadline}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Verified destination:{" "}
+            <span data-testid="hardcover-sync-destination" className="font-medium text-foreground">
+              {destination}
+            </span>
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">{choiceDetail}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button
+              data-testid="hardcover-sync-future"
+              size="sm"
+              aria-pressed={futureOnly}
+              disabled={busy !== null}
+              onClick={() => chooseSync("future_only")}
+            >
+              {busy === "choice" ? "Working…" : "Sync future reading only"}
+            </Button>
+            <Button
+              data-testid="hardcover-sync-pause"
+              size="sm"
+              variant="outline"
+              aria-pressed={pausedByChoice}
+              disabled={busy !== null}
+              onClick={() => chooseSync("paused")}
+            >
+              {busy === "choice" ? "Working…" : "Keep syncing paused"}
+            </Button>
+          </div>
         </section>
       ) : null}
 

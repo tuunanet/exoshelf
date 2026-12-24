@@ -47,6 +47,7 @@ const SEEDED_EXCLUDE = [
   "settings-hardcover.e2e.ts",
   "hardcover.e2e.ts",
   "z-hardcover-accounts.e2e.ts",
+  "z-hardcover-future-sync.e2e.ts",
   "desktop-shell.e2e.ts",
   "gpu-fallback.e2e.ts",
   "collections-journey.e2e.ts",
@@ -111,10 +112,12 @@ export default defineConfig({
         "settings-hardcover.e2e.ts",
       ]),
     },
-    // The accounts file ends with a journey that restarts the phase's shared
-    // Electron app, so it must run after every other hardcover spec: Playwright
-    // orders spec files lexicographically, and "z-" sorts last.
+    // The accounts spec ends with a journey that closes the phase's shared
+    // Electron app, so it runs last inside the "hardcover" project; the
+    // future-sync project follows with a fresh worker and app and ends with
+    // its own restart journey.
     { name: "hardcover", ...project(["hardcover.e2e.ts", "z-hardcover-accounts.e2e.ts"]) },
+    { name: "hardcover-future-sync", ...project(["z-hardcover-future-sync.e2e.ts"]) },
     { name: "shell", ...project(["desktop-shell.e2e.ts"]) },
     { name: "gpu", ...project(["gpu-fallback.e2e.ts"]) },
     { name: "collections", ...project(["collections-journey.e2e.ts"]) },

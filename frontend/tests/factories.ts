@@ -148,6 +148,7 @@ export function makeHardcoverStatus(overrides: Partial<HardcoverStatus> = {}): H
     accountId: null,
     verifiedAccountId: null,
     writeHold: "none",
+    syncChoice: null,
     ...overrides,
   };
 }

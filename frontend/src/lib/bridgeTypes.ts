@@ -51,7 +51,11 @@ export type {
   HardcoverMetadataForm,
 };
 
-export type { HardcoverStatus } from "../../../electron/shared/hardcoverStatus";
+export type {
+  HardcoverStatus,
+  HardcoverSyncChoice,
+  HardcoverSyncChoiceKind,
+} from "../../../electron/shared/hardcoverStatus";
 
 export type {
   Book,

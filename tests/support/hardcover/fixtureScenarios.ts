@@ -120,9 +120,10 @@ export const coreHardcoverScenario: HardcoverFixtureScenario = {
 };
 
 /**
- * Two fixture accounts for the A→B journeys (exoshelf-8sfi.1). Account A
- * (101, "Reader") holds a reading entry; account B (202, "Elsewhere") is a
- * clean second Hardcover account.
+ * Two fixture accounts for the A→B journeys (exoshelf-8sfi.1) plus a third
+ * clean account for the never-inherit journey (exoshelf-8sfi.2). Account A
+ * (101, "Reader") holds a reading entry; account B (202, "Elsewhere") and
+ * account C (203, "Third") are clean second and third Hardcover accounts.
  */
 export const twoAccountScenario: HardcoverFixtureScenario = {
   books: [minimalBookFixture, minimalManualFixture, duneFixture],
@@ -149,6 +150,7 @@ export const twoAccountScenario: HardcoverFixtureScenario = {
       ],
     },
     { id: 202, username: "Elsewhere", userBooks: [] },
+    { id: 203, username: "Third", userBooks: [] },
   ],
 };
 

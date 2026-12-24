@@ -73,6 +73,7 @@ export function createHardcoverWiring(
     identity: {
       epoch: () => hardcover.identityEpoch,
       isOwner: () => hardcover.isAccountOwner(),
+      consent: () => hardcover.futureOnlyConsent(),
     },
   });
   identityChangedSink = () => progress.handleIdentityChanged();

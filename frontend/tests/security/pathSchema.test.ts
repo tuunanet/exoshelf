@@ -386,6 +386,7 @@ describe("boundary configuration tables (T-5)", () => {
       "dismiss_all_sync_issues",
       "sync_retry_issue",
       "hardcover_set_enabled",
+      "hardcover_set_sync_choice",
       "get_provider_match_state",
       "set_provider_match_edition",
       "count_book_pages",
