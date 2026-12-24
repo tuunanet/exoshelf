@@ -47,16 +47,8 @@ import {
   type HardcoverRebuildPreviewRequest,
 } from "../shared/hardcoverRebuild";
 
-/**
- * The renderer-facing ipcMain handlers (docs/ARCHITECTURE.md, issue #84):
- * `exoshelf:invoke`, the native dialogs, and reveal. Registration and the
- * native surfaces are injected so the wiring is unit-testable without
- * Electron. Every channel a publication frame can reach checks the sender
- * first (T-6): the preload bridge is exposed to sandboxed EPUB frames, so
- * a hostile book must not pop native dialogs or reveal stored paths.
- */
+/** Injected IPC with app-sender checks (T-6); main-only Hardcover network/tokens block hostile EPUB frames. */
 
-/** The native dialog surface the handlers use; injected from the main process. */
 export interface NativeDialogSurface {
   showOpenDialog(options: {
     title: string;
@@ -66,18 +58,15 @@ export interface NativeDialogSurface {
   }): Promise<{ canceled: boolean; filePaths: string[] }>;
 }
 
-/** The native shell surface the handlers use; injected from the main process. */
 export interface NativeShellSurface {
   showItemInFolder(fullPath: string): void;
   openPath(fullPath: string): Promise<string>;
 }
 
-/** The native clipboard surface the handlers use; injected from the main process. */
 export interface NativeClipboardSurface {
   writeText(text: string): void;
 }
 
-/** The Hardcover adapter surface, whose network and tokens stay in main. */
 export interface HardcoverSurface {
   status(): Promise<HardcoverStatus>;
   signIn(): Promise<HardcoverStatus>;
@@ -97,7 +86,6 @@ export interface HardcoverSurface {
   rebuildCancel(request: HardcoverRebuildCancelRequest): Promise<boolean>;
 }
 
-/** Minimal sender view of the Electron IPC event. */
 export interface SenderEvent {
   readonly senderFrame?: { readonly url: string } | null;
 }
@@ -116,7 +104,6 @@ export interface IpcHandlerDeps {
   debugLog?: (line: string) => void;
 }
 
-/** The sender must be the application page, on every channel (T-6). */
 function requireAppSender(event: SenderEvent): void {
   const senderUrl = event.senderFrame?.url ?? "";
   if (!isAllowedSenderUrl(senderUrl, process.env.VITE_DEV_SERVER_URL)) {
@@ -173,7 +160,6 @@ function matchRating(value: unknown): number | null {
   return value === 0 ? null : value;
 }
 
-/** One of the five canonical slugs the status picker sends; nothing else. */
 function matchStatus(value: unknown): HardcoverStatusValue {
   if (typeof value !== "string" || !(value in STATUS_ID_BY_SLUG)) {
     throw new SidecarError("invalid status");
@@ -181,14 +167,8 @@ function matchStatus(value: unknown): HardcoverStatusValue {
   return value as HardcoverStatusValue;
 }
 
-/**
- * Title and starting folder for a book-file pick. With a trash entry id,
- * main resolves the entry itself (the reveal pattern): the renderer names
- * ids, never filesystem paths. An id that no longer resolves, or an entry
- * without a known path, falls back to the plain dialog — some Linux
- * desktops hide dialog titles and older portal choosers ignore the
- * starting folder, so the row and the in-app dialog carry the meaning.
- */
+/** Main resolves trash ids; renderers never supply filesystem paths. */
+/** Missing entries/paths use the plain dialog because some Linux portals ignore titles/folders. */
 async function bookFileDialogOptions(
   sidecar: Pick<Sidecar, "call">,
   trashId: unknown,
@@ -211,7 +191,6 @@ async function bookFileDialogOptions(
   };
 }
 
-/** Register the invoke, dialog, reveal, and storage handlers on `register`. */
 export function registerIpcHandlers(
   register: (channel: string, handler: IpcHandler) => void,
   deps: IpcHandlerDeps,
@@ -347,8 +326,7 @@ export function registerIpcHandlers(
 
   register(IPC_CHANNELS.clearCache, async (event) => {
     requireAppSender(event);
-    // Only regenerable caches and the GPU marker; containment is enforced in
-    // the module against the two resolved roots.
+    // Only regenerable caches/GPU marker; module containment limits paths to two resolved roots.
     return clearAppCache(storageDirs);
   });
 

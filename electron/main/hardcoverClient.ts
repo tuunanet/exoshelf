@@ -22,12 +22,8 @@ import type {
 } from "./hardcoverTypes";
 import { AccountIdentity, readMeProfile, type MeProfile } from "./hardcoverIdentity";
 
-/**
- * The Hardcover client (ADR 0025): status, single-flight refresh, and the
- * bearer-authenticated GraphQL request later slices build on. Electron main
- * is the only component that speaks HTTP. Tokens stay in the injected secret
- * store; the sidecar only stores the per-device switch and sign-in state.
- */
+/** Hardcover status, refresh, and GraphQL (ADR 0025); only Electron main speaks HTTP. */
+/** Tokens stay in the injected secret store; the sidecar holds per-device state. */
 
 const LOST_TOKEN_ERROR =
   "Your Hardcover sign-in ended because this build could not keep the token. Sign in again.";

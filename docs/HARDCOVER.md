@@ -5,21 +5,17 @@ Hardcover book, reads and caches the matched catalog facts, lets the reader
 edit their Hardcover rating and status, copies picked metadata into library
 overrides, and pushes local reading progress to Hardcover.
 
-This document describes the implementation as it exists now. The provider
-contract lives in [PROVIDERS.md](PROVIDERS.md); the decisions behind the
-process boundary and status ownership are ADR
-[0025](adr/0025-outbound-network-only-in-electron-main.md) and ADR
-[0026](adr/0026-hardcover-status-ownership.md); the glossary terms are in
-[CONTEXT.md](../CONTEXT.md). The interactive user flows and their sequence
-diagrams are in [HARDCOVER-FLOWS.md](HARDCOVER-FLOWS.md). Continuation context
-for the next agent is in [HANDOFF-HARDCOVER.md](agents/HANDOFF-HARDCOVER.md).
+The provider contract is in [PROVIDERS.md](PROVIDERS.md), and the process and
+status decisions are ADR [0025](adr/0025-outbound-network-only-in-electron-main.md)
+and [0026](adr/0026-hardcover-status-ownership.md). See [CONTEXT.md](../CONTEXT.md)
+for glossary terms, [HARDCOVER-FLOWS.md](HARDCOVER-FLOWS.md) for user flows, and
+[HANDOFF-HARDCOVER.md](agents/HANDOFF-HARDCOVER.md) for continuation context.
 
 ## Process boundary
 
-Electron main is the only component that makes Hardcover HTTP requests. The
-renderer keeps its CSP and reaches main through dedicated IPC channels or the
-sidecar's allowlisted JSON-RPC methods. The Rust sidecar owns the local state
-and the outgoing page-turn queue, and has no HTTP client.
+Only Electron main makes Hardcover HTTP requests. The renderer keeps its CSP
+and uses dedicated IPC or allowlisted sidecar JSON-RPC. The Rust sidecar owns
+local state and the outgoing page-turn queue, and has no HTTP client.
 
 ```mermaid
 flowchart LR
@@ -70,52 +66,45 @@ flowchart LR
 
 Responsibilities by module:
 
-- `electron/main/hardcoverClient.ts`: `HardcoverAdapter` owns device status,
-  restartable OAuth sign-in, sign-out, single-flight token refresh, bearer
-  GraphQL requests and the status probe.
+- `electron/main/hardcoverClient.ts`: device status, restartable OAuth sign-in
+  and sign-out, single-flight token refresh, bearer GraphQL and status probes.
 - `electron/main/hardcoverAuth.ts`: stateless Authorization Code + PKCE,
-  one-shot loopback callback listener, form token posts, error detail parsing.
+  one-shot loopback callback, form token posts and error detail parsing.
 - `electron/main/hardcoverSecrets.ts`: `safeStorage`-encrypted token file with
   an in-memory fallback when no OS key store is available.
 - `electron/main/hardcoverMatching.ts`: serialized matching, manual search,
-  pasted links, accepting a link, display reads, rating and status entry points.
-- `electron/main/hardcoverLibrary.ts`: Hardcover library writes for rating and
-  status; maps the reader's remote library entry into the cached user book.
-- `electron/main/hardcoverFacts.ts`: pure catalog-row mapping, link and ISBN
-  parsing, cover URL/media-type helpers.
-- `electron/main/hardcoverCompare.ts`: "Update from Hardcover" comparison and
-  override apply.
+  pasted/accepted links, display reads, rating and status entry points.
+- `electron/main/hardcoverLibrary.ts`: rating/status writes and mapping the
+  reader's remote library entry into the cached user book.
+- `electron/main/hardcoverFacts.ts`: pure catalog-row mapping, link/ISBN
+  parsing, and cover URL/media-type helpers.
+- `electron/main/hardcoverCompare.ts`: "Update from Hardcover" comparison and override apply.
 - `electron/main/hardcoverProgress.ts` (+ `hardcoverProgressRows.ts`,
-  `hardcoverProgressSupport.ts`, `hardcoverReadEcho.ts`): outgoing progress
-  queue drain, status whitelist, position writes and retries.
-- `electron/main/hardcoverSurface.ts`: assembles the renderer-facing surface
-  from the adapter, matcher, comparison engine, and rebuild planner.
+  `hardcoverProgressSupport.ts`, `hardcoverReadEcho.ts`): queue drain, status
+  whitelist, position writes and retries.
+- `electron/main/hardcoverSurface.ts`: assembles the renderer surface from the
+  adapter, matcher, comparison engine and rebuild planner.
 - `electron/main/hardcoverRebuild.ts` and `hardcoverRebuildDestination.ts`:
   main-owned read-only preview planning and destination lookups.
-- `electron/shared/hardcover*.ts`: shared wire types, request shapes, position
-  helpers, status type.
+- `electron/shared/hardcover*.ts`: wire types, request shapes, position helpers
+  and status type.
 - `sidecar/src/commands/hardcover.rs`, `commands/provider_match.rs`,
   `commands/providers.rs`, `services/provider_match.rs`, `services/providers.rs`,
   `repository/provider_match.rs`, `repository/providers.rs`, `domain/provider.rs`,
-  migrations `0021_provider_links.sql` and `0034_provider_match.sql`: local state.
-- `frontend/src/state/HardcoverProvider.tsx`,
-  `state/hardcoverState.ts`, `lib/hardcoverBridge.ts`: status context and
-  typed renderer bridge.
-- `frontend/src/components/settings/HardcoverSettings.tsx`: the Hardcover
-  switch, Sign in, Sign out, account name and connection error, the
-  account-hold notes, the one-time legacy ownership prompt, the sync
-  decision (future-only or paused) a different verified account asks for, and
-  the read-only library rebuild preview.
+  and migrations `0021_provider_links.sql`/`0034_provider_match.sql`: local state.
+- `frontend/src/state/HardcoverProvider.tsx`, `state/hardcoverState.ts` and
+  `lib/hardcoverBridge.ts`: status context and typed renderer bridge.
+- `frontend/src/components/settings/HardcoverSettings.tsx`: switch, sign-in/out,
+  account/connection status, account-hold notes, legacy ownership prompt, sync
+  decision for a different verified account, and read-only rebuild preview.
 - `frontend/src/components/books/hardcover/` and
-  `frontend/src/hooks/useHardcoverMatch.ts`: the Overview match panel and
-  matched Hardcover section.
+  `frontend/src/hooks/useHardcoverMatch.ts`: Overview match panel/section.
 - `frontend/src/components/books/MetadataPanel.tsx`,
-  `frontend/src/components/books/metadata/HardcoverCompareDialog.tsx`,
+  `frontend/src/components/books/metadata/HardcoverCompareDialog.tsx` and
   `frontend/src/hooks/useBookMetadata.ts`: "Update from Hardcover".
-- `frontend/src/components/reader/shell/useHardcoverReaderSession.ts`: the
-  once-per-open display read.
-- `frontend/src/components/history/ReadingHistoryRows.tsx`: provider links
-  shown in Reading history while Hardcover surfaces are visible.
+- `frontend/src/components/reader/shell/useHardcoverReaderSession.ts`: once-per-open display read.
+- `frontend/src/components/history/ReadingHistoryRows.tsx`: provider links in
+  Reading history while Hardcover surfaces are visible.
 
 ## External contract and constants
 
@@ -132,13 +121,12 @@ All production endpoints and constants are in
 | Redirect URI         | `http://127.0.0.1:<random port>/hardcover/callback`               |
 | Requested scopes     | `read:catalog read:library write:library read:me:content`         |
 
-The adapter requires `fetch`, `openExternal`, `state` and `secrets`;
-`clientId`, `endpoints`, `now` and `clearAccountCache` are optional test or
-integration seams. Unit tests point it at a local fake server through `fetch`
-and `endpoints`. Production uses the fixed constants and Electron `net.fetch`.
-The unpackaged app also honors `EXOSHELF_HARDCOVER_BASE_URL`, deriving the four
-endpoints from that base URL for the Hardcover E2E phase; packaged builds
-ignore it.
+The adapter requires `fetch`, `openExternal`, `state` and `secrets`; `clientId`,
+`endpoints`, `now` and `clearAccountCache` are optional test/integration seams.
+Unit tests use a local fake server through `fetch` and `endpoints`; production
+uses fixed constants and Electron `net.fetch`. Unpackaged builds honor
+`EXOSHELF_HARDCOVER_BASE_URL` to derive the four endpoints for Hardcover E2E;
+packaged builds ignore it.
 
 Request and timing constants:
 
@@ -179,17 +167,15 @@ stores the API's status label or slug (for example `Currently Reading` or
 | Token file `hardcover-tokens` under app data | Encrypted `HardcoverCredentials` (`accessToken`, `refreshToken`, `expiresAt`, `username`)                                                                                                                                                                                                                                       | Main via Electron `safeStorage`; memory only when no OS key store is available                |
 | Artwork cover cache                          | Downloaded match and candidate cover files; match rows hold a path                                                                                                                                                                                                                                                              | Sidecar artwork cache; candidate paths are transient and kept in main memory only for the run |
 
-The renderer's `HardcoverStatus` is the sidecar state combined with whether
-main currently holds a token. `showsHardcoverSurfaces(status)` is true only when
-the switch is on and the device is signed in. When a token is present in main
-but the sidecar session is stale, `status()` reconciles them. When the sidecar
-says signed in but main has no token, `status()` records a signed-out session
-with the lost-token message.
+`HardcoverStatus` combines sidecar state with main's token;
+`showsHardcoverSurfaces(status)` requires the switch on and a signed-in device.
+`status()` reconciles stale state, or records the lost-token error when sidecar
+sign-in has no main token.
 
-Signing out nulls every `provider_user_book_cache.user_book` row for the
-provider (`clear_provider_match_account_cache`) and clears the token; matches,
-catalog facts, covers, links and the switch stay. Turning the Hardcover switch
-off writes `hardcover_enabled = 0` and keeps the token, session and links.
+Signing out nulls all provider `provider_user_book_cache.user_book` rows
+(`clear_provider_match_account_cache`) and clears the token; matches, facts, covers,
+links and switch stay. Turning Hardcover off writes `hardcover_enabled = 0` and
+keeps token, session and links.
 
 ## IPC and sidecar surface
 
@@ -277,33 +263,24 @@ message to finish setup on hardcover.app and sign in again.
 
 ## The sync decision (future-only or paused, exoshelf-8sfi.2)
 
-When a different verified account is signed in than the one this device's
-held work is bound to (`writeHold: "different_account"`), Settings > Hardcover
-asks the reader to decide — nothing is decided silently:
+When a different verified account is signed in than the one this device's held
+work is bound to (`writeHold: "different_account"`), Settings > Hardcover asks
+the reader to decide; nothing is decided silently:
 
-- **Sync future reading only** records a `future_only` decision for the
-  verified account with a consent cutoff (the RFC 3339 time of the click).
-  After it, only page turns and finishes queued _after_ the cutoff drain to
-  that account; everything queued before it stays held on this device
-  forever, so a switch can never drain earlier activity into the new
-  account. The decision is per device and per account: restart and a
-  same-account reconnect keep it, and a different account never sees or
-  inherits it (the record is single-slot; a later account's decision
-  replaces it).
-- **Keep syncing paused** records the pause explicitly. Writes stay held
-  exactly like the undecided hold.
+- **Sync future reading only** records a `future_only` decision for the verified
+  account with an RFC 3339 consent cutoff. Only page turns/finishes queued after
+  it drain to that account; earlier activity stays held forever. The single-slot
+  decision is per device/account: restart and same-account reconnect keep it, a
+  different account never inherits it, and a later account's decision replaces it.
+- **Keep syncing paused** records the pause; writes stay held as when undecided.
 
-The choice buttons stay available either way, so the reader can switch
-later. Manual actions (rating, status picks, matching) are deliberate and
-unaffected; the automatic status whitelist and deliberate-removal rules of
-ADR 0026 apply unchanged to consented pushes. The gate itself lives in
-`AccountIdentity.futureOnlyConsent` (the decision must belong to the live
-verified account on a device bound to a different one) and
-`HardcoverProgressSync.drain` (a pending row whose `queued_at` predates the
-cutoff is skipped without acknowledging it). The renderer reaches the
-decision through the sidecar RPC `hardcover_set_sync_choice`; the status
-carries the raw record as `syncChoice`, and both the renderer and main match
-its `accountId` against the verified identity before trusting it.
+The buttons remain available to change the choice. Manual rating, status and
+matching are unaffected; ADR 0026's automatic whitelist/removal rules still apply.
+`AccountIdentity.futureOnlyConsent` requires the decision to belong to the live
+verified account on a device bound to a different one, and
+`HardcoverProgressSync.drain` skips pre-cutoff rows without acknowledging them.
+The renderer uses `hardcover_set_sync_choice`; status carries `syncChoice`, and
+renderer/main both match its `accountId` to the verified identity before trusting it.
 
 ## Read-only rebuild preview (exoshelf-8sfi.3)
 

@@ -27,7 +27,6 @@ export type {
   NormalizedUserBook,
 } from "./fixtureModel";
 
-/** The account id the single-account shorthand gets. */
 export const DEFAULT_FIXTURE_ACCOUNT_ID = 101;
 
 export function operationOf(query: string): string {
@@ -120,7 +119,6 @@ export class HardcoverFixtureState {
     };
   }
 
-  /** The account the next authorization-code grant will sign in. */
   switchAccount(accountId: number): void {
     if (!this.accounts.some((account) => account.id === accountId)) {
       throw new Error(`fixture Hardcover has no account ${accountId}`);
@@ -161,12 +159,10 @@ export class HardcoverFixtureState {
     };
   }
 
-  /** The active account's entry for one book (the previous assertion shape). */
   userBookFor(bookId: number): NormalizedUserBook | null {
     return this.userBookForAccount(this.activeAccountId, bookId);
   }
 
-  /** One account's entry for one book: what that account received. */
   userBookForAccount(accountId: number, bookId: number): NormalizedUserBook | null {
     return this.account(accountId).userBooks.find((userBook) => userBook.bookId === bookId) ?? null;
   }
