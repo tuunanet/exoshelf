@@ -116,3 +116,35 @@ pub struct ProviderMatchState {
     pub miss_checked_at: Option<String>,
     pub user_book: Option<ProviderUserBook>,
 }
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HardcoverRebuildMatch {
+    pub edition_id: Option<i64>,
+    pub facts: Option<String>,
+    pub updated_at: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HardcoverRebuildCachedEntry {
+    pub account_id: i64,
+    pub user_book: Option<String>,
+    pub updated_at: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HardcoverRebuildRecord {
+    pub book_uid: String,
+    pub book_id: i64,
+    pub title: String,
+    pub progress_percent: Option<f64>,
+    pub progress_updated_at: Option<String>,
+    pub link: Option<ProviderLink>,
+    #[serde(rename = "match")]
+    pub matched: Option<HardcoverRebuildMatch>,
+    pub cached_entries: Vec<HardcoverRebuildCachedEntry>,
+    pub pending_progress: Option<ProviderPendingProgress>,
+    pub edition_link_book_uids: Vec<String>,
+}

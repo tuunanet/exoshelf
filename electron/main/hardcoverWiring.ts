@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { net, shell, safeStorage } from "electron";
 
 import { parseExternalHttpUrl } from "../shared/linkPolicy";
@@ -10,6 +12,9 @@ import {
 } from "./hardcover";
 import { createHardcoverSecretStore } from "./hardcoverSecrets";
 import { createHardcoverSurface } from "./hardcoverSurface";
+import { HardcoverRebuildPlanner } from "./hardcoverRebuild";
+import { HardcoverRebuildDestination } from "./hardcoverRebuildDestination";
+import type { HardcoverRebuildEvidenceRecord } from "../shared/hardcoverRebuild";
 import { hardcoverTestEndpoints } from "./hardcoverTestSeam";
 import type { Sidecar } from "./sidecar";
 
@@ -28,7 +33,11 @@ export interface HardcoverWiringOptions {
 export function createHardcoverWiring(
   sidecar: Sidecar,
   options: HardcoverWiringOptions,
-): { surface: ReturnType<typeof createHardcoverSurface>; progress: HardcoverProgressSync } {
+): {
+  surface: ReturnType<typeof createHardcoverSurface>;
+  progress: HardcoverProgressSync;
+  rebuild: HardcoverRebuildPlanner;
+} {
   const state: HardcoverStateStore = {
     read: async () => (await sidecar.call("hardcover_status")) as HardcoverStatus,
     setEnabled: async (enabled) =>
@@ -76,9 +85,33 @@ export function createHardcoverWiring(
       consent: () => hardcover.futureOnlyConsent(),
     },
   });
-  identityChangedSink = () => progress.handleIdentityChanged();
-  const surface = createHardcoverSurface(hardcover, matcher, sidecar, (url, init) =>
+  const destination = new HardcoverRebuildDestination({
+    graphql: (query, variables) => hardcover.graphql(query, variables),
+  });
+  const rebuild = new HardcoverRebuildPlanner({
+    loadEvidence: async () =>
+      (await sidecar.call("hardcover_rebuild_evidence")) as HardcoverRebuildEvidenceRecord[],
+    verifyDestination: () => hardcover.verifyRebuildDestination(),
+    verifiedAccountId: () => hardcover.verifiedIdentity,
+    identityEpoch: () => hardcover.identityEpoch,
+    destinationActive: async () => {
+      const current = await state.read();
+      return (
+        current.enabled &&
+        current.signedIn &&
+        hardcover.verifiedIdentity !== null &&
+        current.verifiedAccountId === hardcover.verifiedIdentity
+      );
+    },
+    readDestination: (bookId) => destination.readDestination(bookId),
+    newPreviewId: randomUUID,
+  });
+  identityChangedSink = () => {
+    progress.handleIdentityChanged();
+    rebuild.invalidate();
+  };
+  const surface = createHardcoverSurface(hardcover, matcher, rebuild, sidecar, (url, init) =>
     net.fetch(url, init),
   );
-  return { surface, progress };
+  return { surface, progress, rebuild };
 }

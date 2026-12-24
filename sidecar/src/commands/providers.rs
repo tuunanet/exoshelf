@@ -1,4 +1,6 @@
-use crate::domain::{ProviderLink, ProviderPendingProgress, ProviderReadingStatus};
+use crate::domain::{
+    HardcoverRebuildRecord, ProviderLink, ProviderPendingProgress, ProviderReadingStatus,
+};
 use crate::error::AppError;
 use crate::repository::providers as provider_repo;
 use crate::rpc::EventEmitter;
@@ -76,6 +78,13 @@ pub async fn move_to_provider_position(
         &serde_json::json!({ "bookUid": book_uid }),
     );
     Ok(())
+}
+
+/// Local evidence for a read-only rebuild preview (internal command).
+pub async fn hardcover_rebuild_evidence(
+    state: &AppState,
+) -> Result<Vec<HardcoverRebuildRecord>, AppError> {
+    crate::repository::hardcover_rebuild::list_evidence(&state.db).await
 }
 
 /// One queued turn with its version token (internal command).

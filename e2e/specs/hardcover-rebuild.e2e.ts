@@ -1,0 +1,300 @@
+import { DatabaseSync } from "node:sqlite";
+
+import { expect, test, type Page } from "../fixtures/electron-app.js";
+import {
+  installFakeHardcoverBrowser,
+  prepareHardcoverTest,
+  signInHardcover,
+  signOutHardcover,
+} from "../setup/hardcover.js";
+import { seededBookTitles } from "../setup/fixtures.js";
+import type { FixtureHardcoverServer } from "../../tests/support/hardcover/fixtureServer.js";
+import type { HardcoverFixtureScenario } from "../../tests/support/hardcover/fixtureState.js";
+import {
+  duneFixture,
+  minimalBookFixture,
+  minimalManualFixture,
+  twoAccountScenario,
+} from "../../tests/support/hardcover/fixtureScenarios.js";
+
+const FAILED_BOOK_ID = duneFixture.id;
+const ZERO_BOOK_ID = 778;
+const MATCH_ONLY_BOOK_ID = 779;
+const REMOVED_BOOK_ID = 780;
+const STAMP = "2026-01-01T00:00:00.000Z";
+
+const scenario: HardcoverFixtureScenario = {
+  books: [
+    minimalBookFixture,
+    minimalManualFixture,
+    duneFixture,
+    { ...duneFixture, id: ZERO_BOOK_ID, title: "Zero only" },
+    { ...duneFixture, id: MATCH_ONLY_BOOK_ID, title: "Match only" },
+    { ...duneFixture, id: REMOVED_BOOK_ID, title: "Deliberate removal" },
+  ],
+  accounts: [
+    {
+      id: 101,
+      username: "Reader",
+      userBooks: twoAccountScenario.accounts?.[0]?.userBooks ?? [],
+    },
+    {
+      id: 202,
+      username: "Elsewhere",
+      userBooks: [
+        {
+          id: 5002,
+          bookId: minimalManualFixture.id,
+          editionId: 2001,
+          status: null,
+          rating: 4.5,
+          reads: [
+            {
+              id: 7002,
+              editionId: 2001,
+              progress: 0,
+              progressPages: 0,
+              startedAt: null,
+              finishedAt: null,
+            },
+          ],
+        },
+      ],
+    },
+    { id: 203, username: "Third", userBooks: [] },
+  ],
+};
+
+interface LibraryBook {
+  id: number;
+  title: string;
+  bookUid: string;
+}
+
+async function libraryBooks(page: Page): Promise<LibraryBook[]> {
+  return (await page.evaluate(() => window.exoshelf!.invoke("list_books", {}))) as LibraryBook[];
+}
+
+function scratchDatabase(): DatabaseSync {
+  const databasePath = process.env.TEST_DATABASE_PATH;
+  if (!databasePath || !databasePath.includes("exoshelf-e2e-")) {
+    throw new Error(
+      "TEST_DATABASE_PATH must point at this run's scratch dir — refusing to touch anything else",
+    );
+  }
+  return new DatabaseSync(databasePath);
+}
+
+function clearLocalEvidence(): void {
+  const db = scratchDatabase();
+  for (const table of [
+    "provider_user_book_cache",
+    "book_provider_pending_progress",
+    "provider_match_cache",
+    "provider_match_miss",
+    "book_provider_links",
+    "reading_progress",
+  ]) {
+    db.prepare(`DELETE FROM ${table}`).run();
+  }
+  db.prepare(
+    "DELETE FROM sync_meta WHERE key IN ('hardcover_account_id', 'hardcover_verified_account_id', 'hardcover_legacy_prompt', 'hardcover_sync_choice_account', 'hardcover_sync_choice', 'hardcover_sync_choice_at')",
+  ).run();
+  db.close();
+}
+
+function seedEvidence(page: Page, books: LibraryBook[]): void {
+  const byTitle = new Map(books.map((book) => [book.title, book]));
+  const book = (title: string): LibraryBook => {
+    const found = byTitle.get(title);
+    if (!found) throw new Error(`seeded book not found: ${title}`);
+    return found;
+  };
+  const db = scratchDatabase();
+  const link = db.prepare(
+    "INSERT INTO book_provider_links (book_uid, provider, remote_id, status, status_updated_at) VALUES (?, 'hardcover', ?, ?, ?)",
+  );
+  const match = db.prepare(
+    "INSERT INTO provider_match_cache (book_uid, provider, edition_id, facts, updated_at) VALUES (?, 'hardcover', ?, ?, ?)",
+  );
+  const progress = db.prepare(
+    "INSERT INTO reading_progress (book_uid, progress_percent, updated_at) VALUES (?, ?, ?) ON CONFLICT(book_uid) DO UPDATE SET progress_percent = excluded.progress_percent, updated_at = excluded.updated_at",
+  );
+  const cache = db.prepare(
+    "INSERT INTO provider_user_book_cache (book_uid, provider, account_id, user_book, updated_at) VALUES (?, 'hardcover', ?, ?, ?)",
+  );
+  const seed = (
+    title: string,
+    remoteId: number,
+    editionId: number,
+    percent: number | null,
+    status: string | null = null,
+  ) => {
+    const uid = book(title).bookUid;
+    link.run(uid, String(remoteId), status, status === null ? null : STAMP);
+    match.run(uid, editionId, JSON.stringify({ hardcoverBookId: remoteId }), STAMP);
+    if (percent !== null) progress.run(uid, percent, STAMP);
+  };
+
+  seed(seededBookTitles.epub, minimalBookFixture.id, 1001, 60, "dropped");
+  cache.run(
+    book(seededBookTitles.epub).bookUid,
+    101,
+    JSON.stringify({ status: "Did Not Finish", userBookId: 9001 }),
+    STAMP,
+  );
+  db.prepare(
+    "INSERT INTO book_provider_pending_progress (book_uid, provider, progress_percent, queued_at) VALUES (?, 'hardcover', 60, ?)",
+  ).run(book(seededBookTitles.epub).bookUid, STAMP);
+
+  seed(seededBookTitles.pdf, minimalManualFixture.id, 2001, 25);
+  seed(seededBookTitles.largePdf, FAILED_BOOK_ID, 11, 80);
+  seed(seededBookTitles.mixedPdf, ZERO_BOOK_ID, 11, 0);
+  match.run(
+    book(seededBookTitles.smartPdf).bookUid,
+    11,
+    JSON.stringify({ hardcoverBookId: MATCH_ONLY_BOOK_ID }),
+    STAMP,
+  );
+  seed(seededBookTitles.densePdf, REMOVED_BOOK_ID, 11, 50);
+  cache.run(
+    book(seededBookTitles.densePdf).bookUid,
+    202,
+    JSON.stringify({ removedOnSite: true }),
+    STAMP,
+  );
+  db.close();
+}
+
+function localSnapshot(): string {
+  const db = scratchDatabase();
+  const tables: Record<string, string> = {
+    reading_progress: "SELECT * FROM reading_progress ORDER BY book_uid",
+    book_provider_links: "SELECT * FROM book_provider_links ORDER BY book_uid, provider",
+    book_edition_links: "SELECT * FROM book_edition_links ORDER BY book_uid_a, book_uid_b",
+    book_provider_pending_progress:
+      "SELECT * FROM book_provider_pending_progress ORDER BY book_uid, provider",
+    provider_match_cache: "SELECT * FROM provider_match_cache ORDER BY book_uid, provider",
+    provider_match_miss: "SELECT * FROM provider_match_miss ORDER BY book_uid, provider",
+    provider_user_book_cache:
+      "SELECT * FROM provider_user_book_cache ORDER BY book_uid, provider, account_id",
+    sync_meta: "SELECT * FROM sync_meta ORDER BY key",
+    sync_dirty: "SELECT * FROM sync_dirty ORDER BY rowid",
+  };
+  const snapshot = Object.fromEntries(
+    Object.entries(tables).map(([table, sql]) => [table, db.prepare(sql).all()]),
+  );
+  db.close();
+  return JSON.stringify(snapshot);
+}
+
+function remoteSnapshot(server: FixtureHardcoverServer): string {
+  return JSON.stringify({
+    a: server.state.userBooksOf(101),
+    b: server.state.userBooksOf(202),
+    c: server.state.userBooksOf(203),
+  });
+}
+
+function mutationCount(server: FixtureHardcoverServer): number {
+  return server.graphqlBodies().filter((body) => /^\s*mutation\s+\w+/.test(body.query)).length;
+}
+
+async function signInDestination(page: Page, server: FixtureHardcoverServer): Promise<void> {
+  await signInHardcover(page, "Reader");
+  await signOutHardcover(page);
+  server.switchAccount(202);
+  await page.getByTestId("hardcover-sign-in").click();
+  await expect(page.getByTestId("hardcover-username")).toHaveText("Elsewhere", {
+    timeout: 30000,
+  });
+  seedEvidence(page, await libraryBooks(page));
+  server.clearRequests();
+}
+
+test.describe("Hardcover rebuild preview (exoshelf-8sfi.3)", () => {
+  test.beforeEach(async ({ electronApp, page, hardcoverServer }) => {
+    await installFakeHardcoverBrowser(electronApp);
+    await prepareHardcoverTest(page, hardcoverServer, scenario);
+    hardcoverServer?.setExpiresIn(3600);
+    clearLocalEvidence();
+    await signInDestination(page, hardcoverServer!);
+  });
+
+  test("previews mixed evidence and cancels with zero mutations", async ({
+    page,
+    hardcoverServer,
+  }) => {
+    const server = hardcoverServer!;
+    server.failNextOperation("RebuildDestination", FAILED_BOOK_ID);
+    const localBefore = localSnapshot();
+    const remoteBefore = remoteSnapshot(server);
+
+    await page.getByTestId("hardcover-rebuild-open").click();
+    await expect(page.getByTestId("hardcover-rebuild-destination")).toHaveText(
+      "Destination: Elsewhere (#202)",
+      { timeout: 30000 },
+    );
+    const totals = page.getByTestId("hardcover-rebuild-totals");
+    await expect(totals).toContainText("Add missing entries: 1");
+    await expect(totals).toContainText("Fill blank statuses: 1");
+    await expect(totals).toContainText("Excluded records: 4");
+    await expect(totals).toContainText("Exceptions: 3");
+    await expect(
+      page.getByText("Suggested status: Currently Reading", { exact: true }),
+    ).toHaveCount(2);
+    await expect(page.getByText(/Cached status Did Not Finish from account #101/)).toBeVisible();
+    await expect(page.getByText("Preserved: position: 0 pages", { exact: true })).toBeVisible();
+    await expect(page.getByText("Preserved: rating: 4.5", { exact: true })).toBeVisible();
+    await expect(page.getByText("Blank fields: status", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText(/Pending local progress 60% was not used or acknowledged/),
+    ).toBeVisible();
+    await expect(page.getByText(/Destination lookup failed:/)).toBeVisible();
+    await expect(
+      page
+        .getByRole("region", { name: "Preview exceptions" })
+        .getByText(/remembered destination entry or removal marker/),
+    ).toBeVisible();
+    await expect(page.getByText(/date-neutral status or read behavior/)).toBeVisible();
+    await expect(page.getByText(/Ratings, reviews, lists, and historical reads/)).toBeVisible();
+    await expect(page.getByRole("button", { name: /apply/i })).toHaveCount(0);
+
+    await page.getByTestId("hardcover-rebuild-cancel").click();
+    await expect(page.getByTestId("hardcover-rebuild-dialog")).toHaveCount(0);
+    await page.waitForTimeout(250);
+
+    expect(mutationCount(server)).toBe(0);
+    expect(remoteSnapshot(server)).toBe(remoteBefore);
+    expect(localSnapshot()).toBe(localBefore);
+  });
+
+  test("invalidates the open preview on sign-out and uses the next verified account", async ({
+    page,
+    hardcoverServer,
+  }) => {
+    const server = hardcoverServer!;
+    await page.getByTestId("hardcover-rebuild-open").click();
+    await expect(page.getByTestId("hardcover-rebuild-destination")).toHaveText(
+      "Destination: Elsewhere (#202)",
+      { timeout: 30000 },
+    );
+
+    await page.getByTestId("hardcover-sign-out").click();
+    await expect(page.getByTestId("hardcover-rebuild-dialog")).toHaveCount(0);
+    await expect(page.getByTestId("hardcover-sign-in")).toBeVisible();
+
+    server.switchAccount(203);
+    await page.getByTestId("hardcover-sign-in").click();
+    await expect(page.getByTestId("hardcover-username")).toHaveText("Third", {
+      timeout: 30000,
+    });
+    await page.getByTestId("hardcover-rebuild-open").click();
+    await expect(page.getByTestId("hardcover-rebuild-destination")).toHaveText(
+      "Destination: Third (#203)",
+      { timeout: 30000 },
+    );
+    await page.getByTestId("hardcover-rebuild-cancel").click();
+    expect(mutationCount(server)).toBe(0);
+  });
+});

@@ -39,6 +39,13 @@ import type {
   HardcoverComparisonRequest,
 } from "../shared/hardcoverCompare";
 import { matchMetadataForm } from "./hardcoverMetadataParams";
+import {
+  isHardcoverRebuildCancelRequest,
+  isHardcoverRebuildPreviewRequest,
+  type HardcoverRebuildCancelRequest,
+  type HardcoverRebuildPreview,
+  type HardcoverRebuildPreviewRequest,
+} from "../shared/hardcoverRebuild";
 
 /**
  * The renderer-facing ipcMain handlers (docs/ARCHITECTURE.md, issue #84):
@@ -86,6 +93,8 @@ export interface HardcoverSurface {
   setStatus(request: HardcoverStatusRequest): Promise<HardcoverUserBook>;
   readComparison(request: HardcoverComparisonRequest): Promise<HardcoverComparison>;
   applyMetadata(request: HardcoverApplyMetadataRequest): Promise<HardcoverBookMetadata>;
+  rebuildPreview(request: HardcoverRebuildPreviewRequest): Promise<HardcoverRebuildPreview>;
+  rebuildCancel(request: HardcoverRebuildCancelRequest): Promise<boolean>;
 }
 
 /** Minimal sender view of the Electron IPC event. */
@@ -455,6 +464,24 @@ export function registerIpcHandlers(
       form: matchMetadataForm(params.form),
       applyCover: params.applyCover,
     } satisfies HardcoverApplyMetadataRequest);
+  });
+
+  register(IPC_CHANNELS.hardcoverRebuildPreview, async (event, request: unknown) => {
+    requireAppSender(event);
+    if (!isHardcoverRebuildPreviewRequest(request)) {
+      throw new SidecarError("invalid rebuild preview request");
+    }
+    return hardcover.rebuildPreview({
+      confirmedSourceAccountId: request.confirmedSourceAccountId ?? null,
+    });
+  });
+
+  register(IPC_CHANNELS.hardcoverRebuildCancel, async (event, request: unknown) => {
+    requireAppSender(event);
+    if (!isHardcoverRebuildCancelRequest(request)) {
+      throw new SidecarError("invalid rebuild cancel request");
+    }
+    return hardcover.rebuildCancel({ previewId: request.previewId });
   });
 
   register(IPC_CHANNELS.copyDataPath, async (event, rootId: unknown) => {

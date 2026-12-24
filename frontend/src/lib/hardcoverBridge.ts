@@ -15,6 +15,9 @@ import type {
   HardcoverMatchState,
   HardcoverPasteRequest,
   HardcoverRatingRequest,
+  HardcoverRebuildCancelRequest,
+  HardcoverRebuildPreview,
+  HardcoverRebuildPreviewRequest,
   HardcoverSearchRequest,
   HardcoverStatus,
   HardcoverStatusRequest,
@@ -58,6 +61,18 @@ export function moveToProviderPosition(
   progressPercent: number,
 ): Promise<void> {
   return invoke("move_to_provider_position", { bookUid, provider, progressPercent });
+}
+
+export function hardcoverRebuildPreview(
+  request: HardcoverRebuildPreviewRequest,
+): Promise<HardcoverRebuildPreview> {
+  const bridge = exoshelf();
+  return bridge.hardcoverRebuildPreview(request);
+}
+
+export function hardcoverRebuildCancel(request: HardcoverRebuildCancelRequest): Promise<boolean> {
+  const bridge = exoshelf();
+  return bridge.hardcoverRebuildCancel(request);
 }
 
 export function hardcoverMatchBook(request: HardcoverMatchRequest): Promise<HardcoverMatchOutcome> {

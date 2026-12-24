@@ -301,11 +301,15 @@ function createWindow(forward: (name: string, payload: unknown) => void): Browse
   return window;
 }
 
-function registerIpc(sidecar: Sidecar, debugLog: (line: string) => void): HardcoverProgressSync {
-  const { surface: hardcoverSurface, progress } = createHardcoverWiring(sidecar, {
+function registerIpc(
+  sidecar: Sidecar,
+  debugLog: (line: string) => void,
+): ReturnType<typeof createHardcoverWiring> {
+  const runtime = createHardcoverWiring(sidecar, {
     tokenFilePath: path.join(appDataDir(), "hardcover-tokens"),
     isPackaged: app.isPackaged,
   });
+  const { surface: hardcoverSurface } = runtime;
   // Filesystem-acting IPC accepts back only paths issued through native dialogs (issue #84).
   registerIpcHandlers(
     (channel, handler) => {
@@ -323,7 +327,7 @@ function registerIpc(sidecar: Sidecar, debugLog: (line: string) => void): Hardco
       debugLog,
     },
   );
-  return progress;
+  return runtime;
 }
 
 app.whenReady().then(() => {
@@ -344,8 +348,10 @@ app.whenReady().then(() => {
   };
 
   let progressSync: HardcoverProgressSync | null = null;
+  let rebuildPreview: ReturnType<typeof createHardcoverWiring>["rebuild"] | null = null;
   const forward = (name: string, payload: unknown): void => {
     progressSync?.handleEvent(name, payload);
+    rebuildPreview?.handleEvent(name);
     const windows = BrowserWindow.getAllWindows();
     debugLog(`forward ${name} windows=${windows.length}`);
     for (const window of windows) {
@@ -371,7 +377,9 @@ app.whenReady().then(() => {
   const sidecar = new Sidecar(locateSidecar(process.resourcesPath), forward);
   registerAppProtocol();
   registerProtocol(sidecar);
-  progressSync = registerIpc(sidecar, debugLog);
+  const runtime = registerIpc(sidecar, debugLog);
+  progressSync = runtime.progress;
+  rebuildPreview = runtime.rebuild;
   bootElapsed("sidecar start");
   debugLog("app starting sidecar");
   // The window opens only after the sidecar is healthy: first invokes assume its method table is live.

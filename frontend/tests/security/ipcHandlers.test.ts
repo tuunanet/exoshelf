@@ -48,6 +48,8 @@ const ALL_CHANNELS = [
   IPC_CHANNELS.hardcoverSetStatus,
   IPC_CHANNELS.hardcoverReadComparison,
   IPC_CHANNELS.hardcoverApplyMetadata,
+  IPC_CHANNELS.hardcoverRebuildPreview,
+  IPC_CHANNELS.hardcoverRebuildCancel,
 ];
 
 const MATCHING_METHODS: Record<
@@ -111,6 +113,10 @@ function argsFor(channel: string): unknown[] {
     return [{ bookUid: BOOK_UID, hardcoverBookId: 42 }];
   if (channel === IPC_CHANNELS.hardcoverApplyMetadata)
     return [{ bookId: 3, bookUid: BOOK_UID, form: { title: "T" }, applyCover: false }];
+  if (channel === IPC_CHANNELS.hardcoverRebuildPreview) return [{}];
+  if (channel === IPC_CHANNELS.hardcoverRebuildCancel) {
+    return [{ previewId: "123e4567-e89b-42d3-a456-426614174000" }];
+  }
   return [3];
 }
 
@@ -146,6 +152,8 @@ function harness(storageDirs: StorageDirs = STORAGE_DIRS) {
     setStatus: vi.fn(async () => ({ rating: null, status: null })),
     readComparison: vi.fn(async () => ({}) as never),
     applyMetadata: vi.fn(async () => ({}) as never),
+    rebuildPreview: vi.fn(async () => ({}) as never),
+    rebuildCancel: vi.fn(async () => true),
   };
   registerIpcHandlers((channel, handler) => handlers.set(channel, handler), {
     sidecar,

@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useHardcover } from "@/state/hardcoverState";
+import { HardcoverRebuildDialog } from "@/components/settings/HardcoverRebuildDialog";
 
 type BusyKind = "sign-in" | "other" | "prompt" | "choice";
 
@@ -186,6 +187,17 @@ export function HardcoverSettings() {
               </Button>
             </div>
           )}
+        </section>
+      ) : null}
+
+      {status?.enabled && status.signedIn && status.verifiedAccountId !== null ? (
+        <section className="rounded-lg border p-4">
+          <p className="text-sm font-medium">Rebuild from this device</p>
+          <p className="mt-1 mb-3 text-xs text-muted-foreground">
+            Review local reading evidence and the verified destination before any future recovery.
+            This installed version offers a read-only preview only.
+          </p>
+          <HardcoverRebuildDialog status={status} />
         </section>
       ) : null}
 

@@ -1,0 +1,439 @@
+import {
+  HARDCOVER_REBUILD_LIMITATIONS,
+  type HardcoverRebuildEvidenceRecord,
+  type HardcoverRebuildException,
+  type HardcoverRebuildItem,
+  type HardcoverRebuildPreview,
+  type HardcoverRebuildPreviewRequest,
+  type HardcoverRebuildDestinationEntry,
+  type HardcoverRebuildStatus,
+} from "../shared/hardcoverRebuild";
+import { STATUS_LABEL_BY_ID } from "./hardcoverConstants";
+import { statusIdOf } from "./hardcoverProgressRows";
+import {
+  bookExclusion,
+  destinationDetails,
+  destinationRemoval,
+  excludedItem,
+  positiveId,
+} from "./hardcoverRebuildProjection";
+
+export interface HardcoverRebuildDeps {
+  loadEvidence(): Promise<HardcoverRebuildEvidenceRecord[]>;
+  verifyDestination(): Promise<{
+    accountId: number;
+    username: string | null;
+    deviceAccountId: number | null;
+  }>;
+  verifiedAccountId(): number | null;
+  identityEpoch(): number;
+  destinationActive(): Promise<boolean>;
+  readDestination(bookId: number): Promise<HardcoverRebuildDestinationEntry[]>;
+  newPreviewId(): string;
+}
+
+function factsBookId(record: HardcoverRebuildEvidenceRecord): number | null {
+  const raw = record.match?.facts;
+  if (typeof raw !== "string") return null;
+  try {
+    const facts = JSON.parse(raw) as { hardcoverBookId?: unknown };
+    return positiveId(facts.hardcoverBookId);
+  } catch {
+    return null;
+  }
+}
+
+interface BookIdentity {
+  bookId: number | null;
+  mismatched: boolean;
+}
+
+function classifyBookIdentity(record: HardcoverRebuildEvidenceRecord): BookIdentity {
+  const linkId = positiveId(record.link?.remoteId);
+  const matchId = factsBookId(record);
+  return {
+    bookId: linkId ?? matchId,
+    mismatched: linkId !== null && matchId !== null && linkId !== matchId,
+  };
+}
+
+function localStatus(percent: number | null): HardcoverRebuildStatus | null {
+  if (percent === null || percent <= 0 || percent > 100) return null;
+  return percent === 100 ? "Read" : "Currently Reading";
+}
+
+interface CachedStatus {
+  accountId: number;
+  label: string;
+  status: HardcoverRebuildStatus | null;
+}
+
+function normalizeStatus(label: string): HardcoverRebuildStatus | null {
+  const id = statusIdOf(label);
+  const normalized = id === null ? undefined : STATUS_LABEL_BY_ID[id];
+  return normalized === undefined ? null : (normalized as HardcoverRebuildStatus);
+}
+
+function cachedStatuses(
+  record: HardcoverRebuildEvidenceRecord,
+  destinationAccountId: number,
+  includeDestinationAccount: boolean,
+): { statuses: CachedStatus[]; malformedAccountIds: number[] } {
+  const statuses: CachedStatus[] = [];
+  const malformedAccountIds: number[] = [];
+  for (const cached of record.cachedEntries) {
+    if (cached.accountId === destinationAccountId && !includeDestinationAccount) continue;
+    if (typeof cached.userBook !== "string") continue;
+    try {
+      const userBook = JSON.parse(cached.userBook) as { status?: unknown } | null;
+      if (userBook === null || typeof userBook !== "object") {
+        malformedAccountIds.push(cached.accountId);
+      } else if (typeof userBook.status === "string" && userBook.status.trim() !== "") {
+        statuses.push({
+          accountId: cached.accountId,
+          label: userBook.status,
+          status: normalizeStatus(userBook.status),
+        });
+      }
+    } catch {
+      malformedAccountIds.push(cached.accountId);
+    }
+  }
+  return { statuses, malformedAccountIds };
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function emptyTotals() {
+  return { addEntry: 0, fillBlankStatus: 0, preserved: 0, excluded: 0, exceptions: 0 };
+}
+
+export class HardcoverRebuildPlanner {
+  private readonly previews = new Map<string, HardcoverRebuildPreview>();
+
+  constructor(private readonly deps: HardcoverRebuildDeps) {}
+
+  cancel(previewId: string): boolean {
+    const stored = this.previews.get(previewId);
+    if (stored === undefined) return false;
+    this.previews.delete(previewId);
+    return (
+      stored.destination.accountId === this.deps.verifiedAccountId() &&
+      stored.identityEpoch === this.deps.identityEpoch()
+    );
+  }
+
+  invalidate(): void {
+    this.previews.clear();
+  }
+
+  handleEvent(name: string): void {
+    if (name === "hardcover-settings-changed") this.invalidate();
+  }
+
+  async preview(request: HardcoverRebuildPreviewRequest): Promise<HardcoverRebuildPreview> {
+    const destination = await this.deps.verifyDestination();
+    if (
+      positiveId(destination.accountId) === null ||
+      this.deps.verifiedAccountId() !== destination.accountId
+    ) {
+      throw new Error("The Hardcover destination could not be verified.");
+    }
+    const confirmedSourceAccountId = request.confirmedSourceAccountId ?? null;
+    if (
+      confirmedSourceAccountId !== null &&
+      (positiveId(confirmedSourceAccountId) === null ||
+        destination.deviceAccountId !== confirmedSourceAccountId)
+    ) {
+      throw new Error(
+        "The confirmed source does not match this device's Hardcover account binding.",
+      );
+    }
+    const identityEpoch = this.deps.identityEpoch();
+    const records = await this.deps.loadEvidence();
+    const items: HardcoverRebuildItem[] = [];
+    const exceptions: HardcoverRebuildException[] = [];
+
+    const groups = new Map<number, HardcoverRebuildEvidenceRecord[]>();
+    const identities = new Map<string, BookIdentity>();
+    for (const record of records) {
+      const identity = classifyBookIdentity(record);
+      identities.set(record.bookUid, identity);
+      const { bookId, mismatched } = identity;
+      if (mismatched || bookId === null) {
+        const message = mismatched
+          ? "The provider link and edition match name different Hardcover books."
+          : "The provider link and edition match do not identify one valid Hardcover book.";
+        const exclusion = bookExclusion(
+          bookId,
+          [record],
+          mismatched ? "ambiguous-evidence" : "invalid-evidence",
+          message,
+        );
+        items.push(exclusion.item);
+        exceptions.push(exclusion.exception);
+        continue;
+      }
+      const group = groups.get(bookId) ?? [];
+      group.push(record);
+      groups.set(bookId, group);
+    }
+    const editionConflicts = new Set<string>();
+    for (const record of records) {
+      const identity = identities.get(record.bookUid);
+      if (identity === undefined || identity.mismatched || identity.bookId === null) continue;
+      for (const linkedUid of record.editionLinkBookUids) {
+        const linked = identities.get(linkedUid);
+        if (
+          linked !== undefined &&
+          !linked.mismatched &&
+          linked.bookId !== null &&
+          linked.bookId !== identity.bookId
+        ) {
+          editionConflicts.add(record.bookUid);
+          editionConflicts.add(linkedUid);
+        }
+      }
+    }
+
+    for (const [bookId, group] of groups) {
+      const bookUids = group.map((record) => record.bookUid);
+      const titles = group.map((record) => record.title);
+      if (group.length > 1) {
+        const message =
+          "Multiple local books name the same Hardcover book; no evidence was merged.";
+        const exclusion = bookExclusion(bookId, group, "ambiguous-evidence", message);
+        items.push(exclusion.item);
+        exceptions.push(exclusion.exception);
+        continue;
+      }
+      const record = group[0];
+      if (record === undefined) continue;
+      if (editionConflicts.has(record.bookUid)) {
+        const linkedUids = record.editionLinkBookUids.filter((uid) => editionConflicts.has(uid));
+        const message = `Edition-linked evidence for ${[record.bookUid, ...linkedUids].join(", ")} names different Hardcover books; no evidence was merged.`;
+        const exclusion = bookExclusion(bookId, group, "ambiguous-evidence", message);
+        items.push(exclusion.item);
+        exceptions.push(exclusion.exception);
+        continue;
+      }
+      const percent = record.progressPercent;
+      const cachedResult = cachedStatuses(
+        record,
+        destination.accountId,
+        destination.accountId === destination.deviceAccountId,
+      );
+      const cached = cachedResult.statuses;
+      if (record.pendingProgress !== null) {
+        exceptions.push({
+          kind: "pending-progress",
+          hardcoverBookId: bookId,
+          bookUids,
+          titles,
+          message: `Pending local progress ${record.pendingProgress.progressPercent}% was not used or acknowledged.`,
+          sourceAccountId: null,
+        });
+      }
+      for (const accountId of cachedResult.malformedAccountIds) {
+        exceptions.push({
+          kind: "invalid-evidence",
+          hardcoverBookId: bookId,
+          bookUids,
+          titles,
+          message: `Cached entry from account #${accountId} is unreadable and was not used.`,
+          sourceAccountId: accountId,
+        });
+      }
+      if (percent !== null && (!Number.isFinite(percent) || percent < 0 || percent > 100)) {
+        const message = `Local progress ${percent}% is outside the supported 0–100 range.`;
+        items.push(excludedItem(bookId, group, message));
+        exceptions.push({
+          kind: "invalid-evidence",
+          hardcoverBookId: bookId,
+          bookUids,
+          titles,
+          message,
+          sourceAccountId: null,
+        });
+        continue;
+      }
+      const localProposal = localStatus(percent);
+      const confirmedCached =
+        confirmedSourceAccountId === null
+          ? undefined
+          : cached.find((entry) => entry.accountId === confirmedSourceAccountId);
+      const proposedStatus = localProposal ?? confirmedCached?.status ?? null;
+      const evidence = [
+        ...(percent === null ? [] : [`Local progress ${percent}%`]),
+        ...cached.map((entry) => `Cached status ${entry.label} from account #${entry.accountId}`),
+      ];
+      const cachedOnly = cached.length > 0 || record.link?.status != null;
+      const cachedAccountIds = [...new Set(cached.map((entry) => entry.accountId))];
+      const compatibleCachedStatus =
+        cached.length > 0 &&
+        cached.every((entry) => entry.status !== null) &&
+        new Set(cached.map((entry) => entry.status)).size === 1;
+      const ambiguousCachedAccounts = cachedAccountIds.length > 1 && !compatibleCachedStatus;
+      if (ambiguousCachedAccounts) {
+        exceptions.push({
+          kind: "ambiguous-evidence",
+          hardcoverBookId: bookId,
+          bookUids,
+          titles,
+          message: "Cached statuses from multiple accounts conflict; no source was selected.",
+          sourceAccountId: null,
+        });
+      }
+      if (localProposal === null && confirmedSourceAccountId !== null && proposedStatus === null) {
+        const message =
+          confirmedCached === undefined
+            ? `Confirmed source account #${confirmedSourceAccountId} has no cached status for this book.`
+            : `Confirmed source account #${confirmedSourceAccountId} has no supported cached status.`;
+        exceptions.push({
+          kind: "invalid-evidence",
+          hardcoverBookId: bookId,
+          bookUids,
+          titles,
+          message,
+          sourceAccountId: confirmedSourceAccountId,
+        });
+      }
+      if (
+        localProposal === null &&
+        proposedStatus === null &&
+        confirmedSourceAccountId === null &&
+        cachedOnly &&
+        !ambiguousCachedAccounts
+      ) {
+        for (const accountId of cachedAccountIds.length > 0 ? cachedAccountIds : [null]) {
+          const unavailable = accountId !== null && accountId !== destination.deviceAccountId;
+          exceptions.push({
+            kind: unavailable ? "source-unavailable" : "source-confirmation-required",
+            hardcoverBookId: bookId,
+            bookUids,
+            titles,
+            message: unavailable
+              ? `Cached status from account #${accountId} cannot be confirmed on this device.`
+              : "Cached status alone needs confirmation of the source account before it can be used.",
+            sourceAccountId: accountId,
+          });
+        }
+      }
+      const base: HardcoverRebuildItem = {
+        hardcoverBookId: bookId,
+        bookUids,
+        titles,
+        action: "exclude",
+        proposedStatus,
+        destination: "unavailable",
+        editionId: positiveId(record.match?.editionId),
+        destinationEditionId: null,
+        localProgressPercent: percent,
+        blankFields: [],
+        preservedValues: [],
+        readState: "not-checked",
+        evidence,
+        exclusionReason:
+          proposedStatus === null && confirmedSourceAccountId !== null
+            ? "The confirmed source has no usable cached status."
+            : cachedOnly
+              ? "Cached status needs source confirmation; match and zero progress supply no intent."
+              : "Match-only and zero-progress records supply no reading intent.",
+      };
+      if (proposedStatus === null) {
+        items.push(base);
+        continue;
+      }
+
+      try {
+        const entries = await this.deps.readDestination(bookId);
+        if (entries.length === 0) {
+          const removed = destinationRemoval(record, destination.accountId);
+          if (removed !== false) {
+            const malformed = removed === null;
+            const message = malformed
+              ? "The destination account cache is unreadable; absence was not used to propose an insert."
+              : "A remembered destination entry or removal marker means this absence may be deliberate.";
+            items.push({ ...base, destination: "missing", exclusionReason: message });
+            exceptions.push({
+              kind: malformed ? "invalid-evidence" : "deliberate-removal",
+              hardcoverBookId: bookId,
+              bookUids,
+              titles,
+              message,
+              sourceAccountId: null,
+            });
+          } else {
+            items.push({
+              ...base,
+              action: "add-entry",
+              destination: "missing",
+              exclusionReason: null,
+            });
+          }
+        } else if (entries.length > 1) {
+          const message =
+            "Hardcover returned multiple entries for one book; no entry was selected.";
+          items.push({ ...base, destination: "existing", exclusionReason: message });
+          exceptions.push({
+            kind: "ambiguous-evidence",
+            hardcoverBookId: bookId,
+            bookUids,
+            titles,
+            message,
+            sourceAccountId: null,
+          });
+        } else {
+          const entry = entries[0];
+          if (entry === undefined) throw new Error("Hardcover destination entry was missing.");
+          items.push({
+            ...base,
+            ...destinationDetails(entry),
+            destination: "existing",
+            exclusionReason: null,
+          });
+        }
+      } catch (error) {
+        exceptions.push({
+          kind: "lookup-failed",
+          hardcoverBookId: bookId,
+          bookUids,
+          titles,
+          message: `Destination lookup failed: ${messageOf(error)}`,
+          sourceAccountId: null,
+        });
+        items.push({ ...base, exclusionReason: "The destination could not be read." });
+      }
+    }
+
+    const destinationActive = await this.deps.destinationActive();
+    if (
+      !destinationActive ||
+      this.deps.identityEpoch() !== identityEpoch ||
+      this.deps.verifiedAccountId() !== destination.accountId
+    ) {
+      throw new Error("The Hardcover account changed while the preview was being created.");
+    }
+    const totals = emptyTotals();
+    for (const item of items) {
+      if (item.action === "add-entry") totals.addEntry += 1;
+      if (item.action === "fill-blank-status") totals.fillBlankStatus += 1;
+      if (item.action === "preserve") totals.preserved += 1;
+      if (item.action === "exclude") totals.excluded += 1;
+    }
+    totals.exceptions = exceptions.length;
+    const preview: HardcoverRebuildPreview = {
+      previewId: this.deps.newPreviewId(),
+      destination: { accountId: destination.accountId, username: destination.username },
+      identityEpoch,
+      items,
+      exceptions,
+      totals,
+      limitations: [...HARDCOVER_REBUILD_LIMITATIONS],
+    };
+    this.previews.set(preview.previewId, preview);
+    return preview;
+  }
+}

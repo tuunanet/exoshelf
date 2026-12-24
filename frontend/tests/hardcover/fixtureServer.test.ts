@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import { HardcoverAdapter } from "../../../electron/main/hardcover";
+import { REBUILD_DESTINATION_QUERY } from "../../../electron/main/hardcoverConstants";
 import { HardcoverMatcher } from "../../../electron/main/hardcoverMatching";
 import type { HardcoverStatus } from "../../../electron/main/hardcover";
 import { FixtureHardcoverServer } from "../../../tests/support/hardcover/fixtureServer";
@@ -109,6 +110,21 @@ describe("fixture-backed Hardcover server", () => {
     expect(reply.body).toMatchObject({
       errors: [{ message: expect.stringContaining("unsupported operation UnknownOp") }],
     });
+  });
+
+  it("fails one targeted destination lookup without hiding other books", async () => {
+    const current = await harness();
+    current.server.failNextOperation("RebuildDestination", 999);
+
+    await expect(
+      current.adapter.graphql(REBUILD_DESTINATION_QUERY, { bookId: minimalBookFixture.id }),
+    ).resolves.toBeDefined();
+    await expect(
+      current.adapter.graphql(REBUILD_DESTINATION_QUERY, { bookId: 999 }),
+    ).rejects.toThrow(/503/);
+    await expect(
+      current.adapter.graphql(REBUILD_DESTINATION_QUERY, { bookId: 999 }),
+    ).resolves.toBeDefined();
   });
 
   it("matches by ISBN and accepts the linked book", async () => {

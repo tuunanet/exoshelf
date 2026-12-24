@@ -23,6 +23,11 @@ import type {
   HardcoverMetadataForm,
 } from "../../../electron/shared/hardcoverCompare";
 import type { HardcoverStatus, StorageReport, StorageRootId } from "@/lib/bridge";
+import type {
+  HardcoverRebuildCancelRequest,
+  HardcoverRebuildPreview,
+  HardcoverRebuildPreviewRequest,
+} from "../../../electron/shared/hardcoverRebuild";
 
 /**
  * Fake of the `window.exoshelf` preload bridge (electron/preload). App code
@@ -95,6 +100,12 @@ export const hardcoverDeclineAccountMock: Mock<() => Promise<HardcoverStatus>> =
     writeHold: "legacy_declined",
   }),
 );
+export const hardcoverRebuildPreviewMock: Mock<
+  (request: HardcoverRebuildPreviewRequest) => Promise<HardcoverRebuildPreview>
+> = vi.fn(async () => ({}) as HardcoverRebuildPreview);
+export const hardcoverRebuildCancelMock: Mock<
+  (request: HardcoverRebuildCancelRequest) => Promise<boolean>
+> = vi.fn(async () => true);
 export const hardcoverMatchBookMock: Mock<
   (request: HardcoverMatchRequest) => Promise<HardcoverMatchOutcome>
 > = vi.fn(async () => ({ outcome: "not-found" }));
@@ -204,6 +215,10 @@ export function installExoShelfMock(): void {
     hardcoverSignOut: () => hardcoverSignOutMock(),
     hardcoverConfirmAccount: () => hardcoverConfirmAccountMock(),
     hardcoverDeclineAccount: () => hardcoverDeclineAccountMock(),
+    hardcoverRebuildPreview: (request: HardcoverRebuildPreviewRequest) =>
+      hardcoverRebuildPreviewMock(request),
+    hardcoverRebuildCancel: (request: HardcoverRebuildCancelRequest) =>
+      hardcoverRebuildCancelMock(request),
     hardcoverMatchBook: (request: HardcoverMatchRequest) => hardcoverMatchBookMock(request),
     hardcoverSearchBooks: (request: HardcoverSearchRequest) => hardcoverSearchBooksMock(request),
     hardcoverAcceptMatch: (request: HardcoverAcceptRequest) => hardcoverAcceptMatchMock(request),

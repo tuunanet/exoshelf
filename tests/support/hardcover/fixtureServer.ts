@@ -1,5 +1,5 @@
 import { FakeHardcoverServer } from "./fakeHardcoverServer";
-import { HardcoverFixtureState, type HardcoverFixtureScenario } from "./fixtureState";
+import { HardcoverFixtureState, operationOf, type HardcoverFixtureScenario } from "./fixtureState";
 
 export interface FixtureHardcoverServerOptions {
   scenario?: HardcoverFixtureScenario;
@@ -8,20 +8,40 @@ export interface FixtureHardcoverServerOptions {
 
 export class FixtureHardcoverServer extends FakeHardcoverServer {
   readonly state: HardcoverFixtureState;
+  private readonly failures: Array<{ operation: string; bookId?: number }>;
 
   constructor(options: FixtureHardcoverServerOptions = {}) {
     const state = new HardcoverFixtureState();
+    const failures: Array<{ operation: string; bookId?: number }> = [];
     state.reset(options.scenario ?? {});
     super({
       expiresIn: options.expiresIn,
-      graphqlResponder: (body, baseUrl) => state.respond(body, baseUrl),
+      graphqlResponder: (body, baseUrl) => {
+        const operation = operationOf(body.query);
+        const index = failures.findIndex(
+          (failure) =>
+            failure.operation === operation &&
+            (failure.bookId === undefined || failure.bookId === body.variables?.bookId),
+        );
+        if (index >= 0) {
+          failures.splice(index, 1);
+          return { status: 503, body: "fixture destination lookup failed" };
+        }
+        return state.respond(body, baseUrl);
+      },
       onAuthorizationCode: () => state.activatePendingAccount(),
     });
     this.state = state;
+    this.failures = failures;
   }
 
   reset(scenario: HardcoverFixtureScenario): void {
     this.state.reset(scenario);
+    this.failures.length = 0;
+  }
+
+  failNextOperation(operation: string, bookId?: number): void {
+    this.failures.push({ operation, ...(bookId === undefined ? {} : { bookId }) });
   }
 
   /**

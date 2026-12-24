@@ -39,10 +39,11 @@ describes the current contract.
   SQL, the filesystem, or ZIP archives. `electron/preload/` exposes a
   minimal, explicitly enumerated `window.exoshelf`; the renderer's only
   consumer is `lib/bridge.ts`.
-- The main process owns plumbing only: window lifecycle, dialogs/shell,
-  the `exoshelf://` protocol, sidecar spawn/health/restart/teardown, and
-  the GPU-crash fallback — the one place a
-  Chromium GPU flag is set, and only on recorded cause. No business logic.
+- The main process owns window lifecycle, dialogs/shell, the `exoshelf://`
+  protocol, sidecar spawn/health/restart/teardown, and the GPU-crash fallback,
+  the one place a Chromium GPU flag is set, and only on recorded cause.
+  General library business logic stays in the sidecar. Account-bound Hardcover
+  planning is the explicit exception and stays in main under ADR 0025.
 - The main process also hosts the Hardcover adapter (ADR 0025,
   [HARDCOVER.md](HARDCOVER.md)), the only component that makes outbound HTTP.
   It runs Authorization Code + PKCE

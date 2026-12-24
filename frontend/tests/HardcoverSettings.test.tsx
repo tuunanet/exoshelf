@@ -178,6 +178,22 @@ describe("HardcoverSettings", () => {
     );
   });
 
+  it("offers a rebuild preview for any verified destination, not only an account hold", async () => {
+    renderSettings(
+      makeHardcoverStatus({
+        enabled: true,
+        signedIn: true,
+        username: "Reader",
+        accountId: 101,
+        verifiedAccountId: 101,
+        writeHold: "none",
+      }),
+    );
+
+    expect(await screen.findByTestId("hardcover-rebuild-open")).toBeInTheDocument();
+    expect(screen.queryByTestId("hardcover-sync-choice")).not.toBeInTheDocument();
+  });
+
   it("asks the reader to choose after an account change, naming the verified destination", async () => {
     renderSettings(
       makeHardcoverStatus({

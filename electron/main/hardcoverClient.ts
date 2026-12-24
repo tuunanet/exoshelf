@@ -138,6 +138,25 @@ export class HardcoverAdapter {
     return this.deps.state.setEnabled(enabled);
   }
 
+  /** Fresh numeric identity proof for a read-only rebuild preview. */
+  async verifyRebuildDestination(): Promise<{
+    accountId: number;
+    username: string | null;
+    deviceAccountId: number | null;
+  }> {
+    await this.requireEnabled();
+    const credentials = await this.requireCredentials();
+    if (!(await this.probe(credentials))) {
+      throw new Error("Could not confirm the Hardcover account for the rebuild preview.");
+    }
+    const state = await this.deps.state.read();
+    const accountId = this.identity.verifiedIdentity;
+    if (accountId === null || !state.signedIn || state.verifiedAccountId !== accountId) {
+      throw new Error("Could not confirm the Hardcover account for the rebuild preview.");
+    }
+    return { accountId, username: state.username, deviceAccountId: state.accountId };
+  }
+
   /**
    * Run the browser sign-in; refused while the switch is off. A new request
    * cancels any pending loopback handoff and starts a fresh browser flow, so
@@ -289,14 +308,14 @@ export class HardcoverAdapter {
    * or server failure only records a connection error, because the last
    * verified identity still stands until it can be re-confirmed.
    */
-  private async probe(credentials: HardcoverCredentials): Promise<void> {
+  private async probe(credentials: HardcoverCredentials): Promise<boolean> {
     this.lastProbeAt = this.now();
     let current = credentials;
     try {
       current = await this.freshCredentials(current);
     } catch {
       // The refresh already recorded the reason, or dropped the session.
-      return;
+      return false;
     }
 
     let response: Response;
@@ -306,14 +325,14 @@ export class HardcoverAdapter {
       await this.recordConnectionError(
         `Could not reach Hardcover to confirm the sign-in: ${messageOf(error)}`,
       );
-      return;
+      return false;
     }
     if (response.status === 401) {
       await response.body?.cancel();
       try {
         current = await this.refresh(current);
       } catch {
-        return;
+        return false;
       }
       try {
         response = await this.request(current, ME_QUERY);
@@ -321,7 +340,7 @@ export class HardcoverAdapter {
         await this.recordConnectionError(
           `Could not reach Hardcover to confirm the sign-in: ${messageOf(error)}`,
         );
-        return;
+        return false;
       }
     }
     if (!response.ok) {
@@ -333,7 +352,7 @@ export class HardcoverAdapter {
           `Could not reach Hardcover to confirm the sign-in (${response.status}).`,
         );
       }
-      return;
+      return false;
     }
 
     let profile: MeProfile;
@@ -341,11 +360,11 @@ export class HardcoverAdapter {
       profile = readMeProfile(await this.readData<{ me?: unknown }>(response));
     } catch {
       // A malformed probe response leaves the sign-in as it was.
-      return;
+      return false;
     }
     if (profile.id === null) {
       await this.recordVerificationFailure(new Error("Hardcover did not report the account id."));
-      return;
+      return false;
     }
     this.identity.setVerified(profile.id);
     const username = profile.username ?? current.username;
@@ -366,6 +385,7 @@ export class HardcoverAdapter {
         accountId: profile.id,
       });
     }
+    return true;
   }
 
   /** The identity can no longer be verified: writes hold with a reason. */

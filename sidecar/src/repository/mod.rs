@@ -3,6 +3,7 @@ pub mod books;
 pub mod collections;
 pub mod cover_refs;
 pub mod editions;
+pub mod hardcover_rebuild;
 pub mod identity_backfill;
 pub mod library_locations;
 pub mod lifecycle;
