@@ -420,22 +420,18 @@ test.describe("Hardcover rebuild preview (exoshelf-8sfi.3)", () => {
       .toBeGreaterThan(0);
 
     // The preview is a modal above settings: Radix marks the settings surface
-    // aria-hidden while it is open and restores it on close. (Body pointer
-    // events are already inert because the settings window is itself a modal.)
-    const settingsMarkedHidden = () =>
-      page.evaluate(() => {
-        const settings = document.querySelector('[data-testid="hardcover-settings"]');
-        return settings?.closest('[aria-hidden="true"]') !== null;
-      });
-    expect(await settingsMarkedHidden()).toBe(true);
+    // aria-hidden while it is open and restores that on close.
+    const hiddenSettings = page
+      .locator('[data-testid="hardcover-settings"]')
+      .locator("xpath=ancestor-or-self::*[@aria-hidden='true']");
+    await expect(hiddenSettings.first()).toBeAttached();
     await page.getByTestId("hardcover-rebuild-close").click();
     await expect(page.getByTestId("hardcover-rebuild-dialog")).toHaveCount(0);
     releaseLookup();
-    await expect.poll(settingsMarkedHidden).toBe(false);
+    await expect(hiddenSettings).toHaveCount(0);
     await expect(page.getByTestId("hardcover-sign-out")).toBeVisible();
     await page.waitForTimeout(300);
-    // Cancel drops the preview; in-flight read-only lookups finish and are
-    // discarded, so no preview reappears and no mutations land.
+    // Cancel drops the preview; in-flight reads finish and are discarded.
     await expect(page.getByTestId("hardcover-rebuild-dialog")).toHaveCount(0);
     expect(mutationCount(server)).toBe(0);
 
