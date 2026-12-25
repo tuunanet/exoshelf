@@ -145,13 +145,15 @@ describe("HardcoverRebuildPlanner edge cases", () => {
     expect(preview.exceptions).toContainEqual(
       expect.objectContaining({
         kind: "ambiguous-evidence",
-        message: expect.stringContaining("edition-a"),
+        bookUids: ["edition-a"],
+        message: expect.stringContaining("different Hardcover books"),
       }),
     );
     expect(preview.exceptions).toContainEqual(
       expect.objectContaining({
         kind: "ambiguous-evidence",
-        message: expect.stringContaining("edition-b"),
+        bookUids: ["edition-b"],
+        message: expect.stringContaining("different Hardcover books"),
       }),
     );
   });
@@ -358,7 +360,7 @@ describe("HardcoverRebuildPlanner edge cases", () => {
     expect(preview.exceptions).toContainEqual(
       expect.objectContaining({ kind: "invalid-evidence", sourceAccountId: 101 }),
     );
-    expect(preview.items[0]?.exclusionReason).toMatch(/no usable cached status/i);
+    expect(preview.items[0]?.exclusionReason).toMatch(/no usable status/i);
     expect(preview.items[0]?.exclusionReason).not.toMatch(/needs source confirmation/i);
   });
 

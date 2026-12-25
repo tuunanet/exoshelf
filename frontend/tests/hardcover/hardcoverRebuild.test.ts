@@ -55,7 +55,8 @@ describe("HardcoverRebuildPlanner", () => {
     expect(preview.items.slice(1).map((item) => item.action)).toEqual(["exclude", "exclude"]);
     expect(readDestination).toHaveBeenCalledTimes(1);
     expect(readDestination).toHaveBeenCalledWith(101);
-    expect(preview.limitations.join(" ")).toMatch(/date-neutral/i);
+    expect(preview.limitations.join(" ")).toContain("reading dates or journal entries");
+    expect(preview.limitations.join(" ")).not.toMatch(/tokens|date-neutral|destination|lookup/i);
   });
 
   it("distinguishes blank fields, preserved values, and failed destination lookups", async () => {

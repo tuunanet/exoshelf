@@ -130,7 +130,7 @@ describe("Hardcover rebuild cached-entry identity", () => {
       expect(preview.exceptions).toContainEqual(
         expect.objectContaining({
           kind: "source-unavailable",
-          message: expect.stringMatching(/account provenance/i),
+          message: expect.stringMatching(/which account saved this status/i),
         }),
       );
       expect(preview.exceptions).not.toContainEqual(
@@ -177,12 +177,12 @@ describe("Hardcover rebuild cached-entry identity", () => {
         expect.objectContaining({
           kind: "invalid-evidence",
           hardcoverBookId: 201,
-          message: expect.stringMatching(/cannot prove|identity|remote book/i),
+          message: expect.stringMatching(/which book this belongs to/i),
         }),
         expect.objectContaining({
           kind: "invalid-evidence",
           hardcoverBookId: 202,
-          message: expect.stringMatching(/cannot prove|identity|remote book/i),
+          message: expect.stringMatching(/which book this belongs to/i),
         }),
       ]),
     );

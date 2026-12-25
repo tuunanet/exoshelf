@@ -39,10 +39,10 @@ export function cachedStatuses(
 export function cachedIdentityMessage(entry: ParsedCachedEntry): string | null {
   if (entry.kind === "match" || entry.kind === "different") {
     return entry.kind === "different"
-      ? `Cached entry from account #${entry.accountId} belongs to a different Hardcover book (#${entry.hardcoverBookId}) and was not used.`
+      ? `The copy saved from account #${entry.accountId} belongs to a different Hardcover book (#${entry.hardcoverBookId}).`
       : null;
   }
   return entry.reason === "malformed"
-    ? `Cached entry from account #${entry.accountId} is unreadable and was not used.`
-    : `Cached entry from account #${entry.accountId} cannot prove its remote book identity and was not used.`;
+    ? `ExoShelf couldn’t read the copy saved from account #${entry.accountId}.`
+    : `ExoShelf couldn’t tell which book this belongs to in account #${entry.accountId}.`;
 }

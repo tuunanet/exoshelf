@@ -81,10 +81,6 @@ function classifyBookIdentity(record: HardcoverRebuildEvidenceRecord): BookIdent
   };
 }
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 function emptyTotals() {
   return { addEntry: 0, fillBlankStatus: 0, preserved: 0, excluded: 0, exceptions: 0 };
 }
@@ -133,7 +129,7 @@ export class HardcoverRebuildPlanner {
       generation !== this.generation ||
       identityEpoch !== this.deps.identityEpoch()
     ) {
-      throw new Error("The Hardcover account changed while the preview was being created.");
+      throw new Error("Your Hardcover account changed. Compare again.");
     }
     const confirmedSourceAccountId = request.confirmedSourceAccountId ?? null;
     if (
@@ -141,9 +137,7 @@ export class HardcoverRebuildPlanner {
       (positiveId(confirmedSourceAccountId) === null ||
         destination.deviceAccountId !== confirmedSourceAccountId)
     ) {
-      throw new Error(
-        "The confirmed source does not match this device's Hardcover account binding.",
-      );
+      throw new Error("The source account has changed on this device. Compare again.");
     }
     const records = await this.deps.loadEvidence();
     const ensureCurrent = async (): Promise<void> => {
@@ -158,7 +152,7 @@ export class HardcoverRebuildPlanner {
         this.deps.identityEpoch() !== identityEpoch ||
         (verified !== null && verified !== destination.accountId)
       ) {
-        throw new Error("The Hardcover account changed while the preview was being created.");
+        throw new Error("Your Hardcover account changed. Compare again.");
       }
     };
     await ensureCurrent();
@@ -173,10 +167,10 @@ export class HardcoverRebuildPlanner {
       const { bookId, mismatched, malformed } = identity;
       if (mismatched || malformed || bookId === null) {
         const message = malformed
-          ? "The provider link or edition match has a malformed Hardcover book id."
+          ? "The Hardcover link is invalid. Check the book match."
           : mismatched
-            ? "The provider link and edition match name different Hardcover books."
-            : "The provider link and edition match do not identify one valid Hardcover book.";
+            ? "The book and edition point to different Hardcover books. Check the match."
+            : "Check that this book matches a book on Hardcover.";
         const exclusion = bookExclusion(
           bookId,
           [record],
@@ -222,7 +216,7 @@ export class HardcoverRebuildPlanner {
       const titles = group.map((record) => record.title);
       if (group.length > 1) {
         const message =
-          "Multiple local books name the same Hardcover book; no evidence was merged.";
+          "Several books on this device match the same Hardcover book. Check their matches.";
         const exclusion = bookExclusion(bookId, group, "ambiguous-evidence", message);
         items.push(exclusion.item);
         exceptions.push(exclusion.exception);
@@ -231,8 +225,7 @@ export class HardcoverRebuildPlanner {
       const record = group[0];
       if (record === undefined) continue;
       if (editionConflicts.has(record.bookUid)) {
-        const linkedUids = record.editionLinkBookUids.filter((uid) => editionConflicts.has(uid));
-        const message = `Edition-linked evidence for ${[record.bookUid, ...linkedUids].join(", ")} names different Hardcover books; no evidence was merged.`;
+        const message = "Check the linked editions. They match different Hardcover books.";
         const exclusion = bookExclusion(bookId, group, "ambiguous-evidence", message);
         items.push(exclusion.item);
         exceptions.push(exclusion.exception);
@@ -251,7 +244,7 @@ export class HardcoverRebuildPlanner {
           hardcoverBookId: bookId,
           bookUids,
           titles,
-          message: `Pending local progress ${record.pendingProgress.progressPercent}% was not used or acknowledged.`,
+          message: `Progress at ${record.pendingProgress.progressPercent}% is still waiting to sync.`,
           sourceAccountId: null,
         });
       }
@@ -268,7 +261,7 @@ export class HardcoverRebuildPlanner {
         });
       }
       if (percent !== null && (!Number.isFinite(percent) || percent < 0 || percent > 100)) {
-        const message = `Local progress ${percent}% is outside the supported 0–100 range.`;
+        const message = `Check your progress on this device. ${percent}% is outside the 0–100% range.`;
         items.push(excludedItem(bookId, group, message));
         exceptions.push({
           kind: "invalid-evidence",
@@ -287,13 +280,13 @@ export class HardcoverRebuildPlanner {
           : cached.find((entry) => entry.accountId === confirmedSourceAccountId);
       const proposedStatus = localProposal ?? confirmedCached?.status ?? null;
       const evidence = [
-        ...(percent === null ? [] : [`Local progress ${percent}%`]),
-        ...cached.map((entry) => `Cached status ${entry.label} from account #${entry.accountId}`),
+        ...(percent === null ? [] : [`On this device: ${percent}%`]),
+        ...cached.map((entry) => `Saved from account #${entry.accountId}: ${entry.label}`),
       ];
       const cachedOnly = cached.length > 0 || record.link?.status != null;
       const cachedAccountIds = [...new Set(cached.map((entry) => entry.accountId))];
       const linkStatusOnly = cachedAccountIds.length === 0 && record.link?.status != null;
-      const linkStatusMessage = "Provider link status has no account provenance and was not used.";
+      const linkStatusMessage = "ExoShelf can’t tell which account saved this status.";
       const compatibleCachedStatus =
         cached.length > 0 &&
         cached.every((entry) => entry.status !== null) &&
@@ -305,8 +298,7 @@ export class HardcoverRebuildPlanner {
           hardcoverBookId: bookId,
           bookUids,
           titles,
-          message:
-            "Cached statuses from multiple accounts conflict; confirm one source for this preview.",
+          message: "Your accounts have different saved statuses for this book.",
           sourceAccountId: null,
         });
       }
@@ -328,8 +320,8 @@ export class HardcoverRebuildPlanner {
       ) {
         const message =
           confirmedCached === undefined
-            ? `Confirmed source account #${confirmedSourceAccountId} has no cached status for this book.`
-            : `Confirmed source account #${confirmedSourceAccountId} has no supported cached status.`;
+            ? `No status was saved for this book from account #${confirmedSourceAccountId}.`
+            : `ExoShelf doesn’t recognize the status saved from account #${confirmedSourceAccountId}.`;
         exceptions.push({
           kind: "invalid-evidence",
           hardcoverBookId: bookId,
@@ -353,8 +345,8 @@ export class HardcoverRebuildPlanner {
             bookUids,
             titles,
             message: unavailable
-              ? `Cached status from account #${accountId} cannot be confirmed on this device.`
-              : "Cached status alone needs confirmation of the source account before it can be used.",
+              ? `This device can’t verify the status saved from account #${accountId}.`
+              : "Use this account only if you recognize it.",
             sourceAccountId: accountId,
           });
         }
@@ -377,10 +369,10 @@ export class HardcoverRebuildPlanner {
           proposedStatus === null && linkStatusOnly
             ? linkStatusMessage
             : proposedStatus === null && confirmedSourceAccountId !== null
-              ? "The confirmed source has no usable cached status."
+              ? "The selected account has no usable status for this book."
               : cachedOnly
-                ? "Cached status needs source confirmation; match and zero progress supply no intent."
-                : "Match-only and zero-progress records supply no reading intent.",
+                ? "The saved status needs a verified account."
+                : "No reading progress saved on this device.",
       };
       if (proposedStatus === null) {
         items.push(base);
@@ -391,19 +383,19 @@ export class HardcoverRebuildPlanner {
       let entries: HardcoverRebuildDestinationEntry[];
       try {
         entries = await this.deps.readDestination(bookId);
-      } catch (error) {
+      } catch {
         exceptions.push({
           kind: "lookup-failed",
           hardcoverBookId: bookId,
           bookUids,
           titles,
-          message: `Destination lookup failed: ${messageOf(error)}`,
+          message: "Couldn’t check this book on Hardcover. Try comparing again later.",
           sourceAccountId: null,
         });
         items.push({
           ...base,
           destination: "lookup-failed",
-          exclusionReason: "The destination could not be read.",
+          exclusionReason: "Hardcover didn’t return a result we could use.",
         });
         continue;
       }
@@ -417,9 +409,8 @@ export class HardcoverRebuildPlanner {
           );
           const identityMessage = destinationCache ? cachedIdentityMessage(destinationCache) : null;
           const message = malformed
-            ? (identityMessage ??
-              "The destination account cache is unreadable; absence was not used to propose an insert.")
-            : "A remembered destination entry or removal marker means this absence may be deliberate.";
+            ? (identityMessage ?? "ExoShelf couldn’t check whether you removed this book.")
+            : "You may have removed this book from Hardcover on purpose.";
           items.push({ ...base, destination: "missing", exclusionReason: message });
           if (!malformed) {
             exceptions.push({

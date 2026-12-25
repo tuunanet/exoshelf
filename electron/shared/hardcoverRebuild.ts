@@ -152,9 +152,9 @@ export interface HardcoverRebuildPreview {
 }
 
 export const HARDCOVER_REBUILD_LIMITATIONS = [
-  "This installed version provides a read-only preview using the existing sign-in. It does not refresh tokens, rewrite sign-in state, apply remote changes, or restore reading positions.",
-  "Ratings, reviews, lists, and historical reads are not restored. Populated destination values are preserved.",
-  "Current Hardcover documentation does not prove date-neutral status or read behavior. A future status write may create dated reads or journal entries, so this preview does not claim date-safe recovery.",
-  "Sign-out can erase cached account statuses and removal markers. A missing entry is not proof that it was deliberately removed.",
-  "This installed version checks each Hardcover book separately. Rate limits or connection failures appear as lookup exceptions, never as confirmed missing entries.",
+  "ExoShelf suggests Currently Reading for books in progress and Read for books you’ve finished. It keeps existing Hardcover statuses.",
+  "This comparison can’t restore your place, ratings, reviews, lists or reading history.",
+  "Changing a status on Hardcover may add reading dates or journal entries.",
+  "Signing out can clear saved statuses and details of books you removed. Check missing books before adding them back.",
+  "If Hardcover is busy or offline, books we can’t check are marked as skipped.",
 ];
