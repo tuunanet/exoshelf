@@ -71,11 +71,7 @@ const PREVIEW: HardcoverRebuildPreview = {
     },
   ],
   totals: { addEntry: 1, fillBlankStatus: 0, preserved: 1, excluded: 0, exceptions: 2 },
-  limitations: [
-    "This installed version provides a read-only preview and does not restore positions.",
-    "Ratings, reviews, lists, and historical reads are not restored.",
-    "Current Hardcover documentation does not prove date-neutral status or read behavior.",
-  ],
+  limitations: ["Example limitation", "Another limitation"],
 };
 
 const SIGNED_IN = makeHardcoverStatus({
@@ -103,47 +99,43 @@ describe("HardcoverRebuildDialog", () => {
     const user = userEvent.setup();
     renderDialog();
 
-    await user.click(screen.getByRole("button", { name: "Preview my Hardcover rebuild" }));
+    await user.click(screen.getByRole("button", { name: "Compare with Hardcover" }));
 
     expect(await screen.findByTestId("hardcover-rebuild-destination")).toHaveTextContent(
       "Elsewhere (#202)",
     );
-    expect(screen.getByRole("heading", { name: "Preview Hardcover rebuild" })).toBeInTheDocument();
-    expect(screen.getByTestId("hardcover-rebuild-totals")).toHaveTextContent(
-      "Add missing entries: 1",
-    );
-    expect(screen.getByTestId("hardcover-rebuild-totals")).toHaveTextContent(
-      "Preserved entries: 1",
-    );
-    expect(screen.getByTestId("hardcover-rebuild-totals")).toHaveTextContent("Exceptions: 2");
+    expect(screen.getByRole("heading", { name: "Hardcover comparison" })).toBeInTheDocument();
+    expect(screen.getByTestId("hardcover-rebuild-totals")).toHaveTextContent("Missing books: 1");
+    expect(screen.getByTestId("hardcover-rebuild-totals")).toHaveTextContent("Unchanged: 1");
+    expect(screen.getByTestId("hardcover-rebuild-totals")).toHaveTextContent("Things to check: 2");
     expect(screen.getByText("Mixed evidence")).toBeInTheDocument();
     expect(screen.getByText(/Local progress 60%/)).toBeInTheDocument();
     expect(screen.getByText(/Cached status Did Not Finish/)).toBeInTheDocument();
     expect(screen.queryByText("Suggested status: Read", { exact: true })).not.toBeInTheDocument();
     expect(screen.getByText(/position: 0 pages/)).toBeInTheDocument();
     expect(screen.getByText(/Destination lookup failed: fixture unavailable/)).toBeInTheDocument();
-    expect(screen.getByText("Destination entry: Missing", { exact: true })).toBeInTheDocument();
-    expect(screen.getByText("Read state: Not checked", { exact: true })).toBeInTheDocument();
-    expect(screen.getByText("Read state: Position populated", { exact: true })).toBeInTheDocument();
-    expect(
-      screen.getByText("Type: Destination lookup failed", { exact: true }),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Missing from Hardcover", { exact: true })).toBeInTheDocument();
+    expect(screen.getByText("Reading progress: Not checked", { exact: true })).toBeInTheDocument();
+    expect(screen.getByText("Reading progress: Saved", { exact: true })).toBeInTheDocument();
+    expect(screen.getByText("Couldn’t check Hardcover", { exact: true })).toBeInTheDocument();
     expect(
       screen.queryByText(/not-checked|populated-position|lookup-failed/),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByText(/does not refresh tokens or rewrite sign-in state/),
+      screen.getByText("Use these suggestions to update Hardcover manually."),
     ).toBeInTheDocument();
-    expect(screen.getByText(/pending automatic sync/)).toBeInTheDocument();
+    expect(screen.getByText(/only for this comparison/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /apply/i })).not.toBeInTheDocument();
     expect(hardcoverRebuildPreviewMock).toHaveBeenCalledWith({});
     expect(invokeMock).not.toHaveBeenCalled();
 
-    await user.click(screen.getByText("Limitations and safety notes"));
-    expect(screen.getByText(/date-neutral status or read behavior/)).toBeInTheDocument();
-    expect(screen.getByText(/Ratings, reviews, lists, and historical reads/)).toBeInTheDocument();
+    await user.click(screen.getByText("What does this comparison include?"));
+    expect(screen.getByText(/Example limitation/)).toBeInTheDocument();
+    expect(screen.getByText(/Another limitation/)).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Confirm source #101 for this preview" }));
+    await user.click(
+      screen.getByRole("button", { name: "Compare using statuses from account #101" }),
+    );
     await waitFor(() =>
       expect(hardcoverRebuildPreviewMock).toHaveBeenCalledWith({ confirmedSourceAccountId: 101 }),
     );
@@ -155,7 +147,7 @@ describe("HardcoverRebuildDialog", () => {
     async (mechanism) => {
       const user = userEvent.setup();
       renderDialog();
-      await user.click(screen.getByRole("button", { name: "Preview my Hardcover rebuild" }));
+      await user.click(screen.getByRole("button", { name: "Compare with Hardcover" }));
       expect(await screen.findByTestId("hardcover-rebuild-dialog")).toBeInTheDocument();
 
       if (mechanism === "close") {
@@ -194,7 +186,7 @@ describe("HardcoverRebuildDialog", () => {
         <HardcoverRebuildDialog status={SIGNED_IN} />
       </div>,
     );
-    await user.click(screen.getByRole("button", { name: "Preview my Hardcover rebuild" }));
+    await user.click(screen.getByRole("button", { name: "Compare with Hardcover" }));
     expect(await screen.findByTestId("hardcover-rebuild-dialog")).toBeInTheDocument();
 
     // Modal mode: Radix marks the page behind inert and restores it on close.
@@ -208,25 +200,23 @@ describe("HardcoverRebuildDialog", () => {
     expect(document.body.style.pointerEvents).toBe("");
   });
 
-  it("always shows the short read-only warning, even before results arrive", async () => {
+  it("describes the read-only comparison while books load", async () => {
     const user = userEvent.setup();
     hardcoverRebuildPreviewMock.mockReturnValueOnce(new Promise<HardcoverRebuildPreview>(() => {}));
     renderDialog();
 
-    await user.click(screen.getByRole("button", { name: "Preview my Hardcover rebuild" }));
+    await user.click(screen.getByRole("button", { name: "Compare with Hardcover" }));
 
-    expect(screen.getByTestId("hardcover-rebuild-readonly")).toHaveTextContent(
-      "This preview is read-only and does not rebuild anything.",
-    );
-
-    await screen.findByTestId("hardcover-rebuild-dialog");
-    expect(screen.getByTestId("hardcover-rebuild-readonly")).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: "Hardcover comparison" }),
+    ).toHaveAccessibleDescription("This comparison won’t change either library.");
+    expect(screen.getByRole("status")).toHaveTextContent("Comparing books…");
   });
 
   it("keeps the centered modal contract instead of a settings-anchored panel", async () => {
     const user = userEvent.setup();
     renderDialog();
-    await user.click(screen.getByRole("button", { name: "Preview my Hardcover rebuild" }));
+    await user.click(screen.getByRole("button", { name: "Compare with Hardcover" }));
     const content = await screen.findByTestId("hardcover-rebuild-dialog");
 
     // jsdom has no layout, so placement is pinned as the structural contract of
@@ -241,7 +231,7 @@ describe("HardcoverRebuildDialog", () => {
     async (change) => {
       const user = userEvent.setup();
       const view = renderDialog();
-      await user.click(screen.getByRole("button", { name: "Preview my Hardcover rebuild" }));
+      await user.click(screen.getByRole("button", { name: "Compare with Hardcover" }));
       expect(await screen.findByTestId("hardcover-rebuild-dialog")).toBeInTheDocument();
 
       const next =
@@ -270,7 +260,7 @@ describe("HardcoverRebuildDialog", () => {
       }),
     );
     const view = renderDialog();
-    await user.click(screen.getByRole("button", { name: "Preview my Hardcover rebuild" }));
+    await user.click(screen.getByRole("button", { name: "Compare with Hardcover" }));
 
     view.rerender(<HardcoverRebuildDialog status={{ ...SIGNED_IN, verifiedAccountId: 203 }} />);
     await act(async () => resolve(PREVIEW));
@@ -285,6 +275,8 @@ describe("HardcoverRebuildDialog", () => {
     const user = userEvent.setup();
     const preview: HardcoverRebuildPreview = {
       ...PREVIEW,
+      totals: { addEntry: 0, fillBlankStatus: 0, preserved: 0, excluded: 2, exceptions: 1 },
+      exceptions: [PREVIEW.exceptions[0]!],
       items: [
         {
           ...PREVIEW.items[0]!,
@@ -308,22 +300,26 @@ describe("HardcoverRebuildDialog", () => {
     hardcoverRebuildPreviewMock.mockResolvedValueOnce(preview);
     renderDialog();
 
-    await user.click(screen.getByRole("button", { name: "Preview my Hardcover rebuild" }));
+    await user.click(screen.getByRole("button", { name: "Compare with Hardcover" }));
 
-    expect(await screen.findByText("Destination entry: Not checked")).toBeInTheDocument();
-    expect(screen.getByText("Destination entry: Lookup failed")).toBeInTheDocument();
-    expect(screen.getAllByText(/^Destination entry:/)).toHaveLength(2);
+    expect(await screen.findByText("Hardcover: Not checked")).toBeInTheDocument();
+    expect(screen.getByText("Hardcover: Couldn’t check")).toBeInTheDocument();
+    expect(screen.getByText(/See Things to check/)).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Nothing needs updating|only for this comparison/),
+    ).not.toBeInTheDocument();
+    expect(screen.getAllByText(/^Hardcover:/)).toHaveLength(2);
   });
 
   it("orders content: destination, totals, books, exceptions, then limitations", async () => {
     const user = userEvent.setup();
     renderDialog();
-    await user.click(screen.getByRole("button", { name: "Preview my Hardcover rebuild" }));
+    await user.click(screen.getByRole("button", { name: "Compare with Hardcover" }));
 
     const destination = await screen.findByTestId("hardcover-rebuild-destination");
     const totals = screen.getByTestId("hardcover-rebuild-totals");
-    const books = screen.getByRole("region", { name: "Books in this preview" });
-    const exceptions = screen.getByRole("region", { name: "Preview exceptions" });
+    const books = screen.getByRole("region", { name: "Books in this comparison" });
+    const exceptions = screen.getByRole("region", { name: "Things to check" });
     const limitations = screen.getByTestId("hardcover-rebuild-limitations");
 
     const precedes = (first: Element, second: Element): boolean =>
@@ -337,53 +333,102 @@ describe("HardcoverRebuildDialog", () => {
   it("collapses detailed limitations by default and expands them on demand", async () => {
     const user = userEvent.setup();
     renderDialog();
-    await user.click(screen.getByRole("button", { name: "Preview my Hardcover rebuild" }));
+    await user.click(screen.getByRole("button", { name: "Compare with Hardcover" }));
 
     // jsdom skips the UA stylesheet that hides collapsed details content, so the
     // collapsed contract is the open attribute; Chromium visibility is in the E2E.
     const details = await screen.findByTestId("hardcover-rebuild-limitations");
     expect(details).not.toHaveAttribute("open");
-    expect(screen.getByText("Limitations and safety notes")).toBeInTheDocument();
+    expect(screen.getByText("What does this comparison include?")).toBeInTheDocument();
 
-    await user.click(screen.getByText("Limitations and safety notes"));
+    await user.click(screen.getByText("What does this comparison include?"));
 
     expect(details).toHaveAttribute("open");
-    expect(screen.getByText(/date-neutral status or read behavior/)).toBeInTheDocument();
-    expect(screen.getByText(/Ratings, reviews, lists, and historical reads/)).toBeInTheDocument();
-    expect(screen.getByText(/does not restore positions/)).toBeInTheDocument();
+    expect(screen.getByText(/Example limitation/)).toBeInTheDocument();
+    expect(screen.getByText(/Another limitation/)).toBeInTheDocument();
   });
 
-  it("explains an empty evidence set while keeping totals visible", async () => {
-    const user = userEvent.setup();
-    hardcoverRebuildPreviewMock.mockResolvedValueOnce({
-      ...PREVIEW,
-      items: [],
-      exceptions: [],
-      totals: { addEntry: 0, fillBlankStatus: 0, preserved: 0, excluded: 4, exceptions: 0 },
-    });
-    renderDialog();
+  it.each(["preserve", "fill-blank-status"] as const)(
+    "explains the next step for %s alone",
+    async (action) => {
+      const user = userEvent.setup();
+      const clean = action === "preserve";
+      hardcoverRebuildPreviewMock.mockResolvedValueOnce({
+        ...PREVIEW,
+        items: [
+          {
+            ...PREVIEW.items[1]!,
+            action,
+            blankFields: clean ? [] : ["status"],
+            preservedValues: [],
+          },
+        ],
+        exceptions: [],
+        totals: {
+          addEntry: 0,
+          fillBlankStatus: clean ? 0 : 1,
+          preserved: clean ? 1 : 0,
+          excluded: 0,
+          exceptions: 0,
+        },
+      });
+      renderDialog();
+      await user.click(screen.getByRole("button", { name: "Compare with Hardcover" }));
+      expect(
+        await screen.findByText(
+          clean
+            ? "Nothing needs updating for the books we compared."
+            : "Use these suggestions to update Hardcover manually.",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByText(clean ? "Unchanged" : "Missing reading status")).toBeInTheDocument();
+      expect(
+        screen.queryByText(clean ? /update Hardcover manually/ : /Nothing needs updating/),
+      ).not.toBeInTheDocument();
+    },
+  );
 
-    await user.click(screen.getByRole("button", { name: "Preview my Hardcover rebuild" }));
-
-    expect(await screen.findByTestId("hardcover-rebuild-empty")).toHaveTextContent(
-      "No eligible local evidence found",
-    );
-    expect(
-      screen.getByText(
-        "Match-only books, zero-progress records, and unsupported evidence are excluded from this preview.",
-        { exact: true },
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByTestId("hardcover-rebuild-totals")).toHaveTextContent("Excluded records: 4");
-    expect(screen.queryByRole("region", { name: "Preview exceptions" })).not.toBeInTheDocument();
-  });
+  it.each([0, 1])(
+    "explains how to compare books when none qualify and %i were skipped",
+    async (excluded) => {
+      const user = userEvent.setup();
+      hardcoverRebuildPreviewMock.mockResolvedValueOnce({
+        ...PREVIEW,
+        items: excluded
+          ? [
+              {
+                ...PREVIEW.items[0]!,
+                action: "exclude",
+                destination: "not-checked",
+                proposedStatus: null,
+                exclusionReason: "No progress saved.",
+              },
+            ]
+          : [],
+        exceptions: [],
+        totals: { addEntry: 0, fillBlankStatus: 0, preserved: 0, excluded, exceptions: 0 },
+      });
+      renderDialog();
+      await user.click(screen.getByRole("button", { name: "Compare with Hardcover" }));
+      expect(await screen.findByRole("status")).toHaveTextContent("No books to compare");
+      expect(
+        screen.getByText(/Hardcover match and saved reading progress on this device/),
+      ).toBeInTheDocument();
+      expect(screen.queryByText("Missing books: 0")).not.toBeInTheDocument();
+      expect(screen.queryByText(/Nothing needs updating/)).not.toBeInTheDocument();
+      if (excluded) {
+        expect(screen.getByText("Skipped: 1")).toBeInTheDocument();
+        expect(screen.getByText("No progress saved.")).toBeInTheDocument();
+      }
+    },
+  );
 
   it("shows a preview failure without offering an apply action", async () => {
     const user = userEvent.setup();
     hardcoverRebuildPreviewMock.mockRejectedValueOnce(new Error("Destination unverified"));
     renderDialog();
 
-    await user.click(screen.getByRole("button", { name: "Preview my Hardcover rebuild" }));
+    await user.click(screen.getByRole("button", { name: "Compare with Hardcover" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Destination unverified");
     expect(screen.queryByRole("button", { name: /apply/i })).not.toBeInTheDocument();

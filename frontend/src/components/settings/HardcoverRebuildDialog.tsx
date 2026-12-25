@@ -19,36 +19,36 @@ import {
   type HardcoverStatus,
 } from "@/lib/bridge";
 
-const ACTION_LABEL = {
-  "add-entry": "Add missing entry",
-  "fill-blank-status": "Fill blank status",
-  preserve: "Preserve existing values",
-  exclude: "Excluded",
+const RESULT_LABEL = {
+  "add-entry": "Missing from Hardcover",
+  "fill-blank-status": "Missing reading status",
+  preserve: "Unchanged",
+  exclude: "Skipped",
 };
 
 const DESTINATION_LABEL: Record<HardcoverRebuildItem["destination"], string> = {
   missing: "Missing",
   existing: "Existing",
   "not-checked": "Not checked",
-  "lookup-failed": "Lookup failed",
+  "lookup-failed": "Couldn’t check",
 };
 
 const READ_STATE_LABEL: Record<HardcoverRebuildItem["readState"], string> = {
   "not-checked": "Not checked",
-  "no-read": "No read",
-  "blank-position": "Blank position",
-  "populated-position": "Position populated",
-  "multiple-reads": "Multiple reads",
+  "no-read": "No reading history",
+  "blank-position": "No saved position",
+  "populated-position": "Saved",
+  "multiple-reads": "Multiple reading sessions",
 };
 
 const EXCEPTION_LABEL: Record<HardcoverRebuildExceptionKind, string> = {
-  "ambiguous-evidence": "Conflicting evidence",
-  "deliberate-removal": "Possible deliberate removal",
-  "lookup-failed": "Destination lookup failed",
-  "source-confirmation-required": "Source confirmation needed",
-  "source-unavailable": "Source unavailable",
-  "invalid-evidence": "Invalid evidence",
-  "pending-progress": "Pending local progress",
+  "ambiguous-evidence": "Conflicting book details",
+  "deliberate-removal": "Possibly removed",
+  "lookup-failed": "Couldn’t check Hardcover",
+  "source-confirmation-required": "Confirm the account",
+  "source-unavailable": "Account unavailable",
+  "invalid-evidence": "Unusable book details",
+  "pending-progress": "Waiting to sync",
 };
 
 const BLANK_FIELD_LABEL: Record<HardcoverRebuildBlankField, string> = {
@@ -67,6 +67,45 @@ interface DialogState {
   preview: HardcoverRebuildPreview | null;
   busy: boolean;
   error: string | null;
+}
+
+function ComparisonSummary({ totals }: { totals: HardcoverRebuildPreview["totals"] }) {
+  const hasSuggestions = totals.addEntry > 0 || totals.fillBlankStatus > 0;
+  if (!hasSuggestions && totals.preserved === 0 && totals.exceptions === 0) {
+    return (
+      <div
+        data-testid="hardcover-rebuild-empty"
+        className="rounded-md border p-3 text-sm"
+        role="status"
+      >
+        <p className="font-medium">No books to compare</p>
+        <p>Check that each book has a Hardcover match and saved reading progress on this device.</p>
+        {totals.excluded > 0 ? <p>Skipped: {totals.excluded}</p> : null}
+      </div>
+    );
+  }
+  return (
+    <>
+      <div data-testid="hardcover-rebuild-totals" className="grid grid-cols-2 gap-2 text-sm">
+        <p>Missing books: {totals.addEntry}</p>
+        <p>Missing statuses: {totals.fillBlankStatus}</p>
+        <p>Unchanged: {totals.preserved}</p>
+        <p>Skipped: {totals.excluded}</p>
+        <p>Things to check: {totals.exceptions}</p>
+      </div>
+
+      {hasSuggestions ? (
+        <p className="text-sm">Use these suggestions to update Hardcover manually.</p>
+      ) : totals.exceptions === 0 ? (
+        <p className="text-sm">Nothing needs updating for the books we compared.</p>
+      ) : null}
+      {totals.exceptions > 0 ? (
+        <p className="text-sm">
+          See Things to check for details about books or progress ExoShelf couldn’t compare.
+        </p>
+      ) : null}
+    </>
+  );
 }
 
 function AccountRebuildDialog() {
@@ -127,7 +166,7 @@ function AccountRebuildDialog() {
         data-testid="hardcover-rebuild-open"
         onClick={() => void startPreview(null)}
       >
-        Preview my Hardcover rebuild
+        Compare with Hardcover
       </Button>
       <Dialog
         open={state !== null}
@@ -137,24 +176,12 @@ function AccountRebuildDialog() {
       >
         <DialogContent data-testid="hardcover-rebuild-dialog" className="sm:max-w-[640px]">
           <DialogHeader>
-            <DialogTitle>Preview Hardcover rebuild</DialogTitle>
-            <DialogDescription>
-              Review local evidence and the verified destination. This preview uses the existing
-              sign-in only for read requests and does not refresh tokens or rewrite sign-in state.
-              It makes no remote changes and does not alter local progress, caches, queues, pending
-              automatic sync, or sync consent.
-            </DialogDescription>
+            <DialogTitle>Hardcover comparison</DialogTitle>
+            <DialogDescription>This comparison won’t change either library.</DialogDescription>
           </DialogHeader>
 
-          <p
-            data-testid="hardcover-rebuild-readonly"
-            className="text-sm font-medium text-amber-700 dark:text-amber-400"
-          >
-            This preview is read-only and does not rebuild anything.
-          </p>
-
           <div className="max-h-[60vh] overflow-y-auto pr-1">
-            {state?.busy ? <p role="status">Building read-only preview…</p> : null}
+            {state?.busy ? <p role="status">Comparing books…</p> : null}
             {state?.error ? (
               <p role="alert" className="text-sm text-destructive">
                 {state.error}
@@ -163,35 +190,13 @@ function AccountRebuildDialog() {
             {preview ? (
               <div className="flex flex-col gap-4">
                 <p data-testid="hardcover-rebuild-destination" className="text-sm font-medium">
-                  Destination: {preview.destination.username ?? "Unknown username"} (#
+                  Hardcover account: {preview.destination.username ?? "Unknown username"} (#
                   {preview.destination.accountId})
                 </p>
-                <div
-                  data-testid="hardcover-rebuild-totals"
-                  className="grid grid-cols-2 gap-2 text-sm"
-                >
-                  <p>Add missing entries: {preview.totals.addEntry}</p>
-                  <p>Fill blank statuses: {preview.totals.fillBlankStatus}</p>
-                  <p>Preserved entries: {preview.totals.preserved}</p>
-                  <p>Excluded records: {preview.totals.excluded}</p>
-                  <p>Exceptions: {preview.totals.exceptions}</p>
-                </div>
-
-                <section aria-label="Books in this preview">
-                  <h3 className="font-medium">Books</h3>
-                  {preview.items.length === 0 ? (
-                    <div
-                      data-testid="hardcover-rebuild-empty"
-                      className="mt-2 rounded-md border p-3 text-sm"
-                      role="status"
-                    >
-                      <p className="font-medium">No eligible local evidence found</p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Match-only books, zero-progress records, and unsupported evidence are
-                        excluded from this preview.
-                      </p>
-                    </div>
-                  ) : (
+                <ComparisonSummary totals={preview.totals} />
+                {preview.items.length > 0 ? (
+                  <section aria-label="Books in this comparison">
+                    <h3 className="font-medium">Books</h3>
                     <ul className="mt-2 flex flex-col gap-3">
                       {preview.items.map((item) => (
                         <li
@@ -199,8 +204,10 @@ function AccountRebuildDialog() {
                           className="rounded-md border p-3 text-sm"
                         >
                           <p className="font-medium">{item.titles.join(", ") || "Untitled"}</p>
-                          <p>Action: {ACTION_LABEL[item.action]}</p>
-                          <p>Destination entry: {DESTINATION_LABEL[item.destination]}</p>
+                          <p>{RESULT_LABEL[item.action]}</p>
+                          {item.action === "exclude" ? (
+                            <p>Hardcover: {DESTINATION_LABEL[item.destination]}</p>
+                          ) : null}
                           {(item.action === "add-entry" || item.action === "fill-blank-status") &&
                           item.proposedStatus ? (
                             <p>Suggested status: {item.proposedStatus}</p>
@@ -208,15 +215,15 @@ function AccountRebuildDialog() {
                           {item.editionId !== null ? (
                             <p>Matched edition: {item.editionId}</p>
                           ) : null}
-                          <p>Read state: {READ_STATE_LABEL[item.readState]}</p>
+                          <p>Reading progress: {READ_STATE_LABEL[item.readState]}</p>
                           {item.blankFields.length > 0 ? (
                             <p>
-                              Blank fields:{" "}
+                              Missing on Hardcover:{" "}
                               {item.blankFields.map((field) => BLANK_FIELD_LABEL[field]).join(", ")}
                             </p>
                           ) : null}
                           {item.preservedValues.map((value) => (
-                            <p key={value}>Preserved: {value}</p>
+                            <p key={value}>On Hardcover: {value}</p>
                           ))}
                           {item.evidence.map((value) => (
                             <p key={value} className="text-xs text-muted-foreground">
@@ -229,12 +236,12 @@ function AccountRebuildDialog() {
                         </li>
                       ))}
                     </ul>
-                  )}
-                </section>
+                  </section>
+                ) : null}
 
                 {preview.exceptions.length > 0 ? (
-                  <section aria-label="Preview exceptions">
-                    <h3 className="font-medium">Exceptions</h3>
+                  <section aria-label="Things to check">
+                    <h3 className="font-medium">Things to check</h3>
                     <ul className="mt-2 flex flex-col gap-3">
                       {preview.exceptions.map((exception, index) => (
                         <li
@@ -244,7 +251,7 @@ function AccountRebuildDialog() {
                           <p className="font-medium">{exception.titles.join(", ")}</p>
                           <p>{exception.message}</p>
                           <p className="text-xs text-muted-foreground">
-                            Type: {EXCEPTION_LABEL[exception.kind]}
+                            {EXCEPTION_LABEL[exception.kind]}
                           </p>
                           {exception.kind === "source-confirmation-required" &&
                           exception.sourceAccountId !== null &&
@@ -257,23 +264,30 @@ function AccountRebuildDialog() {
                               disabled={state?.busy === true}
                               onClick={() => void startPreview(exception.sourceAccountId)}
                             >
-                              Confirm source #{exception.sourceAccountId} for this preview
+                              Compare using statuses from account #{exception.sourceAccountId}
                             </Button>
                           ) : null}
                         </li>
                       ))}
                     </ul>
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      Source confirmation applies only to this preview. It does not change automatic
-                      sync consent.
-                    </p>
+                    {preview.exceptions.some(
+                      (issue) =>
+                        issue.kind === "source-confirmation-required" &&
+                        issue.sourceAccountId !== null &&
+                        issue.sourceAccountId > 0,
+                    ) ? (
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        ExoShelf uses those statuses only for this comparison. Your sync settings
+                        stay the same.
+                      </p>
+                    ) : null}
                   </section>
                 ) : null}
 
-                <section aria-label="Preview limitations">
+                <section aria-label="Comparison details">
                   <details data-testid="hardcover-rebuild-limitations">
                     <summary className="cursor-pointer text-sm font-medium select-none">
-                      Limitations and safety notes
+                      What does this comparison include?
                     </summary>
                     <ul className="mt-2 list-disc pl-5 text-xs text-muted-foreground">
                       {preview.limitations.map((limitation) => (

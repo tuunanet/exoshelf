@@ -178,7 +178,7 @@ describe("HardcoverSettings", () => {
     );
   });
 
-  it("offers a rebuild preview for any verified destination, not only an account hold", async () => {
+  it("offers a comparison for any verified Hardcover account", async () => {
     renderSettings(
       makeHardcoverStatus({
         enabled: true,
@@ -191,11 +191,15 @@ describe("HardcoverSettings", () => {
     );
 
     expect(await screen.findByTestId("hardcover-rebuild-open")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Compare with Hardcover" })).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Preview my Hardcover rebuild" }),
+      screen.getByRole("heading", { name: "Missing books on Hardcover?" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Preview from this device")).toBeInTheDocument();
-    expect(screen.queryByText(/Rebuild/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Check which books you’ve started or finished on this device are missing from your Hardcover library.",
+      ),
+    ).toBeInTheDocument();
     expect(screen.queryByTestId("hardcover-sync-choice")).not.toBeInTheDocument();
   });
 
