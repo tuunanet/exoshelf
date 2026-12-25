@@ -286,10 +286,8 @@ renderer/main both match its `accountId` to the verified identity before trustin
 
 ## Hardcover comparison (exoshelf-8sfi.3)
 
-In Settings > Hardcover, choose **Compare with Hardcover** under **Missing books
-on Hardcover?** after signing in. The comparison checks books you’ve started or
-finished on this device against your verified account. It won’t change either
-library. Use the suggested statuses to update Hardcover manually.
+In Settings > Hardcover, choose **Compare with Hardcover** to find missing books
+and statuses. Use the suggestions to update Hardcover manually.
 
 Electron main reads `me.id` through `RebuildIdentity`, captures
 the identity epoch, and loads a main-only sidecar projection of durable books,
@@ -307,20 +305,13 @@ deliberate removals, pending queue rows, and failed lookups. Destination reads
 return every matching entry and read, distinguish no read from a blank position,
 and never write the match cache, removal markers, progress, or queue.
 
-The dialog shows the account, missing books and statuses, unchanged books,
-and skipped books. **Things to check** explains failed checks and other issues.
-If there are no books to compare, check for a Hardcover match and saved reading
-progress on this device. Expand **What does this comparison include?** for the
-limits of the comparison.
+**Things to check** explains failed checks. If there are no books to compare,
+check for a Hardcover match and saved reading progress on this device.
 
-Closing it drops the main-owned preview through the
-cancel IPC (`cancelled`, `stale`, or `missing`). Account, sign-in,
-binding, and switch changes invalidate it. This
-installed version has no apply action and does not restore positions, ratings,
-reviews, lists, or historical reads. Current Hardcover documentation does not
-prove date-neutral status/read behavior, so the preview does not claim date-safe
-recovery. Destination lookups are per book; rate limits and connection failures
-remain visible exceptions rather than confirmed absences.
+Close discards the preview via cancel IPC (`cancelled`, `stale`, or `missing`).
+Account, sign-in, binding and switch changes invalidate it. Neither library changes.
+Hardcover may add dates or journal entries when a status changes, so automatic
+recovery remains paused. Failed checks never count as missing books.
 
 ## Flow: outbound progress sync
 
