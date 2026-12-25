@@ -36,6 +36,7 @@ const SIGNED_IN: HardcoverStatus = makeHardcoverStatus({
 });
 
 beforeEach(() => {
+  localStorage.removeItem("exoshelf.hardcover.hasSwitchedAccounts");
   vi.clearAllMocks();
   mockInvoke({});
   hardcoverStatusMock.mockResolvedValue(OFF);
@@ -60,6 +61,7 @@ describe("HardcoverSettings", () => {
     expect(toggle).not.toBeChecked();
     expect(screen.queryByTestId("hardcover-sign-in")).not.toBeInTheDocument();
     expect(screen.queryByTestId("hardcover-sign-out")).not.toBeInTheDocument();
+    expect(screen.queryByText("Advanced")).not.toBeInTheDocument();
   });
 
   it("turns the switch on and persists it through the sidecar", async () => {
@@ -75,6 +77,8 @@ describe("HardcoverSettings", () => {
       expect(invokeMock).toHaveBeenCalledWith("hardcover_set_enabled", { enabled: true }),
     );
     expect(await screen.findByTestId("hardcover-sign-in")).toBeInTheDocument();
+    expect(screen.queryByText("Advanced")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("hardcover-rebuild-open")).not.toBeInTheDocument();
   });
 
   it("signs in and shows the account", async () => {
@@ -176,9 +180,12 @@ describe("HardcoverSettings", () => {
     expect(await screen.findByTestId("hardcover-hold")).toHaveTextContent(
       "could not verify which Hardcover account is signed in",
     );
+    expect(screen.queryByText("Advanced")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("hardcover-rebuild-open")).not.toBeInTheDocument();
   });
 
-  it("offers a comparison for any verified Hardcover account", async () => {
+  it("keeps the comparison under Advanced for a single verified account", async () => {
+    const user = userEvent.setup();
     renderSettings(
       makeHardcoverStatus({
         enabled: true,
@@ -190,8 +197,10 @@ describe("HardcoverSettings", () => {
       }),
     );
 
-    expect(await screen.findByTestId("hardcover-rebuild-open")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Compare with Hardcover" })).toBeInTheDocument();
+    const advanced = await screen.findByText("Advanced");
+    expect(advanced.closest("details")).not.toHaveAttribute("open");
+    await user.click(advanced);
+    expect(screen.getByRole("button", { name: "Compare with Hardcover" })).toBeVisible();
     expect(
       screen.getByRole("heading", { name: "Missing books on Hardcover?" }),
     ).toBeInTheDocument();
@@ -200,6 +209,36 @@ describe("HardcoverSettings", () => {
         "Check which books you’ve started or finished on this device are missing from your Hardcover library.",
       ),
     ).toBeInTheDocument();
+    expect(screen.queryByTestId("hardcover-sync-choice")).not.toBeInTheDocument();
+    await user.click(advanced);
+    expect(advanced.closest("details")).not.toHaveAttribute("open");
+  });
+
+  it("keeps comparison visible after returning to the original account without choosing sync", async () => {
+    const switched = renderSettings({
+      ...SIGNED_IN,
+      accountId: 101,
+      verifiedAccountId: 202,
+      writeHold: "different_account",
+    });
+    expect(await screen.findByTestId("hardcover-rebuild-open")).toBeVisible();
+    switched.unmount();
+    renderSettings({ ...SIGNED_IN, accountId: 101, verifiedAccountId: 101, writeHold: "none" });
+    expect(await screen.findByTestId("hardcover-rebuild-open")).toBeVisible();
+    expect(screen.queryByText("Advanced")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("hardcover-sync-choice")).not.toBeInTheDocument();
+  });
+
+  it("recognizes a previous switch from another account’s saved sync choice", async () => {
+    renderSettings({
+      ...SIGNED_IN,
+      accountId: 101,
+      verifiedAccountId: 101,
+      writeHold: "none",
+      syncChoice: { accountId: 202, choice: "paused", consentedAt: "2026-01-01T00:00:00.000Z" },
+    });
+    expect(await screen.findByTestId("hardcover-rebuild-open")).toBeVisible();
+    expect(screen.queryByText("Advanced")).not.toBeInTheDocument();
     expect(screen.queryByTestId("hardcover-sync-choice")).not.toBeInTheDocument();
   });
 
@@ -216,6 +255,8 @@ describe("HardcoverSettings", () => {
     );
 
     const section = await screen.findByTestId("hardcover-sync-choice");
+    expect(screen.getByTestId("hardcover-rebuild-open")).toBeVisible();
+    expect(screen.queryByText("Advanced")).not.toBeInTheDocument();
     expect(section).toHaveTextContent("Automatic syncing is paused until you choose");
     expect(screen.getByTestId("hardcover-sync-destination")).toHaveTextContent("Elsewhere (#202)");
     expect(screen.getByTestId("hardcover-sync-future")).not.toBePressed();

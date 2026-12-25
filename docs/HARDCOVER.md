@@ -286,8 +286,9 @@ renderer/main both match its `accountId` to the verified identity before trustin
 
 ## Hardcover comparison (exoshelf-8sfi.3)
 
-In Settings > Hardcover, choose **Compare with Hardcover** to find missing books
-and statuses. Use the suggestions to update Hardcover manually.
+In Settings > Hardcover, open **Advanced** and choose **Compare with Hardcover**.
+After an account switch the comparison appears directly. ExoShelf remembers
+the switch locally with a boolean. Use suggestions to update Hardcover manually.
 
 Electron main reads `me.id` through `RebuildIdentity`, captures
 the identity epoch, and loads a main-only sidecar projection of durable books,

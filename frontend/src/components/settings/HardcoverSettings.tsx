@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   confirmHardcoverAccount,
@@ -16,6 +16,49 @@ import { useHardcover } from "@/state/hardcoverState";
 import { HardcoverRebuildDialog } from "@/components/settings/HardcoverRebuildDialog";
 
 type BusyKind = "sign-in" | "other" | "prompt" | "choice";
+
+const SWITCHED_ACCOUNTS = "exoshelf.hardcover.hasSwitchedAccounts";
+
+function ComparisonSettings({ status }: { status: HardcoverStatus }) {
+  const switched =
+    status.writeHold === "different_account" ||
+    (status.syncChoice !== null && status.syncChoice.accountId !== status.verifiedAccountId);
+  const [previouslySwitched] = useState(() => {
+    try {
+      return localStorage.getItem(SWITCHED_ACCOUNTS) === "true";
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    if (!switched || previouslySwitched) return;
+    try {
+      localStorage.setItem(SWITCHED_ACCOUNTS, "true");
+    } catch {
+      // The current switch still makes the comparison visible.
+    }
+  }, [switched, previouslySwitched]);
+
+  const comparison = (
+    <>
+      <h3 className="text-sm font-medium">Missing books on Hardcover?</h3>
+      <p className="mt-1 mb-3 text-xs text-muted-foreground">
+        Check which books you’ve started or finished on this device are missing from your Hardcover
+        library.
+      </p>
+      <HardcoverRebuildDialog status={status} />
+    </>
+  );
+  return switched || previouslySwitched ? (
+    <section className="rounded-lg border p-4">{comparison}</section>
+  ) : (
+    <details className="rounded-lg border p-4">
+      <summary className="cursor-pointer text-sm font-medium">Advanced</summary>
+      <div className="mt-3">{comparison}</div>
+    </details>
+  );
+}
 
 const HOLD_COPY: Record<
   Exclude<HardcoverStatus["writeHold"], "none" | "different_account">,
@@ -190,17 +233,6 @@ export function HardcoverSettings() {
         </section>
       ) : null}
 
-      {status?.enabled && status.signedIn && status.verifiedAccountId !== null ? (
-        <section className="rounded-lg border p-4">
-          <h3 className="text-sm font-medium">Missing books on Hardcover?</h3>
-          <p className="mt-1 mb-3 text-xs text-muted-foreground">
-            Check which books you’ve started or finished on this device are missing from your
-            Hardcover library.
-          </p>
-          <HardcoverRebuildDialog status={status} />
-        </section>
-      ) : null}
-
       {status?.enabled && status.signedIn && hold === "different_account" ? (
         <section
           data-testid="hardcover-sync-choice"
@@ -297,6 +329,10 @@ export function HardcoverSettings() {
         >
           {connectionError}
         </p>
+      ) : null}
+
+      {status?.enabled && status.signedIn && status.verifiedAccountId !== null ? (
+        <ComparisonSettings key={status.verifiedAccountId} status={status} />
       ) : null}
     </div>
   );
