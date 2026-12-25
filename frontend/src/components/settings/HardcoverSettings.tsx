@@ -192,10 +192,10 @@ export function HardcoverSettings() {
 
       {status?.enabled && status.signedIn && status.verifiedAccountId !== null ? (
         <section className="rounded-lg border p-4">
-          <p className="text-sm font-medium">Preview from this device</p>
+          <h3 className="text-sm font-medium">Missing books on Hardcover?</h3>
           <p className="mt-1 mb-3 text-xs text-muted-foreground">
-            Review local reading evidence and the verified destination before any future recovery.
-            This installed version offers a read-only preview only.
+            Check which books you’ve started or finished on this device are missing from your
+            Hardcover library.
           </p>
           <HardcoverRebuildDialog status={status} />
         </section>

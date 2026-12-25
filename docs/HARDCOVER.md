@@ -284,10 +284,14 @@ verified account on a device bound to a different one, and
 The renderer uses `hardcover_set_sync_choice`; status carries `syncChoice`, and
 renderer/main both match its `accountId` to the verified identity before trusting it.
 
-## Read-only rebuild preview (exoshelf-8sfi.3)
+## Hardcover comparison (exoshelf-8sfi.3)
 
-Settings > Hardcover offers **Preview my Hardcover rebuild** for every verified
-sign-in. Electron main freshly reads `me.id` through `RebuildIdentity`, captures
+In Settings > Hardcover, choose **Compare with Hardcover** under **Missing books
+on Hardcover?** after signing in. The comparison checks books you’ve started or
+finished on this device against your verified account. It won’t change either
+library. Use the suggested statuses to update Hardcover manually.
+
+Electron main reads `me.id` through `RebuildIdentity`, captures
 the identity epoch, and loads a main-only sidecar projection of durable books,
 local progress, provider links, edition matches and links, account-scoped cache
 rows, and pending progress. Preview reads never refresh tokens or rewrite
@@ -303,9 +307,13 @@ deliberate removals, pending queue rows, and failed lookups. Destination reads
 return every matching entry and read, distinguish no read from a blank position,
 and never write the match cache, removal markers, progress, or queue.
 
-The centered dialog names the destination and shows action totals, blank and
-preserved fields, exceptions, collapsible limitations, and an explanation when
-no evidence is eligible. Closing it drops the main-owned preview through the
+The dialog shows the account, missing books and statuses, unchanged books,
+and skipped books. **Things to check** explains failed checks and other issues.
+If there are no books to compare, check for a Hardcover match and saved reading
+progress on this device. Expand **What does this comparison include?** for the
+limits of the comparison.
+
+Closing it drops the main-owned preview through the
 cancel IPC (`cancelled`, `stale`, or `missing`). Account, sign-in,
 binding, and switch changes invalidate it. This
 installed version has no apply action and does not restore positions, ratings,

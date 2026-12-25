@@ -294,12 +294,13 @@ test.describe("Hardcover rebuild preview (exoshelf-8sfi.3)", () => {
     const localBefore = localSnapshot();
     const remoteBefore = remoteSnapshot(server);
 
-    await page.getByTestId("hardcover-rebuild-open").click();
-    await expect(page.getByTestId("hardcover-rebuild-readonly")).toHaveText(
-      "This preview is read-only and does not rebuild anything.",
-    );
+    await expect(page.getByRole("heading", { name: "Missing books on Hardcover?" })).toBeVisible();
+    await page.getByRole("button", { name: "Compare with Hardcover" }).click();
+    await expect(
+      page.getByRole("dialog", { name: "Hardcover comparison" }),
+    ).toHaveAccessibleDescription("This comparison won’t change either library.");
     await expect(page.getByTestId("hardcover-rebuild-destination")).toHaveText(
-      "Destination: Elsewhere (#202)",
+      "Hardcover account: Elsewhere (#202)",
       { timeout: 30000 },
     );
     // Centered modal contract: the preview panel sits at the viewport center.
@@ -316,31 +317,32 @@ test.describe("Hardcover rebuild preview (exoshelf-8sfi.3)", () => {
       Math.abs(dialogBox!.y + dialogBox!.height / 2 - viewport.height / 2),
     ).toBeLessThanOrEqual(8);
     const totals = page.getByTestId("hardcover-rebuild-totals");
-    await expect(totals).toContainText("Add missing entries: 1");
-    await expect(totals).toContainText("Fill blank statuses: 1");
-    await expect(totals).toContainText("Excluded records: 4");
-    await expect(totals).toContainText("Exceptions: 3");
+    await expect(
+      page.getByText("Use these suggestions to update Hardcover manually."),
+    ).toBeVisible();
+    await expect(totals).toContainText("Missing books: 1");
+    await expect(totals).toContainText("Missing statuses: 1");
+    await expect(totals).toContainText("Skipped: 4");
+    await expect(totals).toContainText("Things to check: 3");
     await expect(
       page.getByText("Suggested status: Currently Reading", { exact: true }),
     ).toHaveCount(2);
-    await expect(page.getByText(/Cached status Did Not Finish from account #101/)).toBeVisible();
-    await expect(page.getByText("Preserved: position: 0 pages", { exact: true })).toBeVisible();
-    await expect(page.getByText("Preserved: rating: 4.5", { exact: true })).toBeVisible();
-    await expect(page.getByText("Blank fields: Status", { exact: true })).toBeVisible();
-    await expect(
-      page.getByText(/Pending local progress 60% was not used or acknowledged/),
-    ).toBeVisible();
-    await expect(page.getByText(/Destination lookup failed:/)).toBeVisible();
+    await expect(page.getByText(/Saved from account #101: Did Not Finish/)).toBeVisible();
+    await expect(page.getByText("On Hardcover: position: 0 pages", { exact: true })).toBeVisible();
+    await expect(page.getByText("On Hardcover: rating: 4.5", { exact: true })).toBeVisible();
+    await expect(page.getByText("Missing on Hardcover: Status", { exact: true })).toBeVisible();
+    await expect(page.getByText(/Progress at 60% is still waiting to sync/)).toBeVisible();
+    await expect(page.getByText(/Couldn’t check this book on Hardcover/)).toBeVisible();
     await expect(
       page
-        .getByRole("region", { name: "Preview exceptions" })
-        .getByText(/remembered destination entry or removal marker/),
+        .getByRole("region", { name: "Things to check" })
+        .getByText(/may have removed this book from Hardcover/),
     ).toBeVisible();
-    await expect(page.getByText(/date-neutral status or read behavior/)).toBeHidden();
-    await expect(page.getByText(/Ratings, reviews, lists, and historical reads/)).toBeHidden();
-    await page.getByText("Limitations and safety notes").click();
-    await expect(page.getByText(/date-neutral status or read behavior/)).toBeVisible();
-    await expect(page.getByText(/Ratings, reviews, lists, and historical reads/)).toBeVisible();
+    await expect(page.getByText(/reading dates or journal entries/)).toBeHidden();
+    await expect(page.getByText(/ratings, reviews, lists or reading history/)).toBeHidden();
+    await page.getByText("What does this comparison include?").click();
+    await expect(page.getByText(/reading dates or journal entries/)).toBeVisible();
+    await expect(page.getByText(/ratings, reviews, lists or reading history/)).toBeVisible();
     await expect(page.getByRole("button", { name: /apply/i })).toHaveCount(0);
 
     await page.getByTestId("hardcover-rebuild-close").click();
@@ -393,12 +395,10 @@ test.describe("Hardcover rebuild preview (exoshelf-8sfi.3)", () => {
 
     await page.getByTestId("hardcover-rebuild-open").click();
     await expect(page.getByTestId("hardcover-rebuild-destination")).toHaveText(
-      "Destination: Elsewhere (#202)",
+      "Hardcover account: Elsewhere (#202)",
       { timeout: 30000 },
     );
-    await expect(
-      page.getByText(/Pending local progress 60% was not used or acknowledged/),
-    ).toBeVisible();
+    await expect(page.getByText(/Progress at 60% is still waiting to sync/)).toBeVisible();
     await page.getByTestId("hardcover-rebuild-close").click();
     await expect(page.getByTestId("hardcover-rebuild-dialog")).toHaveCount(0);
     await page.waitForTimeout(250);
@@ -444,7 +444,7 @@ test.describe("Hardcover rebuild preview (exoshelf-8sfi.3)", () => {
     });
     await page.getByTestId("hardcover-rebuild-open").click();
     await expect(page.getByTestId("hardcover-rebuild-destination")).toHaveText(
-      "Destination: Third (#203)",
+      "Hardcover account: Third (#203)",
       { timeout: 30000 },
     );
     await page.getByTestId("hardcover-rebuild-close").click();
