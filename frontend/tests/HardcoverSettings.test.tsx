@@ -191,6 +191,11 @@ describe("HardcoverSettings", () => {
     );
 
     expect(await screen.findByTestId("hardcover-rebuild-open")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Preview my Hardcover rebuild" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Preview from this device")).toBeInTheDocument();
+    expect(screen.queryByText(/Rebuild/)).not.toBeInTheDocument();
     expect(screen.queryByTestId("hardcover-sync-choice")).not.toBeInTheDocument();
   });
 

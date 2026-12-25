@@ -295,10 +295,26 @@ test.describe("Hardcover rebuild preview (exoshelf-8sfi.3)", () => {
     const remoteBefore = remoteSnapshot(server);
 
     await page.getByTestId("hardcover-rebuild-open").click();
+    await expect(page.getByTestId("hardcover-rebuild-readonly")).toHaveText(
+      "This preview is read-only and does not rebuild anything.",
+    );
     await expect(page.getByTestId("hardcover-rebuild-destination")).toHaveText(
       "Destination: Elsewhere (#202)",
       { timeout: 30000 },
     );
+    // Centered modal contract: the preview panel sits at the viewport center.
+    const viewport = await page.evaluate(() => ({
+      width: window.innerWidth,
+      height: window.innerHeight,
+    }));
+    const dialogBox = await page.getByTestId("hardcover-rebuild-dialog").boundingBox();
+    expect(dialogBox).not.toBeNull();
+    expect(Math.abs(dialogBox!.x + dialogBox!.width / 2 - viewport.width / 2)).toBeLessThanOrEqual(
+      8,
+    );
+    expect(
+      Math.abs(dialogBox!.y + dialogBox!.height / 2 - viewport.height / 2),
+    ).toBeLessThanOrEqual(8);
     const totals = page.getByTestId("hardcover-rebuild-totals");
     await expect(totals).toContainText("Add missing entries: 1");
     await expect(totals).toContainText("Fill blank statuses: 1");
@@ -320,11 +336,14 @@ test.describe("Hardcover rebuild preview (exoshelf-8sfi.3)", () => {
         .getByRole("region", { name: "Preview exceptions" })
         .getByText(/remembered destination entry or removal marker/),
     ).toBeVisible();
+    await expect(page.getByText(/date-neutral status or read behavior/)).toBeHidden();
+    await expect(page.getByText(/Ratings, reviews, lists, and historical reads/)).toBeHidden();
+    await page.getByText("Limitations and safety notes").click();
     await expect(page.getByText(/date-neutral status or read behavior/)).toBeVisible();
     await expect(page.getByText(/Ratings, reviews, lists, and historical reads/)).toBeVisible();
     await expect(page.getByRole("button", { name: /apply/i })).toHaveCount(0);
 
-    await page.getByTestId("hardcover-rebuild-cancel").click();
+    await page.getByTestId("hardcover-rebuild-close").click();
     await expect(page.getByTestId("hardcover-rebuild-dialog")).toHaveCount(0);
     await page.waitForTimeout(250);
 
@@ -380,7 +399,7 @@ test.describe("Hardcover rebuild preview (exoshelf-8sfi.3)", () => {
     await expect(
       page.getByText(/Pending local progress 60% was not used or acknowledged/),
     ).toBeVisible();
-    await page.getByTestId("hardcover-rebuild-cancel").click();
+    await page.getByTestId("hardcover-rebuild-close").click();
     await expect(page.getByTestId("hardcover-rebuild-dialog")).toHaveCount(0);
     await page.waitForTimeout(250);
 
@@ -389,7 +408,7 @@ test.describe("Hardcover rebuild preview (exoshelf-8sfi.3)", () => {
     expect(localSnapshot()).toBe(localBefore);
   });
 
-  test("invalidates the open preview on sign-out and uses the next verified account", async ({
+  test("keeps settings inert behind the preview modal and serves the next account after close", async ({
     page,
     hardcoverServer,
   }) => {
@@ -399,14 +418,29 @@ test.describe("Hardcover rebuild preview (exoshelf-8sfi.3)", () => {
     await expect
       .poll(() => server.graphqlBodies("RebuildDestination").length, { timeout: 30000 })
       .toBeGreaterThan(0);
-    const lookupCount = server.graphqlBodies("RebuildDestination").length;
-    await page.getByTestId("hardcover-sign-out").click();
-    releaseLookup();
-    await expect(page.getByTestId("hardcover-rebuild-dialog")).toHaveCount(0);
-    await expect(page.getByTestId("hardcover-sign-in")).toBeVisible();
-    await page.waitForTimeout(300);
-    expect(server.graphqlBodies("RebuildDestination")).toHaveLength(lookupCount);
 
+    // The preview is a modal above settings: Radix marks the settings surface
+    // aria-hidden while it is open and restores it on close. (Body pointer
+    // events are already inert because the settings window is itself a modal.)
+    const settingsMarkedHidden = () =>
+      page.evaluate(() => {
+        const settings = document.querySelector('[data-testid="hardcover-settings"]');
+        return settings?.closest('[aria-hidden="true"]') !== null;
+      });
+    expect(await settingsMarkedHidden()).toBe(true);
+    await page.getByTestId("hardcover-rebuild-close").click();
+    await expect(page.getByTestId("hardcover-rebuild-dialog")).toHaveCount(0);
+    releaseLookup();
+    await expect.poll(settingsMarkedHidden).toBe(false);
+    await expect(page.getByTestId("hardcover-sign-out")).toBeVisible();
+    await page.waitForTimeout(300);
+    // Cancel drops the preview; in-flight read-only lookups finish and are
+    // discarded, so no preview reappears and no mutations land.
+    await expect(page.getByTestId("hardcover-rebuild-dialog")).toHaveCount(0);
+    expect(mutationCount(server)).toBe(0);
+
+    await page.getByTestId("hardcover-sign-out").click();
+    await expect(page.getByTestId("hardcover-sign-in")).toBeVisible();
     server.switchAccount(203);
     await page.getByTestId("hardcover-sign-in").click();
     await expect(page.getByTestId("hardcover-username")).toHaveText("Third", {
@@ -417,7 +451,7 @@ test.describe("Hardcover rebuild preview (exoshelf-8sfi.3)", () => {
       "Destination: Third (#203)",
       { timeout: 30000 },
     );
-    await page.getByTestId("hardcover-rebuild-cancel").click();
+    await page.getByTestId("hardcover-rebuild-close").click();
     expect(mutationCount(server)).toBe(0);
   });
 

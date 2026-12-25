@@ -127,33 +127,17 @@ function AccountRebuildDialog() {
         data-testid="hardcover-rebuild-open"
         onClick={() => void startPreview(null)}
       >
-        Rebuild my Hardcover library
+        Preview my Hardcover rebuild
       </Button>
       <Dialog
-        modal={false}
         open={state !== null}
         onOpenChange={(open) => {
           if (!open) cancel();
         }}
       >
-        <DialogContent
-          data-testid="hardcover-rebuild-dialog"
-          className="top-1/2 bottom-auto left-4 translate-x-0 -translate-y-1/2 sm:max-w-md"
-          overlayClassName="pointer-events-none"
-          onInteractOutside={(event) => {
-            const target = event.target;
-            if (
-              target instanceof Element &&
-              target.closest("[data-testid='hardcover-settings']") !== null
-            ) {
-              event.preventDefault();
-              return;
-            }
-            cancel();
-          }}
-        >
+        <DialogContent data-testid="hardcover-rebuild-dialog" className="sm:max-w-[640px]">
           <DialogHeader>
-            <DialogTitle>Rebuild my Hardcover library</DialogTitle>
+            <DialogTitle>Preview Hardcover rebuild</DialogTitle>
             <DialogDescription>
               Review local evidence and the verified destination. This preview uses the existing
               sign-in only for read requests and does not refresh tokens or rewrite sign-in state.
@@ -161,6 +145,13 @@ function AccountRebuildDialog() {
               automatic sync, or sync consent.
             </DialogDescription>
           </DialogHeader>
+
+          <p
+            data-testid="hardcover-rebuild-readonly"
+            className="text-sm font-medium text-amber-700 dark:text-amber-400"
+          >
+            This preview is read-only and does not rebuild anything.
+          </p>
 
           <div className="max-h-[60vh] overflow-y-auto pr-1">
             {state?.busy ? <p role="status">Building read-only preview…</p> : null}
@@ -188,41 +179,57 @@ function AccountRebuildDialog() {
 
                 <section aria-label="Books in this preview">
                   <h3 className="font-medium">Books</h3>
-                  <ul className="mt-2 flex flex-col gap-3">
-                    {preview.items.map((item) => (
-                      <li
-                        key={`${item.hardcoverBookId ?? "unknown"}-${item.bookUids.join("-")}`}
-                        className="rounded-md border p-3 text-sm"
-                      >
-                        <p className="font-medium">{item.titles.join(", ") || "Untitled"}</p>
-                        <p>Action: {ACTION_LABEL[item.action]}</p>
-                        <p>Destination entry: {DESTINATION_LABEL[item.destination]}</p>
-                        {(item.action === "add-entry" || item.action === "fill-blank-status") &&
-                        item.proposedStatus ? (
-                          <p>Suggested status: {item.proposedStatus}</p>
-                        ) : null}
-                        {item.editionId !== null ? <p>Matched edition: {item.editionId}</p> : null}
-                        <p>Read state: {READ_STATE_LABEL[item.readState]}</p>
-                        {item.blankFields.length > 0 ? (
-                          <p>
-                            Blank fields:{" "}
-                            {item.blankFields.map((field) => BLANK_FIELD_LABEL[field]).join(", ")}
-                          </p>
-                        ) : null}
-                        {item.preservedValues.map((value) => (
-                          <p key={value}>Preserved: {value}</p>
-                        ))}
-                        {item.evidence.map((value) => (
-                          <p key={value} className="text-xs text-muted-foreground">
-                            {value}
-                          </p>
-                        ))}
-                        {item.exclusionReason ? (
-                          <p className="text-xs text-muted-foreground">{item.exclusionReason}</p>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
+                  {preview.items.length === 0 ? (
+                    <div
+                      data-testid="hardcover-rebuild-empty"
+                      className="mt-2 rounded-md border p-3 text-sm"
+                      role="status"
+                    >
+                      <p className="font-medium">No eligible local evidence found</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Match-only books, zero-progress records, and unsupported evidence are
+                        excluded from this preview.
+                      </p>
+                    </div>
+                  ) : (
+                    <ul className="mt-2 flex flex-col gap-3">
+                      {preview.items.map((item) => (
+                        <li
+                          key={`${item.hardcoverBookId ?? "unknown"}-${item.bookUids.join("-")}`}
+                          className="rounded-md border p-3 text-sm"
+                        >
+                          <p className="font-medium">{item.titles.join(", ") || "Untitled"}</p>
+                          <p>Action: {ACTION_LABEL[item.action]}</p>
+                          <p>Destination entry: {DESTINATION_LABEL[item.destination]}</p>
+                          {(item.action === "add-entry" || item.action === "fill-blank-status") &&
+                          item.proposedStatus ? (
+                            <p>Suggested status: {item.proposedStatus}</p>
+                          ) : null}
+                          {item.editionId !== null ? (
+                            <p>Matched edition: {item.editionId}</p>
+                          ) : null}
+                          <p>Read state: {READ_STATE_LABEL[item.readState]}</p>
+                          {item.blankFields.length > 0 ? (
+                            <p>
+                              Blank fields:{" "}
+                              {item.blankFields.map((field) => BLANK_FIELD_LABEL[field]).join(", ")}
+                            </p>
+                          ) : null}
+                          {item.preservedValues.map((value) => (
+                            <p key={value}>Preserved: {value}</p>
+                          ))}
+                          {item.evidence.map((value) => (
+                            <p key={value} className="text-xs text-muted-foreground">
+                              {value}
+                            </p>
+                          ))}
+                          {item.exclusionReason ? (
+                            <p className="text-xs text-muted-foreground">{item.exclusionReason}</p>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </section>
 
                 {preview.exceptions.length > 0 ? (
@@ -264,12 +271,16 @@ function AccountRebuildDialog() {
                 ) : null}
 
                 <section aria-label="Preview limitations">
-                  <h3 className="font-medium">Limitations</h3>
-                  <ul className="mt-2 list-disc pl-5 text-xs text-muted-foreground">
-                    {preview.limitations.map((limitation) => (
-                      <li key={limitation}>{limitation}</li>
-                    ))}
-                  </ul>
+                  <details data-testid="hardcover-rebuild-limitations">
+                    <summary className="cursor-pointer text-sm font-medium select-none">
+                      Limitations and safety notes
+                    </summary>
+                    <ul className="mt-2 list-disc pl-5 text-xs text-muted-foreground">
+                      {preview.limitations.map((limitation) => (
+                        <li key={limitation}>{limitation}</li>
+                      ))}
+                    </ul>
+                  </details>
                 </section>
               </div>
             ) : null}
@@ -280,10 +291,10 @@ function AccountRebuildDialog() {
               type="button"
               variant="outline"
               size="sm"
-              data-testid="hardcover-rebuild-cancel"
+              data-testid="hardcover-rebuild-close"
               onClick={cancel}
             >
-              Cancel
+              Close
             </Button>
           </DialogFooter>
         </DialogContent>
