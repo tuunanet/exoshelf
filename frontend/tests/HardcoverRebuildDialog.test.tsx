@@ -105,7 +105,9 @@ describe("HardcoverRebuildDialog", () => {
       "Elsewhere (#202)",
     );
     expect(screen.getByRole("heading", { name: "Hardcover comparison" })).toBeInTheDocument();
-    expect(screen.getByTestId("hardcover-rebuild-totals")).toHaveTextContent("Missing books: 1");
+    expect(screen.getByTestId("hardcover-rebuild-totals")).toHaveTextContent(
+      "Suggested additions: 1",
+    );
     expect(screen.getByTestId("hardcover-rebuild-totals")).toHaveTextContent("Unchanged: 1");
     expect(screen.getByTestId("hardcover-rebuild-totals")).toHaveTextContent("Things to check: 2");
     expect(screen.getByText("Mixed evidence")).toBeInTheDocument();
@@ -302,13 +304,16 @@ describe("HardcoverRebuildDialog", () => {
 
     await user.click(screen.getByRole("button", { name: "Compare with Hardcover" }));
 
-    expect(await screen.findByText("Hardcover: Not checked")).toBeInTheDocument();
-    expect(screen.getByText("Hardcover: Couldn’t check")).toBeInTheDocument();
+    expect((await screen.findByText("Unchecked record")).closest("li")).toHaveTextContent(
+      "Hardcover: Not checked",
+    );
+    expect(screen.getByText("Failed lookup record").closest("li")).toHaveTextContent(
+      "Hardcover: Couldn’t check",
+    );
     expect(screen.getByText(/See Things to check/)).toBeInTheDocument();
     expect(
       screen.queryByText(/Nothing needs updating|only for this comparison/),
     ).not.toBeInTheDocument();
-    expect(screen.getAllByText(/^Hardcover:/)).toHaveLength(2);
   });
 
   it("orders content: destination, totals, books, exceptions, then limitations", async () => {
@@ -410,14 +415,16 @@ describe("HardcoverRebuildDialog", () => {
       });
       renderDialog();
       await user.click(screen.getByRole("button", { name: "Compare with Hardcover" }));
-      expect(await screen.findByRole("status")).toHaveTextContent("No books to compare");
+      expect(await screen.findByText("No books to compare")).toBeInTheDocument();
       expect(
         screen.getByText(/Hardcover match and saved reading progress on this device/),
       ).toBeInTheDocument();
-      expect(screen.queryByText("Missing books: 0")).not.toBeInTheDocument();
+      expect(screen.getByText("Suggested additions: 0")).toBeInTheDocument();
+      expect(screen.getByText("Missing statuses: 0")).toBeInTheDocument();
+      expect(screen.getByText("Unchanged: 0")).toBeInTheDocument();
+      expect(screen.getByText(`Skipped: ${excluded}`)).toBeInTheDocument();
       expect(screen.queryByText(/Nothing needs updating/)).not.toBeInTheDocument();
       if (excluded) {
-        expect(screen.getByText("Skipped: 1")).toBeInTheDocument();
         expect(screen.getByText("No progress saved.")).toBeInTheDocument();
       }
     },

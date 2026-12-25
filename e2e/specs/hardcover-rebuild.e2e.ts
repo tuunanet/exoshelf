@@ -320,7 +320,7 @@ test.describe("Hardcover rebuild preview (exoshelf-8sfi.3)", () => {
     await expect(
       page.getByText("Use these suggestions to update Hardcover manually."),
     ).toBeVisible();
-    await expect(totals).toContainText("Missing books: 1");
+    await expect(totals).toContainText("Suggested additions: 1");
     await expect(totals).toContainText("Missing statuses: 1");
     await expect(totals).toContainText("Skipped: 4");
     await expect(totals).toContainText("Things to check: 3");

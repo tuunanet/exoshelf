@@ -69,32 +69,45 @@ interface DialogState {
   error: string | null;
 }
 
+function canConfirmSource(issue: HardcoverRebuildPreview["exceptions"][number]) {
+  return (
+    issue.kind === "source-confirmation-required" &&
+    issue.sourceAccountId !== null &&
+    issue.sourceAccountId > 0
+  );
+}
+
 function ComparisonSummary({ totals }: { totals: HardcoverRebuildPreview["totals"] }) {
   const hasSuggestions = totals.addEntry > 0 || totals.fillBlankStatus > 0;
-  if (!hasSuggestions && totals.preserved === 0 && totals.exceptions === 0) {
-    return (
-      <div
-        data-testid="hardcover-rebuild-empty"
-        className="rounded-md border p-3 text-sm"
-        role="status"
-      >
-        <p className="font-medium">No books to compare</p>
-        <p>Check that each book has a Hardcover match and saved reading progress on this device.</p>
-        {totals.excluded > 0 ? <p>Skipped: {totals.excluded}</p> : null}
-      </div>
-    );
-  }
+  const empty = !hasSuggestions && totals.preserved === 0 && totals.exceptions === 0;
   return (
     <>
-      <div data-testid="hardcover-rebuild-totals" className="grid grid-cols-2 gap-2 text-sm">
-        <p>Missing books: {totals.addEntry}</p>
+      <div
+        data-testid="hardcover-rebuild-totals"
+        className={
+          empty
+            ? "flex flex-wrap gap-x-3 text-xs text-muted-foreground"
+            : "grid grid-cols-2 gap-2 text-sm"
+        }
+      >
+        <p>Suggested additions: {totals.addEntry}</p>
         <p>Missing statuses: {totals.fillBlankStatus}</p>
         <p>Unchanged: {totals.preserved}</p>
         <p>Skipped: {totals.excluded}</p>
-        <p>Things to check: {totals.exceptions}</p>
+        {!empty ? <p>Things to check: {totals.exceptions}</p> : null}
       </div>
-
-      {hasSuggestions ? (
+      {empty ? (
+        <div
+          data-testid="hardcover-rebuild-empty"
+          className="rounded-md border p-3 text-sm"
+          role="status"
+        >
+          <p className="font-medium">No books to compare</p>
+          <p>
+            Check that each book has a Hardcover match and saved reading progress on this device.
+          </p>
+        </div>
+      ) : hasSuggestions ? (
         <p className="text-sm">Use these suggestions to update Hardcover manually.</p>
       ) : totals.exceptions === 0 ? (
         <p className="text-sm">Nothing needs updating for the books we compared.</p>
@@ -253,9 +266,7 @@ function AccountRebuildDialog() {
                           <p className="text-xs text-muted-foreground">
                             {EXCEPTION_LABEL[exception.kind]}
                           </p>
-                          {exception.kind === "source-confirmation-required" &&
-                          exception.sourceAccountId !== null &&
-                          exception.sourceAccountId > 0 ? (
+                          {canConfirmSource(exception) ? (
                             <Button
                               type="button"
                               size="sm"
@@ -270,12 +281,7 @@ function AccountRebuildDialog() {
                         </li>
                       ))}
                     </ul>
-                    {preview.exceptions.some(
-                      (issue) =>
-                        issue.kind === "source-confirmation-required" &&
-                        issue.sourceAccountId !== null &&
-                        issue.sourceAccountId > 0,
-                    ) ? (
+                    {preview.exceptions.some(canConfirmSource) ? (
                       <p className="mt-2 text-xs text-muted-foreground">
                         ExoShelf uses those statuses only for this comparison. Your sync settings
                         stay the same.
