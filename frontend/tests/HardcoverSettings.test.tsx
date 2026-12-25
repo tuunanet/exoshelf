@@ -198,7 +198,7 @@ describe("HardcoverSettings", () => {
     );
 
     const advanced = await screen.findByText("Advanced");
-    expect(advanced.closest("details")).not.toHaveAttribute("open");
+    expect(screen.getByTestId("hardcover-rebuild-open")).not.toBeVisible();
     await user.click(advanced);
     expect(screen.getByRole("button", { name: "Compare with Hardcover" })).toBeVisible();
     expect(
@@ -211,17 +211,20 @@ describe("HardcoverSettings", () => {
     ).toBeInTheDocument();
     expect(screen.queryByTestId("hardcover-sync-choice")).not.toBeInTheDocument();
     await user.click(advanced);
-    expect(advanced.closest("details")).not.toHaveAttribute("open");
+    expect(screen.getByTestId("hardcover-rebuild-open")).not.toBeVisible();
   });
 
   it("keeps comparison visible after returning to the original account without choosing sync", async () => {
-    const switched = renderSettings({
+    hardcoverStatusMock.mockResolvedValue({
       ...SIGNED_IN,
       accountId: 101,
       verifiedAccountId: 202,
       writeHold: "different_account",
     });
-    expect(await screen.findByTestId("hardcover-rebuild-open")).toBeVisible();
+    const switched = render(<HardcoverProvider>{null}</HardcoverProvider>);
+    await waitFor(() =>
+      expect(localStorage.getItem("exoshelf.hardcover.hasSwitchedAccounts")).toBe("true"),
+    );
     switched.unmount();
     renderSettings({ ...SIGNED_IN, accountId: 101, verifiedAccountId: 101, writeHold: "none" });
     expect(await screen.findByTestId("hardcover-rebuild-open")).toBeVisible();

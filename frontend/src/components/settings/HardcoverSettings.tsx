@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import {
   confirmHardcoverAccount,
@@ -17,29 +17,8 @@ import { HardcoverRebuildDialog } from "@/components/settings/HardcoverRebuildDi
 
 type BusyKind = "sign-in" | "other" | "prompt" | "choice";
 
-const SWITCHED_ACCOUNTS = "exoshelf.hardcover.hasSwitchedAccounts";
-
 function ComparisonSettings({ status }: { status: HardcoverStatus }) {
-  const switched =
-    status.writeHold === "different_account" ||
-    (status.syncChoice !== null && status.syncChoice.accountId !== status.verifiedAccountId);
-  const [previouslySwitched] = useState(() => {
-    try {
-      return localStorage.getItem(SWITCHED_ACCOUNTS) === "true";
-    } catch {
-      return false;
-    }
-  });
-
-  useEffect(() => {
-    if (!switched || previouslySwitched) return;
-    try {
-      localStorage.setItem(SWITCHED_ACCOUNTS, "true");
-    } catch {
-      // The current switch still makes the comparison visible.
-    }
-  }, [switched, previouslySwitched]);
-
+  const switched = useHardcover()?.hasSwitchedAccounts;
   const comparison = (
     <>
       <h3 className="text-sm font-medium">Missing books on Hardcover?</h3>
@@ -50,7 +29,7 @@ function ComparisonSettings({ status }: { status: HardcoverStatus }) {
       <HardcoverRebuildDialog status={status} />
     </>
   );
-  return switched || previouslySwitched ? (
+  return switched ? (
     <section className="rounded-lg border p-4">{comparison}</section>
   ) : (
     <details className="rounded-lg border p-4">
