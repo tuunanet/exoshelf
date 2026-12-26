@@ -10,8 +10,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  hardcoverRebuildApply,
   hardcoverRebuildCancel,
   hardcoverRebuildPreview,
+  type HardcoverRebuildApplyResult,
   type HardcoverRebuildBlankField,
   type HardcoverRebuildExceptionKind,
   type HardcoverRebuildItem,
@@ -67,6 +69,8 @@ interface DialogState {
   preview: HardcoverRebuildPreview | null;
   busy: boolean;
   error: string | null;
+  applying: boolean;
+  result: HardcoverRebuildApplyResult | null;
 }
 
 function canConfirmSource(issue: HardcoverRebuildPreview["exceptions"][number]) {
@@ -77,8 +81,43 @@ function canConfirmSource(issue: HardcoverRebuildPreview["exceptions"][number]) 
   );
 }
 
+const OUTCOME_LABEL: Record<HardcoverRebuildApplyResult["outcomes"][number]["outcome"], string> = {
+  completed: "Completed",
+  skipped: "Skipped",
+  failed: "Failed",
+};
+
+function ApplyResults({ result }: { result: HardcoverRebuildApplyResult }) {
+  return (
+    <>
+      <div data-testid="hardcover-rebuild-apply-totals" className="grid grid-cols-3 gap-2 text-sm">
+        <p>Completed: {result.completed}</p>
+        <p>Skipped: {result.skipped}</p>
+        <p>Failed: {result.failed}</p>
+      </div>
+      <section aria-label="Changes on Hardcover">
+        <h3 className="font-medium">Changes on Hardcover</h3>
+        <ul className="mt-2 flex flex-col gap-3">
+          {result.outcomes.map((outcome, index) => (
+            <li
+              key={`${outcome.hardcoverBookId ?? "unknown"}-${index}`}
+              className="rounded-md border p-3 text-sm"
+            >
+              <p className="font-medium">{outcome.titles.join(", ") || "Untitled"}</p>
+              <p>{OUTCOME_LABEL[outcome.outcome]}</p>
+              {outcome.reason ? (
+                <p className="text-xs text-muted-foreground">{outcome.reason}</p>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </section>
+    </>
+  );
+}
+
 function ComparisonSummary({ totals }: { totals: HardcoverRebuildPreview["totals"] }) {
-  const hasSuggestions = totals.addEntry > 0 || totals.fillBlankStatus > 0;
+  const hasSuggestions = totals.addEntry > 0 || totals.fillBlankStatus > 0 || totals.positions > 0;
   const empty = !hasSuggestions && totals.preserved === 0 && totals.exceptions === 0;
   return (
     <>
@@ -92,6 +131,7 @@ function ComparisonSummary({ totals }: { totals: HardcoverRebuildPreview["totals
       >
         <p>Suggested additions: {totals.addEntry}</p>
         <p>Missing statuses: {totals.fillBlankStatus}</p>
+        <p>Missing positions: {totals.positions}</p>
         <p>Unchanged: {totals.preserved}</p>
         <p>Skipped: {totals.excluded}</p>
         {!empty ? <p>Things to check: {totals.exceptions}</p> : null}
@@ -107,6 +147,11 @@ function ComparisonSummary({ totals }: { totals: HardcoverRebuildPreview["totals
             Check that each book has a Hardcover match and saved reading progress on this device.
           </p>
         </div>
+      ) : totals.positions > 0 ? (
+        <p className="text-sm">
+          ExoShelf can fill the missing positions below. Statuses and books missing from Hardcover
+          still need to be changed there.
+        </p>
       ) : hasSuggestions ? (
         <p className="text-sm">Use these suggestions to update Hardcover manually.</p>
       ) : totals.exceptions === 0 ? (
@@ -141,7 +186,7 @@ function AccountRebuildDialog() {
     const previousPreviewId = latestPreviewId.current;
     latestPreviewId.current = null;
     cancelId(previousPreviewId);
-    setState({ preview: null, busy: true, error: null });
+    setState({ preview: null, busy: true, error: null, applying: false, result: null });
     try {
       const preview = await hardcoverRebuildPreview(
         sourceAccountId === null ? {} : { confirmedSourceAccountId: sourceAccountId },
@@ -151,14 +196,36 @@ function AccountRebuildDialog() {
         return;
       }
       latestPreviewId.current = preview.previewId;
-      setState({ preview, busy: false, error: null });
+      setState({ preview, busy: false, error: null, applying: false, result: null });
     } catch (cause) {
       if (requestSeq.current !== seq) return;
       setState({
         preview: null,
         busy: false,
         error: cause instanceof Error ? cause.message : String(cause),
+        applying: false,
+        result: null,
       });
+    }
+  };
+
+  const apply = async () => {
+    const previewId = latestPreviewId.current;
+    if (previewId === null) return;
+    setState((current) => (current === null ? null : { ...current, applying: true, error: null }));
+    try {
+      const result = await hardcoverRebuildApply({ previewId });
+      setState((current) => (current === null ? null : { ...current, applying: false, result }));
+    } catch (cause) {
+      setState((current) =>
+        current === null
+          ? null
+          : {
+              ...current,
+              applying: false,
+              error: cause instanceof Error ? cause.message : String(cause),
+            },
+      );
     }
   };
 
@@ -195,6 +262,7 @@ function AccountRebuildDialog() {
 
           <div className="max-h-[60vh] overflow-y-auto pr-1">
             {state?.busy ? <p role="status">Comparing books…</p> : null}
+            {state?.applying ? <p role="status">Filling the approved positions…</p> : null}
             {state?.error ? (
               <p role="alert" className="text-sm text-destructive">
                 {state.error}
@@ -206,51 +274,70 @@ function AccountRebuildDialog() {
                   Hardcover account: {preview.destination.username ?? "Unknown username"} (#
                   {preview.destination.accountId})
                 </p>
-                <ComparisonSummary totals={preview.totals} />
-                {preview.items.length > 0 ? (
-                  <section aria-label="Books in this comparison">
-                    <h3 className="font-medium">Books</h3>
-                    <ul className="mt-2 flex flex-col gap-3">
-                      {preview.items.map((item) => (
-                        <li
-                          key={`${item.hardcoverBookId ?? "unknown"}-${item.bookUids.join("-")}`}
-                          className="rounded-md border p-3 text-sm"
-                        >
-                          <p className="font-medium">{item.titles.join(", ") || "Untitled"}</p>
-                          <p>{RESULT_LABEL[item.action]}</p>
-                          {item.action === "exclude" ? (
-                            <p>Hardcover: {DESTINATION_LABEL[item.destination]}</p>
-                          ) : null}
-                          {(item.action === "add-entry" || item.action === "fill-blank-status") &&
-                          item.proposedStatus ? (
-                            <p>Suggested status: {item.proposedStatus}</p>
-                          ) : null}
-                          {item.editionId !== null ? (
-                            <p>Matched edition: {item.editionId}</p>
-                          ) : null}
-                          <p>Reading progress: {READ_STATE_LABEL[item.readState]}</p>
-                          {item.blankFields.length > 0 ? (
-                            <p>
-                              Missing on Hardcover:{" "}
-                              {item.blankFields.map((field) => BLANK_FIELD_LABEL[field]).join(", ")}
-                            </p>
-                          ) : null}
-                          {item.preservedValues.map((value) => (
-                            <p key={value}>On Hardcover: {value}</p>
+                {state?.result ? (
+                  <ApplyResults result={state.result} />
+                ) : (
+                  <>
+                    <ComparisonSummary totals={preview.totals} />
+                    {preview.items.length > 0 ? (
+                      <section aria-label="Books in this comparison">
+                        <h3 className="font-medium">Books</h3>
+                        <ul className="mt-2 flex flex-col gap-3">
+                          {preview.items.map((item) => (
+                            <li
+                              key={`${item.hardcoverBookId ?? "unknown"}-${item.bookUids.join("-")}`}
+                              className="rounded-md border p-3 text-sm"
+                            >
+                              <p className="font-medium">{item.titles.join(", ") || "Untitled"}</p>
+                              <p>{RESULT_LABEL[item.action]}</p>
+                              {item.action === "exclude" ? (
+                                <p>Hardcover: {DESTINATION_LABEL[item.destination]}</p>
+                              ) : null}
+                              {(item.action === "add-entry" ||
+                                item.action === "fill-blank-status") &&
+                              item.proposedStatus ? (
+                                <p>Suggested status: {item.proposedStatus}</p>
+                              ) : null}
+                              {item.positionProposal ? (
+                                <p>Suggested position: page {item.positionProposal.page}</p>
+                              ) : null}
+                              {item.editionId !== null ? (
+                                <p>Matched edition: {item.editionId}</p>
+                              ) : null}
+                              <p>Reading progress: {READ_STATE_LABEL[item.readState]}</p>
+                              {item.blankFields.length > 0 ? (
+                                <p>
+                                  Missing on Hardcover:{" "}
+                                  {item.blankFields
+                                    .map((field) => BLANK_FIELD_LABEL[field])
+                                    .join(", ")}
+                                </p>
+                              ) : null}
+                              {item.preservedValues.map((value) => (
+                                <p key={value}>On Hardcover: {value}</p>
+                              ))}
+                              {item.evidence.map((value) => (
+                                <p key={value} className="text-xs text-muted-foreground">
+                                  {value}
+                                </p>
+                              ))}
+                              {item.exclusionReason ? (
+                                <p className="text-xs text-muted-foreground">
+                                  {item.exclusionReason}
+                                </p>
+                              ) : null}
+                              {item.positionSkipReason ? (
+                                <p className="text-xs text-muted-foreground">
+                                  {item.positionSkipReason}
+                                </p>
+                              ) : null}
+                            </li>
                           ))}
-                          {item.evidence.map((value) => (
-                            <p key={value} className="text-xs text-muted-foreground">
-                              {value}
-                            </p>
-                          ))}
-                          {item.exclusionReason ? (
-                            <p className="text-xs text-muted-foreground">{item.exclusionReason}</p>
-                          ) : null}
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                ) : null}
+                        </ul>
+                      </section>
+                    ) : null}
+                  </>
+                )}
 
                 {preview.exceptions.length > 0 ? (
                   <section aria-label="Things to check">
@@ -307,6 +394,28 @@ function AccountRebuildDialog() {
           </div>
 
           <DialogFooter>
+            {preview && state !== null && !state.applying && state.result === null ? (
+              preview.totals.positions > 0 ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  data-testid="hardcover-rebuild-apply"
+                  onClick={() => void apply()}
+                >
+                  Apply
+                </Button>
+              ) : null
+            ) : null}
+            {preview && state !== null && !state.applying && state.result?.retryAvailable ? (
+              <Button
+                type="button"
+                size="sm"
+                data-testid="hardcover-rebuild-retry"
+                onClick={() => void apply()}
+              >
+                Retry
+              </Button>
+            ) : null}
             <Button
               type="button"
               variant="outline"

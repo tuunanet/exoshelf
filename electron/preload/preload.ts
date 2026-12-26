@@ -31,8 +31,11 @@ import type {
 } from "../shared/hardcoverCompare";
 import type { StorageReport } from "../shared/storageReport";
 import {
+  isHardcoverRebuildApplyRequest,
   isHardcoverRebuildCancelRequest,
   isHardcoverRebuildPreviewRequest,
+  type HardcoverRebuildApplyRequest,
+  type HardcoverRebuildApplyResult,
   type HardcoverRebuildCancelRequest,
   type HardcoverRebuildCancelResult,
   type HardcoverRebuildPreview,
@@ -214,6 +217,18 @@ const api = {
     return ipcRenderer.invoke(IPC_CHANNELS.hardcoverRebuildCancel, {
       previewId: request.previewId,
     }) as Promise<HardcoverRebuildCancelResult>;
+  },
+
+  /** Approve the summarized changes of one preview; main rechecks and writes. */
+  hardcoverRebuildApply(
+    request: HardcoverRebuildApplyRequest,
+  ): Promise<HardcoverRebuildApplyResult> {
+    if (!isHardcoverRebuildApplyRequest(request)) {
+      return Promise.reject(new TypeError("invalid rebuild apply request"));
+    }
+    return ipcRenderer.invoke(IPC_CHANNELS.hardcoverRebuildApply, {
+      previewId: request.previewId,
+    }) as Promise<HardcoverRebuildApplyResult>;
   },
 
   /** One match attempt against the Hardcover catalog; network stays in main. */

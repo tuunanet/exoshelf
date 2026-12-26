@@ -57,6 +57,7 @@ function harness(): {
       applyMetadata: vi.fn(),
       rebuildPreview: vi.fn(),
       rebuildCancel: vi.fn(),
+      rebuildApply: vi.fn(),
     },
     storageDirs: { dataDir: "/data", configDir: "/config" },
     debugIpc: false,

@@ -40,8 +40,11 @@ import type {
 } from "../shared/hardcoverCompare";
 import { matchMetadataForm } from "./hardcoverMetadataParams";
 import {
+  isHardcoverRebuildApplyRequest,
   isHardcoverRebuildCancelRequest,
   isHardcoverRebuildPreviewRequest,
+  type HardcoverRebuildApplyRequest,
+  type HardcoverRebuildApplyResult,
   type HardcoverRebuildCancelRequest,
   type HardcoverRebuildCancelResult,
   type HardcoverRebuildPreview,
@@ -83,6 +86,7 @@ export interface HardcoverSurface {
   applyMetadata(request: HardcoverApplyMetadataRequest): Promise<HardcoverBookMetadata>;
   rebuildPreview(request: HardcoverRebuildPreviewRequest): Promise<HardcoverRebuildPreview>;
   rebuildCancel(request: HardcoverRebuildCancelRequest): Promise<HardcoverRebuildCancelResult>;
+  rebuildApply(request: HardcoverRebuildApplyRequest): Promise<HardcoverRebuildApplyResult>;
 }
 
 export interface SenderEvent {
@@ -459,6 +463,14 @@ export function registerIpcHandlers(
       throw new SidecarError("invalid rebuild cancel request");
     }
     return hardcover.rebuildCancel({ previewId: request.previewId });
+  });
+
+  register(IPC_CHANNELS.hardcoverRebuildApply, async (event, request: unknown) => {
+    requireAppSender(event);
+    if (!isHardcoverRebuildApplyRequest(request)) {
+      throw new SidecarError("invalid rebuild apply request");
+    }
+    return hardcover.rebuildApply({ previewId: request.previewId });
   });
 
   register(IPC_CHANNELS.copyDataPath, async (event, rootId: unknown) => {

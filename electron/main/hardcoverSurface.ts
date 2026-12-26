@@ -12,7 +12,7 @@ import type { HardcoverRebuildPlanner } from "./hardcoverRebuild";
 export function createHardcoverSurface(
   hardcover: HardcoverAdapter,
   matcher: HardcoverMatcher,
-  rebuild: Pick<HardcoverRebuildPlanner, "preview" | "cancel">,
+  rebuild: Pick<HardcoverRebuildPlanner, "preview" | "cancel" | "apply">,
   sidecar: Pick<Sidecar, "call">,
   fetch: HardcoverFetch,
 ): HardcoverSurface {
@@ -38,5 +38,6 @@ export function createHardcoverSurface(
     applyMetadata: (request) => compare.applyMetadata(request),
     rebuildPreview: (request) => rebuild.preview(request),
     rebuildCancel: (request) => Promise.resolve(rebuild.cancel(request.previewId)),
+    rebuildApply: (request) => rebuild.apply(request.previewId),
   };
 }

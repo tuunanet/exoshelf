@@ -24,6 +24,8 @@ import type {
 } from "../../../electron/shared/hardcoverCompare";
 import type { HardcoverStatus, StorageReport, StorageRootId } from "@/lib/bridge";
 import type {
+  HardcoverRebuildApplyRequest,
+  HardcoverRebuildApplyResult,
   HardcoverRebuildCancelRequest,
   HardcoverRebuildCancelResult,
   HardcoverRebuildPreview,
@@ -107,6 +109,15 @@ export const hardcoverRebuildPreviewMock: Mock<
 export const hardcoverRebuildCancelMock: Mock<
   (request: HardcoverRebuildCancelRequest) => Promise<HardcoverRebuildCancelResult>
 > = vi.fn(async () => "cancelled");
+export const hardcoverRebuildApplyMock: Mock<
+  (request: HardcoverRebuildApplyRequest) => Promise<HardcoverRebuildApplyResult>
+> = vi.fn(async () => ({
+  completed: 0,
+  skipped: 0,
+  failed: 0,
+  outcomes: [],
+  retryAvailable: false,
+}));
 export const hardcoverMatchBookMock: Mock<
   (request: HardcoverMatchRequest) => Promise<HardcoverMatchOutcome>
 > = vi.fn(async () => ({ outcome: "not-found" }));
@@ -220,6 +231,8 @@ export function installExoShelfMock(): void {
       hardcoverRebuildPreviewMock(request),
     hardcoverRebuildCancel: (request: HardcoverRebuildCancelRequest) =>
       hardcoverRebuildCancelMock(request),
+    hardcoverRebuildApply: (request: HardcoverRebuildApplyRequest) =>
+      hardcoverRebuildApplyMock(request),
     hardcoverMatchBook: (request: HardcoverMatchRequest) => hardcoverMatchBookMock(request),
     hardcoverSearchBooks: (request: HardcoverSearchRequest) => hardcoverSearchBooksMock(request),
     hardcoverAcceptMatch: (request: HardcoverAcceptRequest) => hardcoverAcceptMatchMock(request),

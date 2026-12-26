@@ -15,6 +15,8 @@ import type {
   HardcoverMatchState,
   HardcoverPasteRequest,
   HardcoverRatingRequest,
+  HardcoverRebuildApplyRequest,
+  HardcoverRebuildApplyResult,
   HardcoverRebuildCancelRequest,
   HardcoverRebuildCancelResult,
   HardcoverRebuildPreview,
@@ -76,6 +78,13 @@ export function hardcoverRebuildCancel(
 ): Promise<HardcoverRebuildCancelResult> {
   const bridge = exoshelf();
   return bridge.hardcoverRebuildCancel(request);
+}
+
+export function hardcoverRebuildApply(
+  request: HardcoverRebuildApplyRequest,
+): Promise<HardcoverRebuildApplyResult> {
+  const bridge = exoshelf();
+  return bridge.hardcoverRebuildApply(request);
 }
 
 export function hardcoverMatchBook(request: HardcoverMatchRequest): Promise<HardcoverMatchOutcome> {
