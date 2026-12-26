@@ -23,8 +23,8 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.65.0",
-    "@types/node": "^24.19.2",
-    "electron": "^45.3.3",
+    "@types/node": "^24.19.4",
+    "electron": "^45.5.0",
     "playwright": "^1.65.0",
     "tslib": "^2.9.1"
   }
