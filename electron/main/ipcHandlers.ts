@@ -39,10 +39,8 @@ import type {
   HardcoverComparisonRequest,
 } from "../shared/hardcoverCompare";
 import { matchMetadataForm } from "./hardcoverMetadataParams";
+import { registerRebuildIpc } from "./ipcRebuildHandlers";
 import {
-  isHardcoverRebuildApplyRequest,
-  isHardcoverRebuildCancelRequest,
-  isHardcoverRebuildPreviewRequest,
   type HardcoverRebuildApplyRequest,
   type HardcoverRebuildApplyResult,
   type HardcoverRebuildCancelRequest,
@@ -447,31 +445,7 @@ export function registerIpcHandlers(
     } satisfies HardcoverApplyMetadataRequest);
   });
 
-  register(IPC_CHANNELS.hardcoverRebuildPreview, async (event, request: unknown) => {
-    requireAppSender(event);
-    if (!isHardcoverRebuildPreviewRequest(request)) {
-      throw new SidecarError("invalid rebuild preview request");
-    }
-    return hardcover.rebuildPreview({
-      confirmedSourceAccountId: request.confirmedSourceAccountId ?? null,
-    });
-  });
-
-  register(IPC_CHANNELS.hardcoverRebuildCancel, async (event, request: unknown) => {
-    requireAppSender(event);
-    if (!isHardcoverRebuildCancelRequest(request)) {
-      throw new SidecarError("invalid rebuild cancel request");
-    }
-    return hardcover.rebuildCancel({ previewId: request.previewId });
-  });
-
-  register(IPC_CHANNELS.hardcoverRebuildApply, async (event, request: unknown) => {
-    requireAppSender(event);
-    if (!isHardcoverRebuildApplyRequest(request)) {
-      throw new SidecarError("invalid rebuild apply request");
-    }
-    return hardcover.rebuildApply({ previewId: request.previewId });
-  });
+  registerRebuildIpc(register, hardcover, requireAppSender);
 
   register(IPC_CHANNELS.copyDataPath, async (event, rootId: unknown) => {
     requireAppSender(event);

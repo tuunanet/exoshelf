@@ -273,8 +273,8 @@ the reader to decide; nothing is decided silently:
 - **Sync future reading only** records a `future_only` decision for the verified
   account with an RFC 3339 consent cutoff. Only page turns/finishes queued after
   it drain to that account; earlier activity stays held forever. The single-slot
-  decision is per device/account: restart and same-account reconnect keep it, a
-  different account never inherits it, and a later account's decision replaces it.
+  decision is per device/account: restart and reconnect keep it, a different
+  account never inherits it, and a later decision replaces it.
 - **Keep syncing paused** records the pause; writes stay held as when undecided.
 
 The buttons remain available to change the choice. Manual rating, status and
@@ -288,32 +288,29 @@ renderer/main both match its `accountId` to the verified identity before trustin
 ## Hardcover comparison (exoshelf-8sfi.3)
 
 In Settings > Hardcover, open **Advanced** and choose **Compare with Hardcover**.
-After an account switch the comparison appears directly. ExoShelf remembers
-the switch locally with a boolean. Use suggestions to update Hardcover manually.
+After an account switch the comparison appears directly; ExoShelf remembers the
+switch locally with a boolean.
 
-Electron main reads `me.id` through `RebuildIdentity`, captures
-the identity epoch, and loads a main-only sidecar projection of durable books,
-local progress, provider links, edition matches and links, account-scoped cache
-rows, and pending progress. Preview reads never refresh tokens or rewrite
-sign-in state. The renderer cannot submit evidence or an action list.
+Electron main reads `me.id` through `RebuildIdentity`, loads a main-only sidecar
+evidence projection, and keeps plans in main. Preview reads never refresh
+tokens or rewrite sign-in state; the renderer cannot submit evidence.
 
 The planner groups evidence by Hardcover book. Local completion suggests Read;
 positive partial progress suggests Currently Reading ahead of a stale cached
 status. Match-only and zero-only records are excluded. Cached-only status needs
-an explicit source-account confirmation that main checks against the device
-binding. Ambiguous evidence, including conflicting cached accounts and edition-
-linked records that name different Hardcover books, stays an exception alongside
-deliberate removals, pending queue rows, and failed lookups. Destination reads
-return every matching entry and read, distinguish no read from a blank position,
-and never write the match cache, removal markers, progress, or queue.
+an explicit source-account confirmation bound to the device. Ambiguous evidence
+stays an exception alongside deliberate removals, pending queue rows, and failed
+lookups. Destination reads never write the match cache, removal markers,
+progress, or queue.
 
-**Things to check** explains failed checks. If there are no books to compare,
-check for a Hardcover match and saved reading progress on this device.
+**Things to check** explains failed checks. With no books to compare, check for
+a Hardcover match and saved reading progress on this device.
 
 Close discards the preview via cancel IPC (`cancelled`, `stale`, or `missing`).
-Account, sign-in, binding and switch changes invalidate it. Neither library changes.
-Hardcover may add dates or journal entries when a status changes, so automatic
-recovery remains paused. Failed checks never count as missing books.
+Account, sign-in, binding and switch changes invalidate it. **Apply** covers
+eligible blank positions only, rechecked before each undated write; no dates are
+ever fabricated. Status changes stay manual until exoshelf-8sfi.4. Failed checks
+never count as missing books.
 
 ## Flow: outbound progress sync
 
@@ -445,19 +442,16 @@ credentials.
   `/v1/graphql` and `/covers/`; `FixtureHardcoverServer` adds the stateful
   fixture model, scenario data and GraphQL operation dispatch.
 - `tests/support/hardcover/upstreamContract.ts`: the scopes and operations
-  ExoShelf requires, derived from `hardcoverapp/hardcover-sdk`'s
-  `api-snapshot` at a pinned commit. `frontend/tests/hardcover/upstreamContract.test.ts`
-  checks every operation document in `electron/main/hardcoverConstants.ts`
-  against it. Regenerate with `node scripts/hardcover-upstream-refresh.mjs`;
-  the gate stays offline.
+  ExoShelf requires, derived from `hardcoverapp/hardcover-sdk`'s `api-snapshot`
+  at a pinned commit. `frontend/tests/hardcover/upstreamContract.test.ts` checks
+  every operation document in `electron/main/hardcoverConstants.ts` against it.
+  Regenerate with `node scripts/hardcover-upstream-refresh.mjs` (gate stays offline).
 - `frontend/tests/hardcover/conformance.test.ts`: drives the adapter with the
   SDK's recorded responses (vendored in `tests/support/hardcover/conformanceCases.json`)
   — 401 refresh-and-retry, 403, 429 with `retry-after`, network resets, GraphQL
   error envelopes — and checks `mutationError` reads both action-envelope
-  failure forms (`error` string and `errors` array). The SDK's error classes
-  (`AuthenticationError`, `RateLimitError`) have no counterpart here: we pin
-  the recorded status, `retry-after` delay and envelope, and our adapter does
-  not retry.
+  failure forms. The recorded status, `retry-after` delay and envelope are
+  pinned; our adapter does not retry.
 - `frontend/tests/security/hardcover*Ipc.test.ts`: IPC parameter and shape
   coverage for the Hardcover channels. Hostile-sender rejection is covered by
   `frontend/tests/security/ipcHandlers.test.ts`.
@@ -503,5 +497,4 @@ There is no live staging check, and one cannot be added from here:
 `api-staging.hardcover.app`, the staging host the official SDK lists in
 `shared/environments.json`, has no public DNS, and the SDK's
 `spec/06-open-questions.md` still lists dedicated staging test accounts as
-work it needs. The offline phase above is the only Hardcover endpoint the test
-suite talks to.
+work it needs.
