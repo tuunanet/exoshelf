@@ -10,12 +10,11 @@ import type {
 } from "../shared/hardcoverRebuild";
 import { pageForPercent } from "../shared/hardcoverPosition";
 import { normalizeHardcoverStatus } from "../shared/hardcoverStatus";
-import { isAudiobook, statusIdOf } from "./hardcoverProgressRows";
+import { matchedEdition } from "./hardcoverRebuildEditions";
+import { positiveId } from "./hardcoverRebuildIds";
+import { statusIdOf } from "./hardcoverProgressRows";
 
-export function positiveId(value: unknown): number | null {
-  const id = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
-  return typeof id === "number" && Number.isSafeInteger(id) && id > 0 ? id : null;
-}
+export { positiveId } from "./hardcoverRebuildIds";
 
 /** The approved status change: an existing blank entry, or an entry to create. */
 export function statusProposalFor(
@@ -350,58 +349,13 @@ export function positionFields(
   return { positionProposal: proposal, positionSkipReason: null };
 }
 
-interface MatchEdition {
-  id: number;
-  pages: number | null;
-  audio: boolean;
-}
-
-function parseEdition(value: unknown): MatchEdition | null {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
-  const row = value as Record<string, unknown>;
-  const id = positiveId(row.id);
-  if (id === null) return null;
-  const pages =
-    typeof row.pages === "number" && Number.isSafeInteger(row.pages) && row.pages > 0
-      ? row.pages
-      : null;
-  const audio = isAudiobook({
-    edition_format: typeof row.format === "string" ? row.format : null,
-    reading_format_id: typeof row.reading_format_id === "number" ? row.reading_format_id : null,
-    audio_seconds: typeof row.audio_seconds === "number" ? row.audio_seconds : null,
-  });
-  return { id, pages, audio };
-}
-
-function matchedEdition(factsValue: unknown, editionId: number | null): MatchEdition | null {
-  if (factsValue === null || typeof factsValue !== "object" || Array.isArray(factsValue)) {
-    return null;
-  }
-  const facts = factsValue as Record<string, unknown>;
-  const candidates: MatchEdition[] = [];
-  const single = parseEdition(facts.edition);
-  if (single !== null) candidates.push(single);
-  if (Array.isArray(facts.editions)) {
-    for (const item of facts.editions) {
-      const parsed = parseEdition(item);
-      if (parsed !== null && !candidates.some((candidate) => candidate.id === parsed.id)) {
-        candidates.push(parsed);
-      }
-    }
-  }
-  if (editionId === null) return single;
-  return candidates.find((candidate) => candidate.id === editionId) ?? null;
-}
-
 const POSITION_STATUSES = new Set<HardcoverRebuildStatus>(["Currently Reading", "Paused"]);
 
 /**
- * The one position gap this evidence may fill on the destination: only an
- * in-progress book, on a compatible non-audio edition with a reliable page
- * count, whose destination keeps no position and no dates of its own. A null
- * entry means the entry an approved apply creates, which carries the matched
- * edition by construction. Nothing here may invent history: positions ride
- * undated reads (exoshelf-8sfi.5).
+ * The one position gap this evidence may fill: an in-progress book on a
+ * compatible non-audio edition with pages, whose destination keeps no position
+ * and no dates. A null entry is the entry an approved apply creates. Nothing
+ * here may invent history: positions ride undated reads (exoshelf-8sfi.5).
  */
 export function planPosition(
   record: HardcoverRebuildEvidenceRecord,
