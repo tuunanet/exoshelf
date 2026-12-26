@@ -10,11 +10,20 @@ import type {
 } from "../shared/hardcoverRebuild";
 import { pageForPercent } from "../shared/hardcoverPosition";
 import { normalizeHardcoverStatus } from "../shared/hardcoverStatus";
-import { isAudiobook } from "./hardcoverProgressRows";
+import { isAudiobook, statusIdOf } from "./hardcoverProgressRows";
 
 export function positiveId(value: unknown): number | null {
   const id = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
   return typeof id === "number" && Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+/** The approved status change: an existing blank entry, or an entry to create. */
+export function statusProposalFor(
+  userBookId: number | null,
+  proposedStatus: HardcoverRebuildStatus | null,
+): HardcoverRebuildItem["statusProposal"] {
+  const statusId = proposedStatus === null ? null : statusIdOf(proposedStatus);
+  return statusId === null ? null : { userBookId, statusId };
 }
 
 export type ParsedCachedEntry =
@@ -95,9 +104,16 @@ export function parseCachedEntry(
 
 export function destinationDetails(
   entry: HardcoverRebuildDestinationEntry,
+  proposedStatus: HardcoverRebuildStatus | null,
 ): Pick<
   HardcoverRebuildItem,
-  "action" | "destinationEditionId" | "blankFields" | "preservedValues" | "readState"
+  | "action"
+  | "destinationEditionId"
+  | "blankFields"
+  | "preservedValues"
+  | "readState"
+  | "statusProposal"
+  | "datedReadIds"
 > {
   const blankFields: HardcoverRebuildBlankField[] = [];
   const preservedValues: string[] = [];
@@ -139,12 +155,18 @@ export function destinationDetails(
       preservedValues.push(`finished: ${read.finishedAt} (read ${read.id})`);
     }
   }
+  const datedReadIds = entry.reads
+    .filter((read) => read.startedAt !== null || read.finishedAt !== null)
+    .map((read) => read.id)
+    .filter((id): id is number => id !== null);
   return {
     action: statusBlank ? "fill-blank-status" : "preserve",
     destinationEditionId: entry.editionId ?? entry.reads[0]?.editionId ?? null,
     blankFields,
     preservedValues,
     readState,
+    statusProposal: statusBlank ? statusProposalFor(entry.id, proposedStatus) : null,
+    datedReadIds,
   };
 }
 
@@ -178,8 +200,10 @@ export function excludedItem(
     readState: "not-checked",
     evidence: [],
     exclusionReason: reason,
+    statusProposal: null,
     positionProposal: null,
     positionSkipReason: null,
+    datedReadIds: [],
   };
 }
 
@@ -306,7 +330,12 @@ export function classifyEvidence(
 }
 
 export type PositionPlan =
-  | { action: "offer"; userBookId: number; page: number; mode: "new-read" | "existing-read" }
+  | {
+      action: "offer";
+      userBookId: number | null;
+      page: number;
+      mode: "new-entry" | "new-read" | "existing-read";
+    }
   | { action: "skip"; reason: string };
 
 export function positionFields(
@@ -369,8 +398,10 @@ const POSITION_STATUSES = new Set<HardcoverRebuildStatus>(["Currently Reading", 
 /**
  * The one position gap this evidence may fill on the destination: only an
  * in-progress book, on a compatible non-audio edition with a reliable page
- * count, whose destination keeps no position and no dates of its own. Nothing
- * here may invent history: positions ride undated reads (exoshelf-8sfi.5).
+ * count, whose destination keeps no position and no dates of its own. A null
+ * entry means the entry an approved apply creates, which carries the matched
+ * edition by construction. Nothing here may invent history: positions ride
+ * undated reads (exoshelf-8sfi.5).
  */
 export function planPosition(
   record: HardcoverRebuildEvidenceRecord,
@@ -391,34 +422,30 @@ export function planPosition(
       reason: "ExoShelf fills positions only for books it suggests as Currently Reading or Paused.",
     };
   }
-  if (entry === null) {
-    return {
-      action: "skip",
-      reason: "The book needs to be on Hardcover before ExoShelf can fill a position.",
-    };
-  }
-  const rawStatus = entry.status === null || entry.status.trim() === "" ? null : entry.status;
-  const destinationStatus = rawStatus === null ? null : normalizeHardcoverStatus(rawStatus);
-  if (rawStatus !== null && destinationStatus !== "reading" && destinationStatus !== "paused") {
-    return {
-      action: "skip",
-      reason: `Hardcover marks this book as ${rawStatus}, so ExoShelf won’t fill the position.`,
-    };
-  }
-  if (entry.reads.length > 1) {
-    return {
-      action: "skip",
-      reason: "Hardcover has several reading sessions for this book, so ExoShelf won’t pick one.",
-    };
-  }
-  const read = entry.reads[0] ?? null;
-  if (read !== null && (read.progressPages !== null || read.progress !== null)) return null;
-  if (read !== null && (read.startedAt !== null || read.finishedAt !== null)) {
-    return {
-      action: "skip",
-      reason:
-        "The blank reading session on Hardcover already has dates, so ExoShelf leaves it alone.",
-    };
+  const read = entry === null ? null : (entry.reads[0] ?? null);
+  if (entry !== null) {
+    const rawStatus = entry.status === null || entry.status.trim() === "" ? null : entry.status;
+    const destinationStatus = rawStatus === null ? null : normalizeHardcoverStatus(rawStatus);
+    if (rawStatus !== null && destinationStatus !== "reading" && destinationStatus !== "paused") {
+      return {
+        action: "skip",
+        reason: `Hardcover marks this book as ${rawStatus}, so ExoShelf won’t fill the position.`,
+      };
+    }
+    if (entry.reads.length > 1) {
+      return {
+        action: "skip",
+        reason: "Hardcover has several reading sessions for this book, so ExoShelf won’t pick one.",
+      };
+    }
+    if (read !== null && (read.progressPages !== null || read.progress !== null)) return null;
+    if (read !== null && (read.startedAt !== null || read.finishedAt !== null)) {
+      return {
+        action: "skip",
+        reason:
+          "The blank reading session on Hardcover already has dates, so ExoShelf leaves it alone.",
+      };
+    }
   }
   if (record.match === null || record.match.facts === null) {
     return { action: "skip", reason: "ExoShelf can’t tell which edition of this book it matched." };
@@ -439,28 +466,33 @@ export function planPosition(
   if (edition.pages === null) {
     return { action: "skip", reason: "ExoShelf can’t tell how long this edition is." };
   }
-  const readEdition = read === null ? null : positiveId(read.editionId);
-  const entryEdition = positiveId(entry.editionId);
-  const destinationEdition = entryEdition ?? readEdition;
-  if (
-    (entryEdition !== null && readEdition !== null && entryEdition !== readEdition) ||
-    destinationEdition === null
-  ) {
-    return {
-      action: "skip",
-      reason: "ExoShelf can’t tell which edition this position would belong to on Hardcover.",
-    };
-  }
-  if (destinationEdition !== edition.id) {
-    return {
-      action: "skip",
-      reason:
-        "Hardcover has a different edition of this book, so ExoShelf won’t fill the position.",
-    };
+  if (entry !== null) {
+    const readEdition = read === null ? null : positiveId(read.editionId);
+    const entryEdition = positiveId(entry.editionId);
+    const destinationEdition = entryEdition ?? readEdition;
+    if (
+      (entryEdition !== null && readEdition !== null && entryEdition !== readEdition) ||
+      destinationEdition === null
+    ) {
+      return {
+        action: "skip",
+        reason: "ExoShelf can’t tell which edition this position would belong to on Hardcover.",
+      };
+    }
+    if (destinationEdition !== edition.id) {
+      return {
+        action: "skip",
+        reason:
+          "Hardcover has a different edition of this book, so ExoShelf won’t fill the position.",
+      };
+    }
   }
   const page = pageForPercent(percent, edition.pages, false);
   if (page === null) {
     return { action: "skip", reason: "ExoShelf can’t tell how long this edition is." };
+  }
+  if (entry === null) {
+    return { action: "offer", userBookId: null, page, mode: "new-entry" };
   }
   const userBookId = positiveId(entry.id);
   if (userBookId === null) {

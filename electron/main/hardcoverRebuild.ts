@@ -25,6 +25,7 @@ import {
   planPosition,
   positionFields,
   positiveId,
+  statusProposalFor,
 } from "./hardcoverRebuildProjection";
 import { runApply } from "./hardcoverRebuildApply";
 
@@ -319,8 +320,10 @@ export class HardcoverRebuildPlanner {
               : cachedOnly
                 ? "The saved status needs a verified account."
                 : "No reading progress saved on this device.",
+        statusProposal: null,
         positionProposal: null,
         positionSkipReason: null,
+        datedReadIds: [],
       };
       if (proposedStatus === null) {
         items.push(base);
@@ -376,6 +379,7 @@ export class HardcoverRebuildPlanner {
             action: "add-entry",
             destination: "missing",
             exclusionReason: null,
+            statusProposal: statusProposalFor(null, proposedStatus),
             ...positionFields(planPosition(record, null, proposedStatus)),
           });
         }
@@ -395,7 +399,7 @@ export class HardcoverRebuildPlanner {
         if (entry === undefined) throw new Error("Hardcover destination entry was missing.");
         items.push({
           ...base,
-          ...destinationDetails(entry),
+          ...destinationDetails(entry, proposedStatus),
           destination: "existing",
           exclusionReason: null,
           ...positionFields(planPosition(record, entry, proposedStatus)),

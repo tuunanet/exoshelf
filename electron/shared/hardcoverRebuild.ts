@@ -113,8 +113,18 @@ export type HardcoverRebuildBlankField = "status" | "rating" | "edition" | "posi
 
 /** One approved position gap: the entry gains one read at `page`, without dates. */
 export interface HardcoverRebuildPositionProposal {
-  userBookId: number;
+  /** The entry to fill; null means the entry this apply creates. */
+  userBookId: number | null;
   page: number;
+}
+
+/**
+ * One approved entry or status change: an existing blank entry gains the
+ * status, or the entry is created carrying it (userBookId null).
+ */
+export interface HardcoverRebuildStatusProposal {
+  userBookId: number | null;
+  statusId: number;
 }
 
 export interface HardcoverRebuildItem {
@@ -132,8 +142,11 @@ export interface HardcoverRebuildItem {
   readState: "not-checked" | "no-read" | "blank-position" | "populated-position" | "multiple-reads";
   evidence: string[];
   exclusionReason: string | null;
+  statusProposal: HardcoverRebuildStatusProposal | null;
   positionProposal: HardcoverRebuildPositionProposal | null;
   positionSkipReason: string | null;
+  /** Reads already dated at comparison time; real history is never cleared. */
+  datedReadIds: number[];
 }
 
 export type HardcoverRebuildExceptionKind =

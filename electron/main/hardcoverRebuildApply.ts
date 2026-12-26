@@ -130,12 +130,13 @@ export async function runApply(
       continue;
     }
     const existingReadId = plan.mode === "existing-read" ? positiveId(entry.reads[0]?.id) : null;
-    if (plan.mode === "existing-read" && existingReadId === null) {
+    const targetUserBookId = approved.userBookId ?? positiveId(entry.id);
+    if ((plan.mode === "existing-read" && existingReadId === null) || targetUserBookId === null) {
       skip(UNCHANGED_SINCE);
       continue;
     }
     try {
-      const readId = existingReadId ?? (await deps.insertUndatedRead(approved.userBookId));
+      const readId = existingReadId ?? (await deps.insertUndatedRead(targetUserBookId));
       await deps.fillReadPosition(readId, approved.page);
     } catch (error) {
       fail("Hardcover couldn’t save this position.");

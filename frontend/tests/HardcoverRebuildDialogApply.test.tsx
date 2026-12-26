@@ -37,8 +37,10 @@ const PREVIEW: HardcoverRebuildPreview = {
       readState: "blank-position",
       evidence: [],
       exclusionReason: null,
+      statusProposal: { userBookId: 5001, statusId: 2 },
       positionProposal: { userBookId: 5001, page: 240 },
       positionSkipReason: null,
+      datedReadIds: [],
     },
     {
       hardcoverBookId: 102,
@@ -55,9 +57,11 @@ const PREVIEW: HardcoverRebuildPreview = {
       readState: "no-read",
       evidence: [],
       exclusionReason: null,
+      statusProposal: null,
       positionProposal: null,
       positionSkipReason:
         "ExoShelf doesn’t know the finishing date, so it won’t add this position.",
+      datedReadIds: [],
     },
   ],
   exceptions: [],

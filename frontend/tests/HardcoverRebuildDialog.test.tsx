@@ -34,8 +34,10 @@ const PREVIEW: HardcoverRebuildPreview = {
       readState: "not-checked",
       evidence: ["Local progress 60%", "Cached status Did Not Finish from account #101"],
       exclusionReason: null,
+      statusProposal: { userBookId: null, statusId: 2 },
       positionProposal: null,
       positionSkipReason: null,
+      datedReadIds: [],
     },
     {
       hardcoverBookId: 102,
@@ -52,8 +54,10 @@ const PREVIEW: HardcoverRebuildPreview = {
       readState: "populated-position",
       evidence: ["Local progress 100%"],
       exclusionReason: null,
+      statusProposal: null,
       positionProposal: null,
       positionSkipReason: null,
+      datedReadIds: [],
     },
   ],
   exceptions: [

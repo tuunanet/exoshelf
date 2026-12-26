@@ -187,9 +187,17 @@ describe("planPosition", () => {
     );
     expect(crowded).toMatchObject({ action: "skip" });
 
-    const missing = planPosition(record(), null, READING);
-    expect(missing).toMatchObject({ action: "skip" });
-    expect((missing as { reason: string }).reason).toMatch(/Hardcover/i);
+    const missingMatch = planPosition(record({ match: null }), null, READING);
+    expect(missingMatch).toMatchObject({ action: "skip" });
+  });
+
+  it("plans the position of an entry an approved apply will create", () => {
+    expect(planPosition(record(), null, READING)).toEqual({
+      action: "offer",
+      userBookId: null,
+      page: 240,
+      mode: "new-entry",
+    });
   });
 });
 
