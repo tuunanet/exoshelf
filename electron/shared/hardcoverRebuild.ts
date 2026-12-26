@@ -189,10 +189,12 @@ export interface HardcoverRebuildApplyRequest {
 }
 
 export type HardcoverRebuildApplyOutcomeKind = "completed" | "skipped" | "failed";
+export type HardcoverRebuildChangeKind = "entry" | "status" | "position";
 
 export interface HardcoverRebuildApplyOutcome {
   hardcoverBookId: number | null;
   titles: string[];
+  change: HardcoverRebuildChangeKind;
   outcome: HardcoverRebuildApplyOutcomeKind;
   reason: string | null;
 }

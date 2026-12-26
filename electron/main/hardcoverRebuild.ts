@@ -40,6 +40,13 @@ export interface HardcoverRebuildDeps {
   identityEpoch(): number;
   destinationActive(accountId: number, deviceAccountId: number | null): Promise<boolean>;
   readDestination(bookId: number): Promise<HardcoverRebuildDestinationEntry[]>;
+  createEntry(input: {
+    bookId: number;
+    statusId: number;
+    editionId: number | null;
+  }): Promise<number>;
+  updateEntryStatus(userBookId: number, statusId: number): Promise<void>;
+  clearReadDates(readId: number): Promise<void>;
   insertUndatedRead(userBookId: number): Promise<number>;
   fillReadPosition(readId: number, page: number): Promise<void>;
   newPreviewId(): string;
@@ -63,6 +70,7 @@ export class HardcoverRebuildPlanner {
       preview: HardcoverRebuildPreview;
       generation: number;
       confirmedSourceAccountId: number | null;
+      dirtyReads: Map<number, number[]>;
     }
   >();
   private readonly stalePreviewIds = new Set<string>();
@@ -430,14 +438,16 @@ export class HardcoverRebuildPlanner {
       preview,
       generation,
       confirmedSourceAccountId,
+      dirtyReads: new Map(),
     });
     return preview;
   }
 
   /**
-   * Apply the position gaps one comparison summarized (exoshelf-8sfi.5). The
-   * renderer approves the summary only: identity, destination and every gap
-   * are rechecked in main before the first write and between writes.
+   * Apply the changes one comparison summarized (exoshelf-8sfi.4/.5): the
+   * missing entries, the blank statuses and the position gaps. The renderer
+   * approves the summary only: identity, destination and every change are
+   * rechecked in main before the first write and between writes.
    */
   async apply(previewId: string): Promise<HardcoverRebuildApplyResult> {
     const stored = this.previews.get(previewId);
@@ -477,6 +487,7 @@ export class HardcoverRebuildPlanner {
       confirmedSourceAccountId: stored.confirmedSourceAccountId,
       destination,
       ensureCurrent,
+      dirtyReads: stored.dirtyReads,
       deps: this.deps,
     });
   }

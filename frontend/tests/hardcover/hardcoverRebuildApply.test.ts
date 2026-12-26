@@ -3,10 +3,9 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { HardcoverRebuildPlanner } from "../../../electron/main/hardcoverRebuild";
 import type {
   HardcoverRebuildDestinationEntry,
-  HardcoverRebuildDestinationRead,
   HardcoverRebuildEvidenceRecord,
 } from "../../../electron/shared/hardcoverRebuild";
-import { NOW, evidence, harness } from "./rebuildFixtures";
+import { NOW, applyHarness, evidence, fakeRead } from "./rebuildFixtures";
 
 function factsFor(remoteId: number) {
   return JSON.stringify({
@@ -39,63 +38,17 @@ function recordFor(
 function entry(
   hardcoverBookId: number,
   userBookId: number,
-  reads: HardcoverRebuildDestinationRead[],
+  reads: HardcoverRebuildDestinationEntry["reads"],
 ): HardcoverRebuildDestinationEntry {
   return {
     bookId: hardcoverBookId,
     id: userBookId,
-    status: null,
+    // A populated status keeps these cases position-only.
+    status: "Currently Reading",
     rating: null,
     editionId: 11,
     reads,
   };
-}
-
-function blankRead(id: number, overrides: Record<string, unknown> = {}) {
-  return {
-    id,
-    progress: null,
-    progressPages: null,
-    editionId: null,
-    startedAt: null,
-    finishedAt: null,
-    ...overrides,
-  };
-}
-
-function applyHarness(
-  records: HardcoverRebuildEvidenceRecord[],
-  remote: Map<number, HardcoverRebuildDestinationEntry[]>,
-) {
-  const base = harness(records);
-  const insertUndatedRead = vi.fn(async (userBookId: number) => {
-    const readId = 7100 + userBookId;
-    for (const entries of remote.values()) {
-      for (const row of entries) {
-        if (row.id === userBookId) row.reads.push(blankRead(readId));
-      }
-    }
-    return readId;
-  });
-  const fillReadPosition = vi.fn(async (readId: number, page: number) => {
-    for (const entries of remote.values()) {
-      for (const row of entries) {
-        const read = row.reads.find((candidate) => candidate.id === readId);
-        if (read !== undefined) read.progressPages = page;
-      }
-    }
-  });
-  const deps = {
-    ...base.deps,
-    readDestination: vi.fn(async (bookId: number) => {
-      const rows = remote.get(bookId);
-      if (rows === undefined) throw new Error("fixture lookup failed");
-      return rows;
-    }),
-    insertUndatedRead,
-    fillReadPosition,
-  };
-  return { deps, insertUndatedRead, fillReadPosition };
 }
 
 describe("HardcoverRebuildPlanner.apply", () => {
@@ -110,7 +63,7 @@ describe("HardcoverRebuildPlanner.apply", () => {
     expect(insertUndatedRead).toHaveBeenCalledTimes(1);
     expect(insertUndatedRead).toHaveBeenCalledWith(5001);
     expect(fillReadPosition).toHaveBeenCalledTimes(1);
-    expect(fillReadPosition).toHaveBeenCalledWith(7100 + 5001, 240);
+    expect(fillReadPosition).toHaveBeenCalledWith(7100, 240);
     expect(result).toMatchObject({
       completed: 1,
       skipped: 0,
@@ -119,13 +72,14 @@ describe("HardcoverRebuildPlanner.apply", () => {
     });
     expect(result.outcomes[0]).toMatchObject({
       hardcoverBookId: 101,
+      change: "position",
       outcome: "completed",
     });
     expect(result.outcomes[0]?.titles).toEqual(["Mixed evidence"]);
   });
 
   it("fills an existing blank session in place without touching other sessions", async () => {
-    const remote = new Map([[101, [entry(101, 5001, [blankRead(7001)])]]]);
+    const remote = new Map([[101, [entry(101, 5001, [fakeRead(7001)])]]]);
     const { deps, insertUndatedRead, fillReadPosition } = applyHarness([record()], remote);
     const planner = new HardcoverRebuildPlanner(deps);
     const preview = await planner.preview({});
@@ -138,12 +92,12 @@ describe("HardcoverRebuildPlanner.apply", () => {
   });
 
   it("treats an approved read that already carries the approved page as done", async () => {
-    const remote = new Map([[101, [entry(101, 5001, [blankRead(7001)])]]]);
+    const remote = new Map([[101, [entry(101, 5001, [fakeRead(7001)])]]]);
     const { deps, insertUndatedRead, fillReadPosition } = applyHarness([record()], remote);
     const planner = new HardcoverRebuildPlanner(deps);
     const preview = await planner.preview({});
     // The write landed but its response was lost before the summary could show it.
-    remote.set(101, [entry(101, 5001, [blankRead(7001, { progressPages: 240 })])]);
+    remote.set(101, [entry(101, 5001, [fakeRead(7001, { progressPages: 240 })])]);
 
     const result = await planner.apply(preview.previewId);
 
@@ -164,8 +118,8 @@ describe("HardcoverRebuildPlanner.apply", () => {
       }),
     ];
     const remote = new Map([
-      [101, [entry(101, 5001, [blankRead(7001)])]],
-      [202, [entry(202, 5002, [blankRead(7002)])]],
+      [101, [entry(101, 5001, [fakeRead(7001)])]],
+      [202, [entry(202, 5002, [fakeRead(7002)])]],
     ]);
     const { deps, insertUndatedRead, fillReadPosition } = applyHarness(records, remote);
     fillReadPosition.mockRejectedValueOnce(new Error("Hardcover could not save the position"));
@@ -209,8 +163,8 @@ describe("HardcoverRebuildPlanner.apply", () => {
     expect(second).toMatchObject({ completed: 1, failed: 0, retryAvailable: false });
     expect(insertUndatedRead).toHaveBeenCalledTimes(1);
     expect(fillReadPosition.mock.calls).toEqual([
-      [12101, 240],
-      [12101, 240],
+      [7100, 240],
+      [7100, 240],
     ]);
   });
 
@@ -220,15 +174,15 @@ describe("HardcoverRebuildPlanner.apply", () => {
       recordFor(202, { bookUid: "dated", bookId: 2, title: "Dated", progressPercent: 25 }),
     ];
     const remote = new Map([
-      [101, [entry(101, 5001, [blankRead(7001)])]],
-      [202, [entry(202, 5002, [blankRead(7002)])]],
+      [101, [entry(101, 5001, [fakeRead(7001)])]],
+      [202, [entry(202, 5002, [fakeRead(7002)])]],
     ]);
     const { deps, insertUndatedRead, fillReadPosition } = applyHarness(records, remote);
     const planner = new HardcoverRebuildPlanner(deps);
     const preview = await planner.preview({});
     expect(preview.items.map((item) => item.positionProposal !== null)).toEqual([true, true]);
-    remote.set(101, [entry(101, 5001, [blankRead(7001, { progressPages: 999 })])]);
-    remote.set(202, [entry(202, 5002, [blankRead(7002, { startedAt: "2026-01-01" })])]);
+    remote.set(101, [entry(101, 5001, [fakeRead(7001, { progressPages: 999 })])]);
+    remote.set(202, [entry(202, 5002, [fakeRead(7002, { startedAt: "2026-01-01" })])]);
 
     const result = await planner.apply(preview.previewId);
 
@@ -245,8 +199,8 @@ describe("HardcoverRebuildPlanner.apply", () => {
       recordFor(202, { bookUid: "second", bookId: 2, title: "Second", progressPercent: 25 }),
     ];
     const remote = new Map([
-      [101, [entry(101, 5001, [blankRead(7001)])]],
-      [202, [entry(202, 5002, [blankRead(7002)])]],
+      [101, [entry(101, 5001, [fakeRead(7001)])]],
+      [202, [entry(202, 5002, [fakeRead(7002)])]],
     ]);
     const { deps, fillReadPosition } = applyHarness(records, remote);
     const planner = new HardcoverRebuildPlanner(deps);
@@ -273,7 +227,7 @@ describe("HardcoverRebuildPlanner.apply", () => {
   });
 
   it("binds the approval to the preview and refuses stale or unknown previews", async () => {
-    const remote = new Map([[101, [entry(101, 5001, [blankRead(7001)])]]]);
+    const remote = new Map([[101, [entry(101, 5001, [fakeRead(7001)])]]]);
     const { deps, fillReadPosition } = applyHarness([record()], remote);
     const planner = new HardcoverRebuildPlanner(deps);
 
@@ -292,16 +246,16 @@ describe("HardcoverRebuildPlanner.apply", () => {
     expect(deps.insertUndatedRead).not.toHaveBeenCalled();
   });
 
-  it("reports completed, skipped and failed totals with one reason per book", async () => {
+  it("reports completed, skipped and failed totals with one reason per change", async () => {
     const records = [
       record({ bookUid: "done", bookId: 1, title: "Done", progressPercent: 60 }),
       recordFor(202, { bookUid: "moved", bookId: 2, title: "Moved", progressPercent: 50 }),
       recordFor(303, { bookUid: "flaky", bookId: 3, title: "Flaky", progressPercent: 25 }),
     ];
     const remote = new Map([
-      [101, [entry(101, 5001, [blankRead(7001)])]],
-      [202, [entry(202, 5002, [blankRead(7002)])]],
-      [303, [entry(303, 5003, [blankRead(7003)])]],
+      [101, [entry(101, 5001, [fakeRead(7001)])]],
+      [202, [entry(202, 5002, [fakeRead(7002)])]],
+      [303, [entry(303, 5003, [fakeRead(7003)])]],
     ]);
     const { deps, fillReadPosition } = applyHarness(records, remote);
     fillReadPosition.mockImplementation(async (readId: number, page: number) => {
@@ -311,7 +265,7 @@ describe("HardcoverRebuildPlanner.apply", () => {
     const planner = new HardcoverRebuildPlanner(deps);
     const preview = await planner.preview({});
     expect(preview.totals.positions).toBe(3);
-    remote.set(202, [entry(202, 5002, [blankRead(7002, { progressPages: 999 })])]);
+    remote.set(202, [entry(202, 5002, [fakeRead(7002, { progressPages: 999 })])]);
 
     const result = await planner.apply(preview.previewId);
 

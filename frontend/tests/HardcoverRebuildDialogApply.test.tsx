@@ -93,12 +93,14 @@ function applyResult(overrides: Partial<HardcoverRebuildApplyResult> = {}) {
       {
         hardcoverBookId: 101,
         titles: ["Mid-book"],
+        change: "position" as const,
         outcome: "completed" as const,
         reason: "The position was filled on Hardcover.",
       },
       {
         hardcoverBookId: 102,
         titles: ["Finished book"],
+        change: "status" as const,
         outcome: "skipped" as const,
         reason: "This book changed since the comparison.",
       },
@@ -163,6 +165,7 @@ describe("HardcoverRebuildDialog apply", () => {
             {
               hardcoverBookId: 101,
               titles: ["Mid-book"],
+              change: "position",
               outcome: "failed",
               reason: "Hardcover couldn’t save this position.",
             },
