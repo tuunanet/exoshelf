@@ -90,7 +90,6 @@ test.describe("Hardcover recovery apply (exoshelf-8sfi.4/.5)", () => {
     await expect(page.getByTestId("hardcover-rebuild-apply-totals")).toContainText("Failed: 0");
     await expect(page.getByTestId("hardcover-rebuild-apply-totals")).toContainText("Skipped: 0");
 
-    // The missing entry carries the matched edition and the suggested status.
     const created = server.state.userBooksOf(101).find((row) => row.bookId === MISSING_BOOK_ID);
     expect(created).toMatchObject({ editionId: 11, statusId: 2 });
     const createdReads = created?.reads ?? [];
@@ -98,8 +97,8 @@ test.describe("Hardcover recovery apply (exoshelf-8sfi.4/.5)", () => {
     expect(createdReads[0]).toMatchObject({ progressPages: 120 });
     expectUndated(createdReads);
 
-    // The blank status was restored; the position landed on the session that
-    // was already there. The server-dated read behind the status write is gone.
+    // The status was restored and the position filled in place; the read the
+    // status write dated is gone again.
     const first = readsOf(server, 5101);
     expect(first.filter((read) => read.progressPages === 60)).toHaveLength(1);
     expectUndated(first);
@@ -107,8 +106,7 @@ test.describe("Hardcover recovery apply (exoshelf-8sfi.4/.5)", () => {
       expect.objectContaining({ id: 8001, progressPages: 2, startedAt: null, finishedAt: null }),
     ]);
 
-    // Preserved: explicit zero, populated statuses, a mismatched edition and
-    // the finish date ExoShelf does not have.
+    // Preserved: explicit zero, mismatched edition, unknown finish date.
     expect(readsOf(server, 5103)).toEqual([
       expect.objectContaining({ id: 8002, progressPages: 0, startedAt: null, finishedAt: null }),
     ]);
@@ -119,8 +117,7 @@ test.describe("Hardcover recovery apply (exoshelf-8sfi.4/.5)", () => {
     expect(readsOf(server, 5105)).toEqual([]);
     expect(server.state.userBookForAccount(101, MISMATCH_BOOK_ID)?.editionId).toBe(1999);
 
-    // No fabricated history: the only date keys on the wire are the explicit
-    // nulls of the clear step, and nothing references journals.
+    // Only the clear step's explicit nulls carry date keys; no journals exist.
     expectNoDateValues(server);
     expect(mutationCount(server)).toBe(9);
     // Local evidence, the pending queue and the sync consent stay untouched.
@@ -206,8 +203,7 @@ test.describe("Hardcover recovery apply (exoshelf-8sfi.4/.5)", () => {
     });
     await expect(page.getByTestId("hardcover-rebuild-apply-totals")).toContainText("Failed: 0");
 
-    // Exactly one write retries the gap; everything already approved is read
-    // back as done instead of written again.
+    // Exactly one write retries the gap; the rest reads back as done.
     expect(mutationCount(server) - afterFirst).toBe(1);
     expect(readsOf(server, 5106)).toEqual([
       expect.objectContaining({
