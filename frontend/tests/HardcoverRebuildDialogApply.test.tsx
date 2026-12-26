@@ -126,9 +126,44 @@ describe("HardcoverRebuildDialog apply", () => {
     await user.click(screen.getByRole("button", { name: "Compare with Hardcover" }));
 
     expect(await screen.findByText("Missing positions: 1")).toBeInTheDocument();
-    expect(screen.getByText(/ExoShelf can fill the missing positions below/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "ExoShelf can restore the missing statuses and fill the missing positions below.",
+      ),
+    ).toBeInTheDocument();
+    // The approval discloses the write-then-clear policy before Apply.
+    expect(
+      screen.getByText(
+        /Statuses are restored without reading dates\. Hardcover briefly records the change and ExoShelf clears the dates right after\./,
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByText("Suggested position: page 240")).toBeInTheDocument();
     expect(screen.getByText(/ExoShelf doesn’t know the finishing date/)).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Apply" })).toHaveLength(1);
+    expect(hardcoverRebuildApplyMock).not.toHaveBeenCalled();
+  });
+
+  it("offers Apply when only statuses are missing and never fabricates dates", async () => {
+    const user = userEvent.setup();
+    hardcoverRebuildPreviewMock.mockResolvedValueOnce({
+      ...PREVIEW,
+      items: [{ ...PREVIEW.items[0]!, positionProposal: null, positionSkipReason: "No position." }],
+      totals: {
+        addEntry: 0,
+        fillBlankStatus: 1,
+        preserved: 1,
+        excluded: 0,
+        exceptions: 0,
+        positions: 0,
+      },
+    });
+    render(<HardcoverRebuildDialog status={SIGNED_IN} />);
+
+    await user.click(screen.getByRole("button", { name: "Compare with Hardcover" }));
+
+    expect(
+      await screen.findByText("ExoShelf can restore the missing statuses below."),
+    ).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Apply" })).toHaveLength(1);
     expect(hardcoverRebuildApplyMock).not.toHaveBeenCalled();
   });
@@ -147,6 +182,8 @@ describe("HardcoverRebuildDialog apply", () => {
     expect(await screen.findByText("Completed: 1")).toBeInTheDocument();
     expect(screen.getByText("Skipped: 1")).toBeInTheDocument();
     expect(screen.getByText("Failed: 0")).toBeInTheDocument();
+    expect(screen.getByText("Position", { exact: true })).toBeInTheDocument();
+    expect(screen.getByText("Reading status", { exact: true })).toBeInTheDocument();
     expect(screen.getByText("The position was filled on Hardcover.")).toBeInTheDocument();
     expect(screen.getByText("This book changed since the comparison.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Apply" })).not.toBeInTheDocument();

@@ -55,7 +55,7 @@ describe("HardcoverRebuildPlanner", () => {
     expect(preview.items.slice(1).map((item) => item.action)).toEqual(["exclude", "exclude"]);
     expect(readDestination).toHaveBeenCalledTimes(1);
     expect(readDestination).toHaveBeenCalledWith(101);
-    expect(preview.limitations.join(" ")).toContain("reading dates or journal entries");
+    expect(preview.limitations.join(" ")).toContain("restored without reading dates");
     expect(preview.limitations.join(" ")).not.toMatch(/tokens|date-neutral|destination|lookup/i);
   });
 

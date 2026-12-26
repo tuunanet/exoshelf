@@ -87,6 +87,12 @@ const OUTCOME_LABEL: Record<HardcoverRebuildApplyResult["outcomes"][number]["out
   failed: "Failed",
 };
 
+const CHANGE_LABEL: Record<HardcoverRebuildApplyResult["outcomes"][number]["change"], string> = {
+  entry: "Missing entry",
+  status: "Reading status",
+  position: "Position",
+};
+
 function ApplyResults({ result }: { result: HardcoverRebuildApplyResult }) {
   return (
     <>
@@ -104,6 +110,7 @@ function ApplyResults({ result }: { result: HardcoverRebuildApplyResult }) {
               className="rounded-md border p-3 text-sm"
             >
               <p className="font-medium">{outcome.titles.join(", ") || "Untitled"}</p>
+              <p>{CHANGE_LABEL[outcome.change]}</p>
               <p>{OUTCOME_LABEL[outcome.outcome]}</p>
               {outcome.reason ? (
                 <p className="text-xs text-muted-foreground">{outcome.reason}</p>
@@ -114,6 +121,16 @@ function ApplyResults({ result }: { result: HardcoverRebuildApplyResult }) {
       </section>
     </>
   );
+}
+
+function summarySentence(totals: HardcoverRebuildPreview["totals"]): string {
+  const parts: string[] = [];
+  if (totals.addEntry > 0) parts.push("add the missing entries");
+  if (totals.fillBlankStatus > 0) parts.push("restore the missing statuses");
+  if (totals.positions > 0) parts.push("fill the missing positions");
+  const joined =
+    parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
+  return `ExoShelf can ${joined} below.`;
 }
 
 function ComparisonSummary({ totals }: { totals: HardcoverRebuildPreview["totals"] }) {
@@ -147,13 +164,16 @@ function ComparisonSummary({ totals }: { totals: HardcoverRebuildPreview["totals
             Check that each book has a Hardcover match and saved reading progress on this device.
           </p>
         </div>
-      ) : totals.positions > 0 ? (
-        <p className="text-sm">
-          ExoShelf can fill the missing positions below. Statuses and books missing from Hardcover
-          still need to be changed there.
-        </p>
       ) : hasSuggestions ? (
-        <p className="text-sm">Use these suggestions to update Hardcover manually.</p>
+        <>
+          {totals.addEntry > 0 || totals.fillBlankStatus > 0 ? (
+            <p data-testid="hardcover-rebuild-date-note" className="text-sm">
+              Statuses are restored without reading dates. Hardcover briefly records the change and
+              ExoShelf clears the dates right after.
+            </p>
+          ) : null}
+          <p className="text-sm">{summarySentence(totals)}</p>
+        </>
       ) : totals.exceptions === 0 ? (
         <p className="text-sm">Nothing needs updating for the books we compared.</p>
       ) : null}
@@ -243,7 +263,7 @@ function AccountRebuildDialog() {
     state !== null &&
     !state.applying &&
     state.result === null &&
-    preview.totals.positions > 0;
+    preview.totals.addEntry + preview.totals.fillBlankStatus + preview.totals.positions > 0;
   const canRetry =
     preview !== null && state !== null && !state.applying && state.result?.retryAvailable === true;
   return (
@@ -270,7 +290,7 @@ function AccountRebuildDialog() {
 
           <div className="max-h-[60vh] overflow-y-auto pr-1">
             {state?.busy ? <p role="status">Comparing books…</p> : null}
-            {state?.applying ? <p role="status">Filling the approved positions…</p> : null}
+            {state?.applying ? <p role="status">Applying the approved changes…</p> : null}
             {state?.error ? (
               <p role="alert" className="text-sm text-destructive">
                 {state.error}

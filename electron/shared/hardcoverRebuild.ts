@@ -210,8 +210,9 @@ export interface HardcoverRebuildApplyResult {
 export const HARDCOVER_REBUILD_LIMITATIONS = [
   "ExoShelf suggests Currently Reading for books in progress and Read for books you’ve finished. It keeps existing Hardcover statuses.",
   "This comparison can’t restore ratings, reviews, lists or reading history.",
-  "ExoShelf can fill a missing position from this device’s progress. It never adds reading dates.",
-  "Changing a status on Hardcover may add reading dates or journal entries.",
+  "ExoShelf can add missing entries and fill missing positions from this device’s progress. It never adds reading dates.",
+  "Statuses are restored without reading dates. Hardcover briefly records the change and ExoShelf clears the dates right after.",
+  "Restoring a status can still raise the book’s read count on Hardcover.",
   "Signing out can clear saved statuses and details of books you removed. Check missing books before adding them back.",
   "If Hardcover is busy or offline, books we can’t check are marked as skipped.",
 ];

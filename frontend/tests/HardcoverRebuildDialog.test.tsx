@@ -138,11 +138,9 @@ describe("HardcoverRebuildDialog", () => {
     expect(
       screen.queryByText(/not-checked|populated-position|lookup-failed/),
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByText("Use these suggestions to update Hardcover manually."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("ExoShelf can add the missing entries below.")).toBeInTheDocument();
     expect(screen.getByText(/only for this comparison/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /apply/i })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Apply" })).toHaveLength(1);
     expect(hardcoverRebuildPreviewMock).toHaveBeenCalledWith({});
     expect(invokeMock).not.toHaveBeenCalled();
 
@@ -406,12 +404,16 @@ describe("HardcoverRebuildDialog", () => {
         await screen.findByText(
           clean
             ? "Nothing needs updating for the books we compared."
-            : "Use these suggestions to update Hardcover manually.",
+            : "ExoShelf can restore the missing statuses below.",
         ),
       ).toBeInTheDocument();
       expect(screen.getByText(clean ? "Unchanged" : "Missing reading status")).toBeInTheDocument();
       expect(
-        screen.queryByText(clean ? /update Hardcover manually/ : /Nothing needs updating/),
+        screen.queryByText(
+          clean
+            ? "ExoShelf can restore the missing statuses below."
+            : "Nothing needs updating for the books we compared.",
+        ),
       ).not.toBeInTheDocument();
     },
   );
