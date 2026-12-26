@@ -3,6 +3,7 @@ import { HardcoverCompare } from "./hardcoverCompare";
 import type { HardcoverFetch } from "./hardcoverTypes";
 import type { HardcoverSurface } from "./ipcHandlers";
 import type { Sidecar } from "./sidecar";
+import type { HardcoverRebuildPlanner } from "./hardcoverRebuild";
 
 /**
  * The renderer-facing Hardcover surface: settings, matching, rating writes, and
@@ -11,6 +12,7 @@ import type { Sidecar } from "./sidecar";
 export function createHardcoverSurface(
   hardcover: HardcoverAdapter,
   matcher: HardcoverMatcher,
+  rebuild: Pick<HardcoverRebuildPlanner, "preview" | "cancel">,
   sidecar: Pick<Sidecar, "call">,
   fetch: HardcoverFetch,
 ): HardcoverSurface {
@@ -34,5 +36,7 @@ export function createHardcoverSurface(
     setStatus: (request) => matcher.setStatus(request),
     readComparison: (request) => compare.readComparison(request),
     applyMetadata: (request) => compare.applyMetadata(request),
+    rebuildPreview: (request) => rebuild.preview(request),
+    rebuildCancel: (request) => Promise.resolve(rebuild.cancel(request.previewId)),
   };
 }

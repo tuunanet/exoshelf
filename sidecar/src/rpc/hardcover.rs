@@ -70,6 +70,8 @@ struct SetEditionArgs {
 struct SetUserBookArgs {
     book_uid: String,
     provider: String,
+    #[serde(default)]
+    hardcover_book_id: Option<i64>,
 }
 
 #[derive(serde::Deserialize)]
@@ -144,20 +146,35 @@ pub(super) async fn dispatch(
         "hardcover_status" => Ok(Some(call!(commands::hardcover::status(state)))),
         "hardcover_set_enabled" => {
             let p: HardcoverEnabledArgs = parse_params(params)?;
-            Ok(Some(call!(commands::hardcover::set_enabled(
-                state, p.enabled
-            ))))
+            let result = call!(commands::hardcover::set_enabled(state, p.enabled));
+            events.emit(
+                "hardcover-settings-changed",
+                &serde_json::json!({ "enabled": p.enabled }),
+            );
+            Ok(Some(result))
         }
         "hardcover_set_session" => {
             let p: HardcoverSessionArgs = parse_params(params)?;
             let mut session = HardcoverSession::from(p);
             session.account_id = optional_field::<i64>(params, "accountId")?;
-            Ok(Some(call!(commands::hardcover::set_session(
-                state, session
-            ))))
+            let signed_in = session.signed_in;
+            let result = call!(commands::hardcover::set_session(state, session));
+            events.emit(
+                "hardcover-settings-changed",
+                &serde_json::json!({ "signedIn": signed_in }),
+            );
+            Ok(Some(result))
         }
-        "hardcover_confirm_account" => Ok(Some(call!(commands::hardcover::confirm_account(state)))),
-        "hardcover_decline_account" => Ok(Some(call!(commands::hardcover::decline_account(state)))),
+        "hardcover_confirm_account" => {
+            let result = call!(commands::hardcover::confirm_account(state));
+            events.emit("hardcover-settings-changed", &serde_json::json!({}));
+            Ok(Some(result))
+        }
+        "hardcover_decline_account" => {
+            let result = call!(commands::hardcover::decline_account(state));
+            events.emit("hardcover-settings-changed", &serde_json::json!({}));
+            Ok(Some(result))
+        }
         "hardcover_set_sync_choice" => {
             let p: SyncChoiceArgs = parse_params(params)?;
             Ok(Some(call!(commands::hardcover::set_sync_choice(
@@ -210,11 +227,15 @@ pub(super) async fn dispatch(
                 state,
                 p.book_uid.clone(),
                 p.provider,
-                patch
+                patch,
+                p.hardcover_book_id
             ));
             emit_hardcover_changed(events, &p.book_uid);
             Ok(Some(result))
         }
+        "hardcover_rebuild_evidence" => Ok(Some(call!(
+            commands::providers::hardcover_rebuild_evidence(state)
+        ))),
         "list_pending_provider_progress" => Ok(Some(call!(
             commands::providers::list_pending_provider_progress(state)
         ))),

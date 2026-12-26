@@ -315,7 +315,14 @@ async fn clearing_the_account_cache_keeps_matches_and_links() {
     env.set_verified_account(Some(101)).await;
     for (uid, remote_id) in [(&epub, "777"), (&pdf, "778")] {
         env.link_remote(uid, remote_id).await;
-        env.set_match(uid, 11, false).await;
+        let mut matched_facts = facts();
+        matched_facts["hardcoverBookId"] = json!(remote_id.parse::<i64>().unwrap());
+        env.call(
+            "set_provider_match",
+            json!({ "bookUid": uid, "provider": PROVIDER, "editionId": 11,
+                    "facts": matched_facts }),
+        )
+        .await;
         env.call(
             "set_provider_match_user_book",
             json!({ "bookUid": uid, "provider": PROVIDER,

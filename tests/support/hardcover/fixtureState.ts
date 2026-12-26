@@ -27,10 +27,9 @@ export type {
   NormalizedUserBook,
 } from "./fixtureModel";
 
-/** The account id the single-account shorthand gets. */
 export const DEFAULT_FIXTURE_ACCOUNT_ID = 101;
 
-function operationOf(query: string): string {
+export function operationOf(query: string): string {
   const named = /\b(?:query|mutation)\s+(\w+)/.exec(query);
   if (named?.[1]) return named[1];
   if (/\bme\b/.test(query) && /\busername\b/.test(query)) return "Me";
@@ -120,7 +119,6 @@ export class HardcoverFixtureState {
     };
   }
 
-  /** The account the next authorization-code grant will sign in. */
   switchAccount(accountId: number): void {
     if (!this.accounts.some((account) => account.id === accountId)) {
       throw new Error(`fixture Hardcover has no account ${accountId}`);
@@ -161,12 +159,10 @@ export class HardcoverFixtureState {
     };
   }
 
-  /** The active account's entry for one book (the previous assertion shape). */
   userBookFor(bookId: number): NormalizedUserBook | null {
     return this.userBookForAccount(this.activeAccountId, bookId);
   }
 
-  /** One account's entry for one book: what that account received. */
   userBookForAccount(accountId: number, bookId: number): NormalizedUserBook | null {
     return this.account(accountId).userBooks.find((userBook) => userBook.bookId === bookId) ?? null;
   }
@@ -286,6 +282,22 @@ export class HardcoverFixtureState {
       });
   }
 
+  private rebuildRows(accountId: number, bookId: number): Record<string, unknown>[] {
+    const book = this.books.find((candidate) => candidate.id === bookId);
+    return this.account(accountId)
+      .userBooks.filter((userBook) => userBook.bookId === bookId)
+      .map((userBook) => ({
+        id: userBook.id,
+        book_id: userBook.bookId,
+        edition_id: userBook.editionId,
+        rating: userBook.rating,
+        user_book_status: this.statusFields(userBook.statusId),
+        user_book_reads: [...userBook.reads]
+          .sort((left, right) => right.id - left.id)
+          .map((read) => this.readRow(book, read)),
+      }));
+  }
+
   private insertUserBook(object: Record<string, unknown>): Record<string, unknown> {
     const bookId = numberOrNull(object.book_id);
     if (bookId === null || !this.books.some((book) => book.id === bookId)) {
@@ -383,6 +395,7 @@ export class HardcoverFixtureState {
     const bookRow = (book: NormalizedBook) => this.bookRow(book, baseUrl);
     switch (operation) {
       case "Me":
+      case "RebuildIdentity":
         return ok({
           me: [
             {
@@ -439,6 +452,16 @@ export class HardcoverFixtureState {
           me: [
             {
               user_books: bookId === null ? [] : this.readerRows(this.activeAccountId, bookId),
+            },
+          ],
+        });
+      }
+      case "RebuildDestination": {
+        const bookId = numberOrNull(variables.bookId);
+        return ok({
+          me: [
+            {
+              user_books: bookId === null ? [] : this.rebuildRows(this.activeAccountId, bookId),
             },
           ],
         });

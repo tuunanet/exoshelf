@@ -13,8 +13,31 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useHardcover } from "@/state/hardcoverState";
+import { HardcoverRebuildDialog } from "@/components/settings/HardcoverRebuildDialog";
 
 type BusyKind = "sign-in" | "other" | "prompt" | "choice";
+
+function ComparisonSettings({ status }: { status: HardcoverStatus }) {
+  const switched = useHardcover()?.hasSwitchedAccounts;
+  const comparison = (
+    <>
+      <h3 className="text-sm font-medium">Missing books on Hardcover?</h3>
+      <p className="mt-1 mb-3 text-xs text-muted-foreground">
+        Check which books you’ve started or finished on this device are missing from your Hardcover
+        library.
+      </p>
+      <HardcoverRebuildDialog status={status} />
+    </>
+  );
+  return switched ? (
+    <section className="rounded-lg border p-4">{comparison}</section>
+  ) : (
+    <details className="rounded-lg border p-4">
+      <summary className="cursor-pointer text-sm font-medium">Advanced</summary>
+      <div className="mt-3">{comparison}</div>
+    </details>
+  );
+}
 
 const HOLD_COPY: Record<
   Exclude<HardcoverStatus["writeHold"], "none" | "different_account">,
@@ -285,6 +308,10 @@ export function HardcoverSettings() {
         >
           {connectionError}
         </p>
+      ) : null}
+
+      {status?.enabled && status.signedIn && status.verifiedAccountId !== null ? (
+        <ComparisonSettings key={status.verifiedAccountId} status={status} />
       ) : null}
     </div>
   );

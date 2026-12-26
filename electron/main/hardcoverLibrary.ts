@@ -103,6 +103,7 @@ export class HardcoverLibrary {
       userBook,
       reshelved ? clearRemovalMarker(state.userBook) : undefined,
       epoch,
+      bookId,
     );
     return userBook;
   }
@@ -139,7 +140,13 @@ export class HardcoverLibrary {
           ? { rating: null, status: statusLabelFor(statusId) }
           : await this.insertStatus(bookId, editionId, statusId)
         : await this.updateStatus(entry, editionId, statusId);
-    await this.writeUserBook(request.bookUid, userBook, clearRemovalMarker(state.userBook), epoch);
+    await this.writeUserBook(
+      request.bookUid,
+      userBook,
+      clearRemovalMarker(state.userBook),
+      epoch,
+      bookId,
+    );
     return userBook;
   }
 
@@ -180,6 +187,7 @@ export class HardcoverLibrary {
     userBook: HardcoverUserBook | null,
     options?: { removedOnSite?: boolean },
     fetchedAtEpoch?: number,
+    fetchedBookId?: number,
   ): Promise<void> {
     // The verified account moved on while this response was in flight: the
     // data belongs to the previous account and must not be cached under the
@@ -197,6 +205,7 @@ export class HardcoverLibrary {
       rating: userBook?.rating ?? null,
       status: userBook?.status ?? null,
     };
+    if (fetchedBookId !== undefined) params.hardcoverBookId = fetchedBookId;
     if (userBook === null) {
       params.userBookId = null;
       params.progress = null;

@@ -30,6 +30,14 @@ import type {
   HardcoverComparisonRequest,
 } from "../shared/hardcoverCompare";
 import type { StorageReport } from "../shared/storageReport";
+import {
+  isHardcoverRebuildCancelRequest,
+  isHardcoverRebuildPreviewRequest,
+  type HardcoverRebuildCancelRequest,
+  type HardcoverRebuildCancelResult,
+  type HardcoverRebuildPreview,
+  type HardcoverRebuildPreviewRequest,
+} from "../shared/hardcoverRebuild";
 
 /**
  * The preload bridge (docs/ARCHITECTURE.md): the renderer's entire view of
@@ -182,6 +190,30 @@ const api = {
   /** Decline the one-time legacy prompt: the held work stays held. */
   hardcoverDeclineAccount(): Promise<HardcoverStatus> {
     return ipcRenderer.invoke(IPC_CHANNELS.hardcoverDeclineAccount) as Promise<HardcoverStatus>;
+  },
+
+  /** Build a read-only rebuild preview; main owns all evidence and actions. */
+  hardcoverRebuildPreview(
+    request: HardcoverRebuildPreviewRequest,
+  ): Promise<HardcoverRebuildPreview> {
+    if (!isHardcoverRebuildPreviewRequest(request)) {
+      return Promise.reject(new TypeError("invalid rebuild preview request"));
+    }
+    return ipcRenderer.invoke(IPC_CHANNELS.hardcoverRebuildPreview, {
+      confirmedSourceAccountId: request.confirmedSourceAccountId ?? null,
+    }) as Promise<HardcoverRebuildPreview>;
+  },
+
+  /** Drop one main-owned preview without any remote or local write. */
+  hardcoverRebuildCancel(
+    request: HardcoverRebuildCancelRequest,
+  ): Promise<HardcoverRebuildCancelResult> {
+    if (!isHardcoverRebuildCancelRequest(request)) {
+      return Promise.reject(new TypeError("invalid rebuild cancel request"));
+    }
+    return ipcRenderer.invoke(IPC_CHANNELS.hardcoverRebuildCancel, {
+      previewId: request.previewId,
+    }) as Promise<HardcoverRebuildCancelResult>;
   },
 
   /** One match attempt against the Hardcover catalog; network stays in main. */

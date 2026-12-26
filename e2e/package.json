@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "test:empty": "playwright test --project=empty",
-    "test:hardcover": "playwright test --project=hardcover --project=hardcover-future-sync",
+    "test:hardcover": "playwright test --project=hardcover --project=hardcover-rebuild --project=hardcover-future-sync",
+    "test:hardcover-rebuild": "playwright test --project=hardcover-rebuild",
     "test:shell": "playwright test --project=shell",
     "test:gpu": "playwright test --project=gpu",
     "test:collections": "playwright test --project=collections",

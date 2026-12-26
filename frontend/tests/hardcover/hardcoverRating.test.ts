@@ -58,6 +58,7 @@ describe("HardcoverMatcher ratings", () => {
       {
         bookUid: UID_A,
         provider: "hardcover",
+        hardcoverBookId: 42,
         rating: 4.5,
         status: "Currently Reading",
       },
@@ -76,7 +77,13 @@ describe("HardcoverMatcher ratings", () => {
     expect(objects).toEqual([{ book_id: 42, edition_id: 101, status_id: 1, rating: 5 }]);
     expect(objects[0]).not.toHaveProperty("privacy_setting_id");
     expect(userBookWrites(current)).toEqual([
-      { bookUid: UID_A, provider: "hardcover", rating: 5, status: "Want to Read" },
+      {
+        bookUid: UID_A,
+        provider: "hardcover",
+        hardcoverBookId: 42,
+        rating: 5,
+        status: "Want to Read",
+      },
     ]);
   });
 
@@ -113,7 +120,13 @@ describe("HardcoverMatcher ratings", () => {
       { id: 777, object: { rating: null } },
     ]);
     expect(userBookWrites(current)).toEqual([
-      { bookUid: UID_A, provider: "hardcover", rating: null, status: "Read" },
+      {
+        bookUid: UID_A,
+        provider: "hardcover",
+        hardcoverBookId: 42,
+        rating: null,
+        status: "Read",
+      },
     ]);
   });
 
@@ -126,7 +139,13 @@ describe("HardcoverMatcher ratings", () => {
     expect(graphqlRequests(current, "InsertRatedUserBook")).toEqual([]);
     expect(graphqlRequests(current, "UpdateUserBookRating")).toEqual([]);
     expect(userBookWrites(current)).toEqual([
-      { bookUid: UID_A, provider: "hardcover", rating: null, status: null },
+      {
+        bookUid: UID_A,
+        provider: "hardcover",
+        hardcoverBookId: 42,
+        rating: null,
+        status: null,
+      },
     ]);
   });
 

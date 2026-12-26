@@ -152,18 +152,29 @@ pub async fn set_user_book(
     book_uid: &str,
     provider: &str,
     patch: ProviderUserBookPatch,
+    expected_hardcover_book_id: Option<i64>,
 ) -> Result<ProviderMatchState, AppError> {
     let mut user_book = repo::get_user_book(pool, book_uid, provider)
         .await?
-        .unwrap_or(ProviderUserBook {
-            rating: None,
-            status: None,
-            user_book_id: None,
-            progress: None,
-            progress_pages: None,
-            edition_id: None,
-            removed_on_site: false,
-        });
+        .unwrap_or_default();
+    if provider == "hardcover" {
+        let current_book_id = repo::hardcover_book_id(pool, book_uid, provider)
+            .await?
+            .ok_or_else(|| {
+                AppError::InvalidInput(
+                    "the Hardcover book identity cannot be verified for this cache write".into(),
+                )
+            })?;
+        if expected_hardcover_book_id.is_some_and(|expected| expected != current_book_id) {
+            return Err(AppError::InvalidInput(
+                "the Hardcover book changed while the cache write was in flight".into(),
+            ));
+        }
+        if user_book.hardcover_book_id != Some(current_book_id) {
+            user_book = ProviderUserBook::default();
+        }
+        user_book.hardcover_book_id = Some(current_book_id);
+    }
     if let Some(rating) = patch.rating {
         user_book.rating = rating;
     }

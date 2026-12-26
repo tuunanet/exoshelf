@@ -3,9 +3,7 @@ import {
   HARDCOVER_PROVIDER,
   INSERT_PROGRESS_USER_BOOK_MUTATION,
   READER_PROGRESS_QUERY,
-  READING_LABEL,
   READING_STATUS_ID,
-  READ_LABEL,
   READ_STATUS_ID,
   UPDATE_USER_BOOK_STATUS_MUTATION,
 } from "./hardcoverConstants";
@@ -28,6 +26,7 @@ import {
 import { PositionEchoError, writePosition } from "./hardcoverReadEcho";
 import { findEdition, pageForPercent } from "../shared/hardcoverPosition";
 import type { HardcoverFacts } from "../shared/hardcoverMatch";
+import { progressStatusLabel } from "../shared/hardcoverStatus";
 
 export interface ProgressReadDeps {
   graphql: <T>(query: string, variables?: Record<string, unknown>) => Promise<T>;
@@ -95,7 +94,16 @@ export class ProgressReadState {
     if (writePlanned && readStateWasCached) {
       const reloaded = await this.reloadReadState(facts, state).catch(() => null);
       if (reloaded !== null) {
-        if (await this.holdIfRemovedOnSite(bookUid, state, reloaded, rememberedUserBookId, guard)) {
+        if (
+          await this.holdIfRemovedOnSite(
+            bookUid,
+            bookId,
+            state,
+            reloaded,
+            rememberedUserBookId,
+            guard,
+          )
+        ) {
           return suppressedPush();
         }
         readState = reloaded;
@@ -122,7 +130,7 @@ export class ProgressReadState {
       userBookId = numberOrNull((payload as { id?: unknown } | null)?.id);
       if (userBookId === null) throw new Error("Hardcover did not return the library entry id.");
       readState.userBookId = userBookId;
-      statusLabel = finished ? READ_LABEL : READING_LABEL;
+      statusLabel = progressStatusLabel(finished);
       readState.statusLabel = statusLabel;
       statusChanged = true;
     } else {
@@ -138,7 +146,7 @@ export class ProgressReadState {
         );
         const error = mutationError(data.update_user_book);
         if (error !== null) throw new Error(`Hardcover could not update the status: ${error}`);
-        statusLabel = finished ? READ_LABEL : READING_LABEL;
+        statusLabel = progressStatusLabel(finished);
         readState.statusLabel = statusLabel;
         statusChanged = true;
       }
@@ -167,7 +175,14 @@ export class ProgressReadState {
         guard();
         readState = await this.reloadReadState(facts, state);
         if (
-          await this.holdIfRemovedOnSite(bookUid, state, readState, rememberedUserBookId, guard)
+          await this.holdIfRemovedOnSite(
+            bookUid,
+            bookId,
+            state,
+            readState,
+            rememberedUserBookId,
+            guard,
+          )
         ) {
           return suppressedPush();
         }
@@ -191,6 +206,7 @@ export class ProgressReadState {
     await this.deps.sidecar.call("set_provider_match_user_book", {
       bookUid,
       provider: HARDCOVER_PROVIDER,
+      hardcoverBookId: bookId,
       status: statusLabel,
       userBookId,
       ...(page !== null ? { progressPages: page } : {}),
@@ -201,6 +217,7 @@ export class ProgressReadState {
 
   async holdIfRemovedOnSite(
     bookUid: string,
+    hardcoverBookId: number,
     state: BookState,
     readState: ReadState,
     rememberedUserBookId: number | null,
@@ -208,7 +225,7 @@ export class ProgressReadState {
   ): Promise<boolean> {
     if (readState.userBookId !== null || rememberedUserBookId === null) return false;
     guard();
-    await markRemovedOnSite(this.deps.sidecar, bookUid);
+    await markRemovedOnSite(this.deps.sidecar, bookUid, hardcoverBookId);
     state.readState = null;
     return true;
   }

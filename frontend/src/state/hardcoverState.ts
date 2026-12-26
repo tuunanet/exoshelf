@@ -4,6 +4,7 @@ import type { HardcoverStatus } from "@/lib/bridge";
 /** The shared Hardcover status every surface and the settings pane read. */
 export interface HardcoverContextValue {
   status: HardcoverStatus | null;
+  hasSwitchedAccounts?: boolean;
   setStatus: (status: HardcoverStatus) => void;
   refresh: () => Promise<void>;
 }

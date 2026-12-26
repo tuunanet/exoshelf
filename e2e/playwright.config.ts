@@ -46,6 +46,7 @@ const SEEDED_EXCLUDE = [
   "settings-sync.e2e.ts",
   "settings-hardcover.e2e.ts",
   "hardcover.e2e.ts",
+  "hardcover-rebuild.e2e.ts",
   "z-hardcover-accounts.e2e.ts",
   "z-hardcover-future-sync.e2e.ts",
   "desktop-shell.e2e.ts",
@@ -117,6 +118,7 @@ export default defineConfig({
     // future-sync project follows with a fresh worker and app and ends with
     // its own restart journey.
     { name: "hardcover", ...project(["hardcover.e2e.ts", "z-hardcover-accounts.e2e.ts"]) },
+    { name: "hardcover-rebuild", ...project(["hardcover-rebuild.e2e.ts"]) },
     { name: "hardcover-future-sync", ...project(["z-hardcover-future-sync.e2e.ts"]) },
     { name: "shell", ...project(["desktop-shell.e2e.ts"]) },
     { name: "gpu", ...project(["gpu-fallback.e2e.ts"]) },

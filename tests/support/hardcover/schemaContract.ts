@@ -56,6 +56,7 @@ export const HARDCOVER_SCHEMA_CONTRACT: HardcoverSchemaContract = {
     user_books: {
       fields: {
         id: {},
+        book_id: {},
         edition_id: {},
         rating: {},
         user_book_status: { type: "user_book_statuses" },

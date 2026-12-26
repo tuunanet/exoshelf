@@ -130,6 +130,58 @@ describe("HardcoverMatcher manual matching", () => {
     ).toBe(false);
   });
 
+  it("rejects a delayed display read when the book is re-pointed mid-flight", async () => {
+    current = await harness({
+      library: { 42: [{ id: 5000, rating: 4.5, status: "Currently Reading" }] },
+      reads: { 42: { id: 900, progress: 0.5, progress_pages: 200, edition_id: 11 } },
+    });
+    seed(current, { id: 42, title: "Book A", slug: "book-a", editions: [] });
+    seed(current, { id: 43, title: "Book B", slug: "book-b", editions: [] });
+    await current.matcher.acceptMatch({ bookUid: UID_A, hardcoverBookId: 42 });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let readStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      readStarted = resolve;
+    });
+    const matcher = new HardcoverMatcher({
+      graphql: async <T>(query: string, variables?: Record<string, unknown>): Promise<T> => {
+        if (query.includes("ReaderUserBook")) {
+          readStarted();
+          await gate;
+        }
+        return current!.adapter.graphql<T>(query, variables);
+      },
+      fetch: (input, init) => fetch(input, init),
+      sidecar: current.sidecar,
+      identity: { epoch: () => 0 },
+    });
+    const pending = matcher.readUserBook({ bookUid: UID_A, hardcoverBookId: 42 });
+    await started;
+
+    await current.sidecar.call("link_provider_book", {
+      bookUid: UID_A,
+      provider: "hardcover",
+      remoteId: "43",
+    });
+    await current.sidecar.call("set_provider_match", {
+      bookUid: UID_A,
+      provider: "hardcover",
+      editionId: 12,
+      facts: { hardcoverBookId: 43, slug: "book-b", title: "Book B", editions: [] },
+    });
+    release();
+
+    await expect(pending).rejects.toThrow(/book|identity|changed/i);
+    const state = (await current.sidecar.call("get_provider_match_state", {
+      bookUid: UID_A,
+      provider: "hardcover",
+    })) as { userBook: unknown };
+    expect(state.userBook).toBeNull();
+  });
+
   it("tolerates an object-shaped me from an older answer", async () => {
     current = await harness({
       library: { 42: [{ rating: 3, status: "Read" }] },

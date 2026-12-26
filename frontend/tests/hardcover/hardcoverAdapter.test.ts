@@ -436,4 +436,29 @@ describe("HardcoverAdapter", () => {
     );
     expect(current.secrets.stored?.username).toBeNull();
   });
+
+  it("freshly verifies the rebuild destination outside the status probe window", async () => {
+    current = await harness({}, { enabled: true });
+    await current.adapter.signIn();
+    await current.adapter.status();
+    const before = meRequests(current.server);
+    current.server.enqueueGraphql({
+      status: 200,
+      body: JSON.stringify({ data: { me: [{ id: 101, username: "Renamed" }] } }),
+    });
+
+    const destination = await current.adapter.verifyRebuildDestination();
+
+    expect(destination).toEqual({ accountId: 101, username: "Renamed", deviceAccountId: 101 });
+    expect(meRequests(current.server)).toBe(before + 1);
+  });
+
+  it("rejects rebuild verification on a failed fresh probe instead of using stale identity", async () => {
+    current = await harness({}, { enabled: true });
+    await current.adapter.signIn();
+    current.server.enqueueGraphql({ status: 503, body: "unavailable" });
+
+    await expect(current.adapter.verifyRebuildDestination()).rejects.toThrow(/confirm|503/i);
+    expect(current.adapter.verifiedIdentity).toBe(101);
+  });
 });

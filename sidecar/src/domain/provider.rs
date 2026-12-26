@@ -59,11 +59,13 @@ pub struct ProviderMatch {
 /// provider, cached per account (`provider_user_book_cache`, migration 0035).
 /// The position fields default so cached rows written before slice 5 still
 /// parse.
-#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderUserBook {
     pub rating: Option<f64>,
     pub status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hardcover_book_id: Option<i64>,
     #[serde(default)]
     pub user_book_id: Option<i64>,
     #[serde(default)]
@@ -115,4 +117,36 @@ pub struct ProviderMatchState {
     pub matched: Option<ProviderMatch>,
     pub miss_checked_at: Option<String>,
     pub user_book: Option<ProviderUserBook>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HardcoverRebuildMatch {
+    pub edition_id: Option<i64>,
+    pub facts: Option<String>,
+    pub updated_at: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HardcoverRebuildCachedEntry {
+    pub account_id: i64,
+    pub user_book: Option<String>,
+    pub updated_at: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HardcoverRebuildRecord {
+    pub book_uid: String,
+    pub book_id: i64,
+    pub title: String,
+    pub progress_percent: Option<f64>,
+    pub progress_updated_at: Option<String>,
+    pub link: Option<ProviderLink>,
+    #[serde(rename = "match")]
+    pub matched: Option<HardcoverRebuildMatch>,
+    pub cached_entries: Vec<HardcoverRebuildCachedEntry>,
+    pub pending_progress: Option<ProviderPendingProgress>,
+    pub edition_link_book_uids: Vec<String>,
 }

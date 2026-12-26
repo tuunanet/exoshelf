@@ -71,6 +71,14 @@ pub async fn upsert_link(
     provider: &str,
     remote_id: &str,
 ) -> Result<Option<ProviderLink>, AppError> {
+    let mut tx = pool.begin().await?;
+    let previous: Option<String> = sqlx::query_scalar(
+        "SELECT remote_id FROM book_provider_links WHERE book_uid = ?1 AND provider = ?2",
+    )
+    .bind(book_uid)
+    .bind(provider)
+    .fetch_optional(&mut *tx)
+    .await?;
     let link = sqlx::query_as::<_, ProviderLink>(
         r#"
         INSERT INTO book_provider_links (book_uid, provider, remote_id)
@@ -95,8 +103,16 @@ pub async fn upsert_link(
     .bind(book_uid)
     .bind(provider)
     .bind(remote_id)
-    .fetch_optional(pool)
+    .fetch_optional(&mut *tx)
     .await?;
+    if previous.as_deref() != Some(remote_id) {
+        sqlx::query("DELETE FROM provider_user_book_cache WHERE book_uid = ?1 AND provider = ?2")
+            .bind(book_uid)
+            .bind(provider)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
     Ok(link)
 }
 

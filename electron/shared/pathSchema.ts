@@ -363,6 +363,8 @@ export const IPC_CHANNELS = {
   hardcoverSetStatus: "exoshelf:hardcover-set-status",
   hardcoverReadComparison: "exoshelf:hardcover-read-comparison",
   hardcoverApplyMetadata: "exoshelf:hardcover-apply-metadata",
+  hardcoverRebuildPreview: "exoshelf:hardcover-rebuild-preview",
+  hardcoverRebuildCancel: "exoshelf:hardcover-rebuild-cancel",
   event: "exoshelf:event",
 } as const;
 

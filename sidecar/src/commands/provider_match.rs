@@ -81,8 +81,16 @@ pub async fn set_provider_match_user_book(
     book_uid: String,
     provider: String,
     patch: ProviderUserBookPatch,
+    expected_hardcover_book_id: Option<i64>,
 ) -> Result<ProviderMatchState, AppError> {
-    provider_match::set_user_book(&state.db, &book_uid, &provider, patch).await
+    provider_match::set_user_book(
+        &state.db,
+        &book_uid,
+        &provider,
+        patch,
+        expected_hardcover_book_id,
+    )
+    .await
 }
 
 /// Sign-out forgets the account-specific cache: null every cached user book
