@@ -242,7 +242,9 @@ test.describe("Hardcover rebuild preview (exoshelf-8sfi.3)", () => {
     ).toBeLessThanOrEqual(8);
     const totals = page.getByTestId("hardcover-rebuild-totals");
     await expect(
-      page.getByText("Use these suggestions to update Hardcover manually."),
+      page.getByText(
+        "ExoShelf can add the missing entries and restore the missing statuses below.",
+      ),
     ).toBeVisible();
     await expect(totals).toContainText("Suggested additions: 1");
     await expect(totals).toContainText("Missing statuses: 1");
@@ -262,12 +264,15 @@ test.describe("Hardcover rebuild preview (exoshelf-8sfi.3)", () => {
         .getByRole("region", { name: "Things to check" })
         .getByText(/may have removed this book from Hardcover/),
     ).toBeVisible();
-    await expect(page.getByText(/reading dates or journal entries/)).toBeHidden();
-    await expect(page.getByText(/ratings, reviews, lists or reading history/)).toBeHidden();
+    const limitations = page.getByTestId("hardcover-rebuild-limitations");
+    await expect(limitations.getByText(/restored without reading dates/)).toBeHidden();
+    await expect(limitations.getByText(/ratings, reviews, lists or reading history/)).toBeHidden();
     await page.getByText("What does this comparison include?").click();
-    await expect(page.getByText(/reading dates or journal entries/)).toBeVisible();
-    await expect(page.getByText(/ratings, reviews, lists or reading history/)).toBeVisible();
-    await expect(page.getByRole("button", { name: /apply/i })).toHaveCount(0);
+    await expect(limitations.getByText(/restored without reading dates/)).toBeVisible();
+    await expect(limitations.getByText(/ratings, reviews, lists or reading history/)).toBeVisible();
+    // The approval action is real since exoshelf-8sfi.5; this journey only
+    // previews, and its write budget stays zero.
+    await expect(page.getByRole("button", { name: /apply/i })).toHaveCount(1);
 
     await page.getByTestId("hardcover-rebuild-close").click();
     await expect(page.getByTestId("hardcover-rebuild-dialog")).toHaveCount(0);
