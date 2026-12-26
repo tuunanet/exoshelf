@@ -184,22 +184,23 @@ Renderer-to-main IPC channels (`electron/shared/pathSchema.ts`,
 `electron/main/ipcHandlers.ts`, `electron/preload/preload.ts`), all with
 `requireAppSender` and per-request validation:
 
-| Channel                              | Main handler               | Purpose                                            |
-| ------------------------------------ | -------------------------- | -------------------------------------------------- |
-| `exoshelf:hardcover-status`          | `hardcover.status()`       | Status + throttled probe                           |
-| `exoshelf:hardcover-sign-in`         | `hardcover.signIn()`       | Browser sign-in                                    |
-| `exoshelf:hardcover-sign-out`        | `hardcover.signOut()`      | Forget token and account cache                     |
-| `exoshelf:hardcover-match-book`      | `matcher.matchBook()`      | Automatic match attempt                            |
-| `exoshelf:hardcover-search-books`    | `matcher.searchBooks()`    | Manual title/author search                         |
-| `exoshelf:hardcover-accept-match`    | `matcher.acceptMatch()`    | Link a picked candidate                            |
-| `exoshelf:hardcover-paste-link`      | `matcher.pasteLink()`      | Resolve and link a pasted URL                      |
-| `exoshelf:hardcover-read-user-book`  | `matcher.readUserBook()`   | Display read of the remote library entry           |
-| `exoshelf:hardcover-set-rating`      | `matcher.setRating()`      | Write or clear the rating                          |
-| `exoshelf:hardcover-set-status`      | `matcher.setStatus()`      | Write the picked Hardcover status                  |
-| `exoshelf:hardcover-read-comparison` | `compare.readComparison()` | Read comparison fields                             |
-| `exoshelf:hardcover-apply-metadata`  | `compare.applyMetadata()`  | Apply picked metadata overrides and optional cover |
-| `exoshelf:hardcover-rebuild-preview` | `rebuild.preview()`        | Build a main-owned read-only recovery preview      |
-| `exoshelf:hardcover-rebuild-cancel`  | `rebuild.cancel()`         | Drop one in-memory preview without writes          |
+| Channel                              | Main handler               | Purpose                                                   |
+| ------------------------------------ | -------------------------- | --------------------------------------------------------- |
+| `exoshelf:hardcover-status`          | `hardcover.status()`       | Status + throttled probe                                  |
+| `exoshelf:hardcover-sign-in`         | `hardcover.signIn()`       | Browser sign-in                                           |
+| `exoshelf:hardcover-sign-out`        | `hardcover.signOut()`      | Forget token and account cache                            |
+| `exoshelf:hardcover-match-book`      | `matcher.matchBook()`      | Automatic match attempt                                   |
+| `exoshelf:hardcover-search-books`    | `matcher.searchBooks()`    | Manual title/author search                                |
+| `exoshelf:hardcover-accept-match`    | `matcher.acceptMatch()`    | Link a picked candidate                                   |
+| `exoshelf:hardcover-paste-link`      | `matcher.pasteLink()`      | Resolve and link a pasted URL                             |
+| `exoshelf:hardcover-read-user-book`  | `matcher.readUserBook()`   | Display read of the remote library entry                  |
+| `exoshelf:hardcover-set-rating`      | `matcher.setRating()`      | Write or clear the rating                                 |
+| `exoshelf:hardcover-set-status`      | `matcher.setStatus()`      | Write the picked Hardcover status                         |
+| `exoshelf:hardcover-read-comparison` | `compare.readComparison()` | Read comparison fields                                    |
+| `exoshelf:hardcover-apply-metadata`  | `compare.applyMetadata()`  | Apply picked metadata overrides and optional cover        |
+| `exoshelf:hardcover-rebuild-preview` | `rebuild.preview()`        | Build a main-owned read-only recovery preview             |
+| `exoshelf:hardcover-rebuild-cancel`  | `rebuild.cancel()`         | Drop one in-memory preview without writes                 |
+| `exoshelf:hardcover-rebuild-apply`   | `rebuild.apply()`          | Approve one preview's positions; main rechecks and writes |
 
 Renderer-to-sidecar methods allowed through the generic sidecar channel and
 used by the Hardcover surfaces: `hardcover_set_enabled`,
@@ -476,6 +477,12 @@ credentials.
   real app with mixed evidence, failed lookups, cancellation, account
   invalidation, and a delayed-restart owned queue, asserting zero mutations and
   unchanged local/remote state.
+- `e2e/specs/hardcover-rebuild-apply.e2e.ts` runs the approved-position apply
+  flow: blank sessions filled as undated reads, explicit zero and editions
+  preserved, edition mismatch and missing-finish-date books skipped, a partial
+  failure retried only for the remaining gap, a changed entry skipped, and a
+  quiet second run — asserting no dates ever cross the wire and the pending
+  queue and sync consent stay untouched.
 - No default test suite connects to the real Hardcover API.
 
 ### Local endpoint

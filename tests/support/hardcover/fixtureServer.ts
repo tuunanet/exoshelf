@@ -31,7 +31,9 @@ export class FixtureHardcoverServer extends FakeHardcoverServer {
         const index = failures.findIndex(
           (failure) =>
             failure.operation === operation &&
-            (failure.bookId === undefined || failure.bookId === body.variables?.bookId),
+            (failure.bookId === undefined ||
+              failure.bookId === body.variables?.bookId ||
+              failure.bookId === body.variables?.id),
         );
         if (index >= 0) {
           failures.splice(index, 1);
