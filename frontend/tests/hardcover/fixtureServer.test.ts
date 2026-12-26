@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import { HardcoverAdapter } from "../../../electron/main/hardcover";
-import { REBUILD_DESTINATION_QUERY } from "../../../electron/main/hardcoverConstants";
+import {
+  INSERT_STATUS_USER_BOOK_MUTATION,
+  INSERT_USER_BOOK_READ_MUTATION,
+  REBUILD_DESTINATION_QUERY,
+  UPDATE_USER_BOOK_STATUS_MUTATION,
+} from "../../../electron/main/hardcoverConstants";
 import { HardcoverMatcher } from "../../../electron/main/hardcoverMatching";
 import type { HardcoverStatus } from "../../../electron/main/hardcover";
 import { FixtureHardcoverServer } from "../../../tests/support/hardcover/fixtureServer";
@@ -191,5 +196,68 @@ describe("fixture-backed Hardcover server", () => {
     const inserted = await current.matcher.setRating({ bookUid: BOOK_UID, rating: 5 });
     expect(inserted).toMatchObject({ rating: 5, status: "Want to Read" });
     expect(current.server.state.snapshot().userBooks).toHaveLength(1);
+  });
+
+  it("models the server's dated read behind every status write", async () => {
+    const current = await harness(matchedLibraryScenario);
+    const today = new Date().toISOString().slice(0, 10);
+
+    await current.adapter.graphql(UPDATE_USER_BOOK_STATUS_MUTATION, {
+      id: 5001,
+      object: { status_id: 3 },
+    });
+    let entry = current.server.state.userBookFor(minimalBookFixture.id);
+    expect(entry?.reads).toHaveLength(2);
+    expect(entry?.reads[1]).toMatchObject({
+      startedAt: null,
+      finishedAt: today,
+      progressPages: 120,
+    });
+
+    await current.adapter.graphql(UPDATE_USER_BOOK_STATUS_MUTATION, {
+      id: 5001,
+      object: { status_id: 2 },
+    });
+    entry = current.server.state.userBookFor(minimalBookFixture.id);
+    expect(entry?.reads).toHaveLength(3);
+    expect(entry?.reads[2]).toMatchObject({ startedAt: today, finishedAt: null });
+    // The dated read is new: an existing read is never adopted or re-dated.
+    expect(entry?.reads[0]).toMatchObject({ id: 7001, startedAt: "2026-01-01" });
+  });
+
+  it("creates entries and read echoes without inventing dates", async () => {
+    const current = await harness();
+
+    const inserted = await current.adapter.graphql<{
+      insert_user_book: { id: number };
+    }>(INSERT_STATUS_USER_BOOK_MUTATION, {
+      object: { book_id: minimalBookFixture.id, status_id: 2, edition_id: 1001 },
+    });
+    const userBookId = inserted.insert_user_book.id;
+    expect(current.server.state.userBookFor(minimalBookFixture.id)?.reads).toEqual([]);
+
+    const echo = await current.adapter.graphql<{
+      insert_user_book_read: { user_book_read: Record<string, unknown> };
+    }>(INSERT_USER_BOOK_READ_MUTATION, { userBookId, userBookRead: {} });
+    expect(echo.insert_user_book_read.user_book_read).toMatchObject({
+      started_at: null,
+      finished_at: null,
+    });
+  });
+
+  it("can land a write and lose its response for retry journeys", async () => {
+    const current = await harness();
+    current.server.landThenFailNextOperation("InsertStatusUserBook");
+
+    await expect(
+      current.adapter.graphql(INSERT_STATUS_USER_BOOK_MUTATION, {
+        object: { book_id: minimalBookFixture.id, status_id: 2, edition_id: 1001 },
+      }),
+    ).rejects.toThrow(/503/);
+
+    const entries = current.server.state
+      .userBooksOf(101)
+      .filter((userBook) => userBook.bookId === minimalBookFixture.id);
+    expect(entries).toHaveLength(1);
   });
 });

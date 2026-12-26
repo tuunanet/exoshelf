@@ -6,6 +6,13 @@ export interface FixtureHardcoverServerOptions {
   expiresIn?: number;
 }
 
+interface FixtureFailure {
+  operation: string;
+  bookId?: number;
+  /** The write lands in state but its response is lost on the way back. */
+  land: boolean;
+}
+
 interface FixtureDelay {
   operation: string;
   bookId?: number;
@@ -16,12 +23,12 @@ interface FixtureDelay {
 
 export class FixtureHardcoverServer extends FakeHardcoverServer {
   readonly state: HardcoverFixtureState;
-  private readonly failures: Array<{ operation: string; bookId?: number }>;
+  private readonly failures: FixtureFailure[];
   private readonly delays: FixtureDelay[];
 
   constructor(options: FixtureHardcoverServerOptions = {}) {
     const state = new HardcoverFixtureState();
-    const failures: Array<{ operation: string; bookId?: number }> = [];
+    const failures: FixtureFailure[] = [];
     const delays: FixtureDelay[] = [];
     state.reset(options.scenario ?? {});
     super({
@@ -36,7 +43,8 @@ export class FixtureHardcoverServer extends FakeHardcoverServer {
               failure.bookId === body.variables?.id),
         );
         if (index >= 0) {
-          failures.splice(index, 1);
+          const failure = failures.splice(index, 1)[0]!;
+          if (failure.land) state.respond(body, baseUrl);
           return { status: 503, body: "fixture destination lookup failed" };
         }
         const delayIndex = delays.findIndex(
@@ -73,7 +81,12 @@ export class FixtureHardcoverServer extends FakeHardcoverServer {
   }
 
   failNextOperation(operation: string, bookId?: number): void {
-    this.failures.push({ operation, ...(bookId === undefined ? {} : { bookId }) });
+    this.failures.push({ operation, ...(bookId === undefined ? {} : { bookId }), land: false });
+  }
+
+  /** The next operation applies its write, then its response is lost (503). */
+  landThenFailNextOperation(operation: string, bookId?: number): void {
+    this.failures.push({ operation, ...(bookId === undefined ? {} : { bookId }), land: true });
   }
 
   private registerDelay(
