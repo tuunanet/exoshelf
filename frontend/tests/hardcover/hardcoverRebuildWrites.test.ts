@@ -97,12 +97,35 @@ describe("hardcoverRebuildWrites", () => {
     ).rejects.toThrow(/date/);
 
     await expect(
+      insertUndatedRead(
+        graphqlWith({
+          insert_user_book_read: {
+            error: null,
+            id: 7100,
+            user_book_read: {
+              id: 7100,
+              progress_pages: null,
+              started_at: "2026-12-26",
+              finished_at: null,
+            },
+          },
+        }).fn,
+        5001,
+      ),
+    ).rejects.toThrow(/date/);
+
+    await expect(
       fillReadPosition(
         graphqlWith({
           update_user_book_read: {
             error: null,
             id: 7001,
-            user_book_read: { id: 7001, progress_pages: 240, finished_at: "2026-12-26" },
+            user_book_read: {
+              id: 7001,
+              progress_pages: 240,
+              started_at: "2026-12-26",
+              finished_at: null,
+            },
           },
         }).fn,
         7001,

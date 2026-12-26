@@ -10,7 +10,12 @@ type Graphql = <T>(query: string, variables?: Record<string, unknown>) => Promis
 interface ReadEcho {
   error?: unknown;
   errors?: unknown;
-  user_book_read?: { id?: unknown; progress_pages?: unknown; finished_at?: unknown } | null;
+  user_book_read?: {
+    id?: unknown;
+    progress_pages?: unknown;
+    started_at?: unknown;
+    finished_at?: unknown;
+  } | null;
 }
 
 /**
@@ -54,8 +59,12 @@ export async function fillReadPosition(
 }
 
 function assertUndated(payload: ReadEcho | null): void {
-  const finishedAt = payload?.user_book_read?.finished_at;
-  if (finishedAt !== null && finishedAt !== undefined) {
+  const read = payload?.user_book_read ?? null;
+  if (read === null) return;
+  const dated =
+    (read.started_at !== null && read.started_at !== undefined) ||
+    (read.finished_at !== null && read.finished_at !== undefined);
+  if (dated) {
     throw new Error(
       "Hardcover attached a date to the reading session; the position was not saved.",
     );

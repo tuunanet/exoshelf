@@ -238,6 +238,14 @@ function AccountRebuildDialog() {
   };
 
   const preview = state?.preview ?? null;
+  const canApply =
+    preview !== null &&
+    state !== null &&
+    !state.applying &&
+    state.result === null &&
+    preview.totals.positions > 0;
+  const canRetry =
+    preview !== null && state !== null && !state.applying && state.result?.retryAvailable === true;
   return (
     <>
       <Button
@@ -394,19 +402,17 @@ function AccountRebuildDialog() {
           </div>
 
           <DialogFooter>
-            {preview && state !== null && !state.applying && state.result === null ? (
-              preview.totals.positions > 0 ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  data-testid="hardcover-rebuild-apply"
-                  onClick={() => void apply()}
-                >
-                  Apply
-                </Button>
-              ) : null
+            {canApply ? (
+              <Button
+                type="button"
+                size="sm"
+                data-testid="hardcover-rebuild-apply"
+                onClick={() => void apply()}
+              >
+                Apply
+              </Button>
             ) : null}
-            {preview && state !== null && !state.applying && state.result?.retryAvailable ? (
+            {canRetry ? (
               <Button
                 type="button"
                 size="sm"

@@ -317,7 +317,6 @@ export function positionFields(
   const proposal: HardcoverRebuildPositionProposal = {
     userBookId: plan.userBookId,
     page: plan.page,
-    mode: plan.mode,
   };
   return { positionProposal: proposal, positionSkipReason: null };
 }
@@ -398,15 +397,12 @@ export function planPosition(
       reason: "The book needs to be on Hardcover before ExoShelf can fill a position.",
     };
   }
-  const statusBlank = entry.status === null || entry.status.trim() === "";
-  const destinationStatus =
-    entry.status === null || entry.status.trim() === ""
-      ? null
-      : normalizeHardcoverStatus(entry.status);
-  if (!statusBlank && destinationStatus !== "reading" && destinationStatus !== "paused") {
+  const rawStatus = entry.status === null || entry.status.trim() === "" ? null : entry.status;
+  const destinationStatus = rawStatus === null ? null : normalizeHardcoverStatus(rawStatus);
+  if (rawStatus !== null && destinationStatus !== "reading" && destinationStatus !== "paused") {
     return {
       action: "skip",
-      reason: `Hardcover marks this book as ${entry.status}, so ExoShelf won’t fill the position.`,
+      reason: `Hardcover marks this book as ${rawStatus}, so ExoShelf won’t fill the position.`,
     };
   }
   if (entry.reads.length > 1) {
@@ -445,11 +441,17 @@ export function planPosition(
   }
   const readEdition = read === null ? null : positiveId(read.editionId);
   const entryEdition = positiveId(entry.editionId);
+  const destinationEdition = entryEdition ?? readEdition;
   if (
     (entryEdition !== null && readEdition !== null && entryEdition !== readEdition) ||
-    (entryEdition !== null && entryEdition !== edition.id) ||
-    (readEdition !== null && readEdition !== edition.id)
+    destinationEdition === null
   ) {
+    return {
+      action: "skip",
+      reason: "ExoShelf can’t tell which edition this position would belong to on Hardcover.",
+    };
+  }
+  if (destinationEdition !== edition.id) {
     return {
       action: "skip",
       reason:

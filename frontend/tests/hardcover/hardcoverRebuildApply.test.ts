@@ -46,7 +46,7 @@ function entry(
     id: userBookId,
     status: null,
     rating: null,
-    editionId: null,
+    editionId: 11,
     reads,
   };
 }
@@ -188,6 +188,8 @@ describe("HardcoverRebuildPlanner.apply", () => {
     // Only the failed gap is written again; the finished one is read back as done.
     expect(insertUndatedRead).not.toHaveBeenCalled();
     expect(fillReadPosition.mock.calls.slice(2)).toEqual([[7001, 240]]);
+    expect(remote.get(101)?.[0]?.reads[0]?.progressPages).toBe(240);
+    expect(remote.get(202)?.[0]?.reads[0]?.progressPages).toBe(100);
   });
 
   it("keeps a landed insert and fills it on retry instead of inserting again", async () => {
@@ -258,7 +260,8 @@ describe("HardcoverRebuildPlanner.apply", () => {
     });
     const result = await planner.apply(preview.previewId);
 
-    expect(result).toMatchObject({ completed: 1, failed: 0, retryAvailable: false });
+    // The lost account leaves one approved gap outstanding: retry stays offered.
+    expect(result).toMatchObject({ completed: 1, failed: 0, retryAvailable: true });
     expect(result.skipped).toBe(1);
     expect(result.outcomes[1]?.outcome).toBe("skipped");
     expect(result.outcomes[1]?.reason).toMatch(/account changed/i);

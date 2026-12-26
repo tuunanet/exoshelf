@@ -81,12 +81,13 @@ export async function runApply(
       continue;
     }
     const uid = item.bookUids.length === 1 ? item.bookUids[0] : undefined;
+    const bookId = item.hardcoverBookId;
     const record = uid === undefined ? undefined : records.find((row) => row.bookUid === uid);
-    const group = item.hardcoverBookId === null ? undefined : groups.get(item.hardcoverBookId);
+    const group = bookId === null ? undefined : groups.get(bookId);
     if (
       record === undefined ||
       uid === undefined ||
-      item.hardcoverBookId === null ||
+      bookId === null ||
       unusableUids.has(uid) ||
       group === undefined ||
       group.length !== 1 ||
@@ -97,7 +98,7 @@ export async function runApply(
     }
     let entries: HardcoverRebuildDestinationEntry[];
     try {
-      entries = await deps.readDestination(item.hardcoverBookId);
+      entries = await deps.readDestination(bookId);
     } catch {
       fail(LOOKUP_FAILED);
       continue;
@@ -111,9 +112,7 @@ export async function runApply(
       complete("The approved position is already on Hardcover.");
       continue;
     }
-    const parsedCached = record.cachedEntries.map((cached) =>
-      parseCachedEntry(cached, item.hardcoverBookId ?? 0),
-    );
+    const parsedCached = record.cachedEntries.map((cached) => parseCachedEntry(cached, bookId));
     const proposedStatus = proposedStatusFor(
       record.progressPercent,
       parsedCached,
@@ -162,6 +161,8 @@ export async function runApply(
     skipped,
     failed,
     outcomes,
-    retryAvailable: failed > 0 && stopped === null,
+    // Anything still outstanding keeps a retry path: a stopped run may have
+    // left approved gaps, and an auth loss is fixable without a new preview.
+    retryAvailable: failed > 0 || stopped !== null,
   };
 }

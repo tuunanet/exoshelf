@@ -37,7 +37,7 @@ const PREVIEW: HardcoverRebuildPreview = {
       readState: "blank-position",
       evidence: [],
       exclusionReason: null,
-      positionProposal: { userBookId: 5001, page: 240, mode: "new-read" },
+      positionProposal: { userBookId: 5001, page: 240 },
       positionSkipReason: null,
     },
     {

@@ -86,9 +86,7 @@ export function isHardcoverRebuildPreviewRequest(
   );
 }
 
-export function isHardcoverRebuildCancelRequest(
-  value: unknown,
-): value is HardcoverRebuildCancelRequest {
+function isPreviewIdRequest(value: unknown): value is { previewId: string } {
   const record = exactRecord(value, ["previewId"]);
   return (
     record !== null &&
@@ -97,11 +95,17 @@ export function isHardcoverRebuildCancelRequest(
   );
 }
 
+export function isHardcoverRebuildCancelRequest(
+  value: unknown,
+): value is HardcoverRebuildCancelRequest {
+  return isPreviewIdRequest(value);
+}
+
 /** Apply approves the summarized changes of one preview; nothing else crosses. */
 export function isHardcoverRebuildApplyRequest(
   value: unknown,
 ): value is HardcoverRebuildApplyRequest {
-  return isHardcoverRebuildCancelRequest(value);
+  return isPreviewIdRequest(value);
 }
 
 export type HardcoverRebuildAction = "add-entry" | "fill-blank-status" | "preserve" | "exclude";
@@ -111,7 +115,6 @@ export type HardcoverRebuildBlankField = "status" | "rating" | "edition" | "posi
 export interface HardcoverRebuildPositionProposal {
   userBookId: number;
   page: number;
-  mode: "new-read" | "existing-read";
 }
 
 export interface HardcoverRebuildItem {

@@ -33,7 +33,7 @@ function entry(overrides: Partial<HardcoverRebuildDestinationEntry> = {}) {
     id: 5001,
     status: null,
     rating: null,
-    editionId: null,
+    editionId: 11,
     reads: [],
     ...overrides,
   } satisfies HardcoverRebuildDestinationEntry;
@@ -88,10 +88,21 @@ describe("planPosition", () => {
     expect(planPosition(record({ progressPercent: null }), entry(), READING)).toBeNull();
   });
 
-  it("skips a different edition and keeps matched editions untouched", () => {
+  it("skips a different or unknown destination edition", () => {
     const plan = planPosition(record(), entry({ editionId: 999 }), READING);
     expect(plan).toMatchObject({ action: "skip" });
     expect((plan as { reason: string }).reason).toMatch(/edition/i);
+
+    const unknown = planPosition(record(), entry({ editionId: null }), READING);
+    expect(unknown).toMatchObject({ action: "skip" });
+    expect((unknown as { reason: string }).reason).toMatch(/edition/i);
+
+    const readDrift = planPosition(
+      record(),
+      entry({ reads: [blankRead({ editionId: 999 })] }),
+      READING,
+    );
+    expect(readDrift).toMatchObject({ action: "skip" });
   });
 
   it("skips audiobooks and editions without a reliable page count", () => {
@@ -217,7 +228,6 @@ describe("HardcoverRebuildPlanner position summary", () => {
     expect(offered?.positionProposal).toEqual({
       userBookId: 5001,
       page: 240,
-      mode: "new-read",
     });
     expect(offered?.positionSkipReason).toBeNull();
     expect(finished?.positionProposal).toBeNull();
