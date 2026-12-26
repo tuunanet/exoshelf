@@ -5,7 +5,12 @@ import type {
   HardcoverRebuildException,
   HardcoverRebuildExceptionKind,
   HardcoverRebuildItem,
+  HardcoverRebuildPositionProposal,
+  HardcoverRebuildStatus,
 } from "../shared/hardcoverRebuild";
+import { pageForPercent } from "../shared/hardcoverPosition";
+import { normalizeHardcoverStatus } from "../shared/hardcoverStatus";
+import { isAudiobook } from "./hardcoverProgressRows";
 
 export function positiveId(value: unknown): number | null {
   const id = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
@@ -173,6 +178,8 @@ export function excludedItem(
     readState: "not-checked",
     evidence: [],
     exclusionReason: reason,
+    positionProposal: null,
+    positionSkipReason: null,
   };
 }
 
@@ -193,5 +200,274 @@ export function bookExclusion(
       message,
       sourceAccountId: null,
     },
+  };
+}
+
+function matchBookId(record: HardcoverRebuildEvidenceRecord): {
+  id: number | null;
+  malformed: boolean;
+} {
+  const match = record.match;
+  if (match === null || match.facts === null) return { id: null, malformed: false };
+  if (typeof match.facts !== "string") return { id: null, malformed: true };
+  let facts: unknown;
+  try {
+    facts = JSON.parse(match.facts);
+  } catch {
+    return { id: null, malformed: true };
+  }
+  if (facts === null || typeof facts !== "object" || Array.isArray(facts)) {
+    return { id: null, malformed: true };
+  }
+  const raw = (facts as { hardcoverBookId?: unknown }).hardcoverBookId;
+  if (raw === undefined || raw === null) return { id: null, malformed: false };
+  const id = positiveId(raw);
+  return id === null ? { id: null, malformed: true } : { id, malformed: false };
+}
+
+function linkBookId(record: HardcoverRebuildEvidenceRecord): {
+  id: number | null;
+  malformed: boolean;
+} {
+  if (record.link === null) return { id: null, malformed: false };
+  const id = positiveId(record.link.remoteId);
+  return id === null ? { id: null, malformed: true } : { id, malformed: false };
+}
+
+export interface BookIdentity {
+  bookId: number | null;
+  mismatched: boolean;
+  malformed: boolean;
+}
+
+export function classifyBookIdentity(record: HardcoverRebuildEvidenceRecord): BookIdentity {
+  const link = linkBookId(record);
+  const match = matchBookId(record);
+  const malformed = link.malformed || match.malformed;
+  const mismatched = !malformed && link.id !== null && match.id !== null && link.id !== match.id;
+  return {
+    bookId: malformed ? null : (link.id ?? match.id),
+    mismatched,
+    malformed,
+  };
+}
+
+export interface EvidenceClassification {
+  identities: Map<string, BookIdentity>;
+  groups: Map<number, HardcoverRebuildEvidenceRecord[]>;
+  unusable: Array<{ record: HardcoverRebuildEvidenceRecord; identity: BookIdentity }>;
+  editionConflicts: Set<string>;
+}
+
+/** Group evidence by Hardcover book and flag the records no write may touch. */
+export function classifyEvidence(
+  records: HardcoverRebuildEvidenceRecord[],
+): EvidenceClassification {
+  const identities = new Map<string, BookIdentity>();
+  const groups = new Map<number, HardcoverRebuildEvidenceRecord[]>();
+  const unusable: EvidenceClassification["unusable"] = [];
+  for (const record of records) {
+    const identity = classifyBookIdentity(record);
+    identities.set(record.bookUid, identity);
+    if (identity.mismatched || identity.malformed || identity.bookId === null) {
+      unusable.push({ record, identity });
+      continue;
+    }
+    const group = groups.get(identity.bookId) ?? [];
+    group.push(record);
+    groups.set(identity.bookId, group);
+  }
+  const editionConflicts = new Set<string>();
+  for (const record of records) {
+    const identity = identities.get(record.bookUid);
+    if (
+      identity === undefined ||
+      identity.mismatched ||
+      identity.malformed ||
+      identity.bookId === null
+    ) {
+      continue;
+    }
+    for (const linkedUid of record.editionLinkBookUids) {
+      const linked = identities.get(linkedUid);
+      if (
+        linked !== undefined &&
+        !linked.mismatched &&
+        !linked.malformed &&
+        linked.bookId !== null &&
+        linked.bookId !== identity.bookId
+      ) {
+        editionConflicts.add(record.bookUid);
+        editionConflicts.add(linkedUid);
+      }
+    }
+  }
+  return { identities, groups, unusable, editionConflicts };
+}
+
+export type PositionPlan =
+  | { action: "offer"; userBookId: number; page: number; mode: "new-read" | "existing-read" }
+  | { action: "skip"; reason: string };
+
+export function positionFields(
+  plan: PositionPlan | null,
+): Pick<HardcoverRebuildItem, "positionProposal" | "positionSkipReason"> {
+  if (plan === null) return { positionProposal: null, positionSkipReason: null };
+  if (plan.action === "skip") return { positionProposal: null, positionSkipReason: plan.reason };
+  const proposal: HardcoverRebuildPositionProposal = {
+    userBookId: plan.userBookId,
+    page: plan.page,
+    mode: plan.mode,
+  };
+  return { positionProposal: proposal, positionSkipReason: null };
+}
+
+interface MatchEdition {
+  id: number;
+  pages: number | null;
+  audio: boolean;
+}
+
+function parseEdition(value: unknown): MatchEdition | null {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  const id = positiveId(row.id);
+  if (id === null) return null;
+  const pages =
+    typeof row.pages === "number" && Number.isSafeInteger(row.pages) && row.pages > 0
+      ? row.pages
+      : null;
+  const audio = isAudiobook({
+    edition_format: typeof row.format === "string" ? row.format : null,
+    reading_format_id: typeof row.reading_format_id === "number" ? row.reading_format_id : null,
+    audio_seconds: typeof row.audio_seconds === "number" ? row.audio_seconds : null,
+  });
+  return { id, pages, audio };
+}
+
+function matchedEdition(factsValue: unknown, editionId: number | null): MatchEdition | null {
+  if (factsValue === null || typeof factsValue !== "object" || Array.isArray(factsValue)) {
+    return null;
+  }
+  const facts = factsValue as Record<string, unknown>;
+  const candidates: MatchEdition[] = [];
+  const single = parseEdition(facts.edition);
+  if (single !== null) candidates.push(single);
+  if (Array.isArray(facts.editions)) {
+    for (const item of facts.editions) {
+      const parsed = parseEdition(item);
+      if (parsed !== null && !candidates.some((candidate) => candidate.id === parsed.id)) {
+        candidates.push(parsed);
+      }
+    }
+  }
+  if (editionId === null) return single;
+  return candidates.find((candidate) => candidate.id === editionId) ?? null;
+}
+
+const POSITION_STATUSES = new Set<HardcoverRebuildStatus>(["Currently Reading", "Paused"]);
+
+/**
+ * The one position gap this evidence may fill on the destination: only an
+ * in-progress book, on a compatible non-audio edition with a reliable page
+ * count, whose destination keeps no position and no dates of its own. Nothing
+ * here may invent history: positions ride undated reads (exoshelf-8sfi.5).
+ */
+export function planPosition(
+  record: HardcoverRebuildEvidenceRecord,
+  entry: HardcoverRebuildDestinationEntry | null,
+  proposedStatus: HardcoverRebuildStatus | null,
+): PositionPlan | null {
+  const percent = record.progressPercent;
+  if (percent === null || !Number.isFinite(percent) || percent <= 0) return null;
+  if (percent >= 100) {
+    return {
+      action: "skip",
+      reason: "ExoShelf doesn’t know the finishing date, so it won’t add this position.",
+    };
+  }
+  if (proposedStatus === null || !POSITION_STATUSES.has(proposedStatus)) {
+    return {
+      action: "skip",
+      reason: "ExoShelf fills positions only for books it suggests as Currently Reading or Paused.",
+    };
+  }
+  if (entry === null) {
+    return {
+      action: "skip",
+      reason: "The book needs to be on Hardcover before ExoShelf can fill a position.",
+    };
+  }
+  const statusBlank = entry.status === null || entry.status.trim() === "";
+  const destinationStatus =
+    entry.status === null || entry.status.trim() === ""
+      ? null
+      : normalizeHardcoverStatus(entry.status);
+  if (!statusBlank && destinationStatus !== "reading" && destinationStatus !== "paused") {
+    return {
+      action: "skip",
+      reason: `Hardcover marks this book as ${entry.status}, so ExoShelf won’t fill the position.`,
+    };
+  }
+  if (entry.reads.length > 1) {
+    return {
+      action: "skip",
+      reason: "Hardcover has several reading sessions for this book, so ExoShelf won’t pick one.",
+    };
+  }
+  const read = entry.reads[0] ?? null;
+  if (read !== null && (read.progressPages !== null || read.progress !== null)) return null;
+  if (read !== null && (read.startedAt !== null || read.finishedAt !== null)) {
+    return {
+      action: "skip",
+      reason:
+        "The blank reading session on Hardcover already has dates, so ExoShelf leaves it alone.",
+    };
+  }
+  if (record.match === null || record.match.facts === null) {
+    return { action: "skip", reason: "ExoShelf can’t tell which edition of this book it matched." };
+  }
+  let factsValue: unknown;
+  try {
+    factsValue = JSON.parse(record.match.facts);
+  } catch {
+    return { action: "skip", reason: "ExoShelf couldn’t read the saved book details." };
+  }
+  const edition = matchedEdition(factsValue, positiveId(record.match.editionId));
+  if (edition === null) {
+    return { action: "skip", reason: "ExoShelf can’t tell which edition of this book it matched." };
+  }
+  if (edition.audio) {
+    return { action: "skip", reason: "Audiobooks have no page position to fill." };
+  }
+  if (edition.pages === null) {
+    return { action: "skip", reason: "ExoShelf can’t tell how long this edition is." };
+  }
+  const readEdition = read === null ? null : positiveId(read.editionId);
+  const entryEdition = positiveId(entry.editionId);
+  if (
+    (entryEdition !== null && readEdition !== null && entryEdition !== readEdition) ||
+    (entryEdition !== null && entryEdition !== edition.id) ||
+    (readEdition !== null && readEdition !== edition.id)
+  ) {
+    return {
+      action: "skip",
+      reason:
+        "Hardcover has a different edition of this book, so ExoShelf won’t fill the position.",
+    };
+  }
+  const page = pageForPercent(percent, edition.pages, false);
+  if (page === null) {
+    return { action: "skip", reason: "ExoShelf can’t tell how long this edition is." };
+  }
+  const userBookId = positiveId(entry.id);
+  if (userBookId === null) {
+    return { action: "skip", reason: "ExoShelf couldn’t use the Hardcover entry for this book." };
+  }
+  return {
+    action: "offer",
+    userBookId,
+    page,
+    mode: read === null ? "new-read" : "existing-read",
   };
 }

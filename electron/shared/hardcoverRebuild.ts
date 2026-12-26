@@ -97,8 +97,22 @@ export function isHardcoverRebuildCancelRequest(
   );
 }
 
+/** Apply approves the summarized changes of one preview; nothing else crosses. */
+export function isHardcoverRebuildApplyRequest(
+  value: unknown,
+): value is HardcoverRebuildApplyRequest {
+  return isHardcoverRebuildCancelRequest(value);
+}
+
 export type HardcoverRebuildAction = "add-entry" | "fill-blank-status" | "preserve" | "exclude";
 export type HardcoverRebuildBlankField = "status" | "rating" | "edition" | "position";
+
+/** One approved position gap: the entry gains one read at `page`, without dates. */
+export interface HardcoverRebuildPositionProposal {
+  userBookId: number;
+  page: number;
+  mode: "new-read" | "existing-read";
+}
 
 export interface HardcoverRebuildItem {
   hardcoverBookId: number | null;
@@ -115,6 +129,8 @@ export interface HardcoverRebuildItem {
   readState: "not-checked" | "no-read" | "blank-position" | "populated-position" | "multiple-reads";
   evidence: string[];
   exclusionReason: string | null;
+  positionProposal: HardcoverRebuildPositionProposal | null;
+  positionSkipReason: string | null;
 }
 
 export type HardcoverRebuildExceptionKind =
@@ -147,13 +163,36 @@ export interface HardcoverRebuildPreview {
     preserved: number;
     excluded: number;
     exceptions: number;
+    positions: number;
   };
   limitations: string[];
 }
 
+export interface HardcoverRebuildApplyRequest {
+  previewId: string;
+}
+
+export type HardcoverRebuildApplyOutcomeKind = "completed" | "skipped" | "failed";
+
+export interface HardcoverRebuildApplyOutcome {
+  hardcoverBookId: number | null;
+  titles: string[];
+  outcome: HardcoverRebuildApplyOutcomeKind;
+  reason: string | null;
+}
+
+export interface HardcoverRebuildApplyResult {
+  completed: number;
+  skipped: number;
+  failed: number;
+  outcomes: HardcoverRebuildApplyOutcome[];
+  retryAvailable: boolean;
+}
+
 export const HARDCOVER_REBUILD_LIMITATIONS = [
   "ExoShelf suggests Currently Reading for books in progress and Read for books you’ve finished. It keeps existing Hardcover statuses.",
-  "This comparison can’t restore your place, ratings, reviews, lists or reading history.",
+  "This comparison can’t restore ratings, reviews, lists or reading history.",
+  "ExoShelf can fill a missing position from this device’s progress. It never adds reading dates.",
   "Changing a status on Hardcover may add reading dates or journal entries.",
   "Signing out can clear saved statuses and details of books you removed. Check missing books before adding them back.",
   "If Hardcover is busy or offline, books we can’t check are marked as skipped.",

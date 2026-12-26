@@ -1,7 +1,10 @@
 import { vi } from "vitest";
 
 import type { HardcoverRebuildDeps } from "../../../electron/main/hardcoverRebuild";
-import type { HardcoverRebuildDestinationEntry } from "../../../electron/shared/hardcoverRebuild";
+import type {
+  HardcoverRebuildDestinationEntry,
+  HardcoverRebuildEvidenceRecord,
+} from "../../../electron/shared/hardcoverRebuild";
 
 export const NOW = "2026-12-24T00:00:00.000Z";
 
@@ -42,12 +45,12 @@ export function evidence(overrides: Record<string, unknown> = {}) {
   };
 }
 
-export function harness(records: ReturnType<typeof evidence>[]) {
+export function harness(records: readonly unknown[]) {
   const readDestination = vi.fn(
     async (_bookId: number): Promise<HardcoverRebuildDestinationEntry[]> => [],
   );
   const deps: HardcoverRebuildDeps = {
-    loadEvidence: vi.fn(async () => records),
+    loadEvidence: vi.fn(async () => records as HardcoverRebuildEvidenceRecord[]),
     verifyDestination: vi.fn(async () => ({
       accountId: 202,
       username: "Elsewhere",
@@ -57,6 +60,8 @@ export function harness(records: ReturnType<typeof evidence>[]) {
     identityEpoch: () => 7,
     destinationActive: vi.fn(async () => true),
     readDestination,
+    insertUndatedRead: vi.fn(async (userBookId: number) => userBookId),
+    fillReadPosition: vi.fn(async () => undefined),
     newPreviewId: () => "preview-1",
   };
   return { deps, readDestination };
