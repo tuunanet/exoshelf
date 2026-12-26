@@ -11,20 +11,18 @@ import { normalizeHardcoverStatus } from "../shared/hardcoverStatus";
 import { HardcoverRequestError } from "./hardcoverClient";
 import {
   classifyEvidence,
+  destinationRemoval,
   parseCachedEntry,
   planPosition,
   positiveId,
 } from "./hardcoverRebuildProjection";
 import { proposedStatusFor } from "./hardcoverRebuildSource";
+import type { CreateEntryInput } from "./hardcoverRebuildWrites";
 
 export interface HardcoverRebuildApplyDeps {
   loadEvidence(): Promise<HardcoverRebuildEvidenceRecord[]>;
   readDestination(bookId: number): Promise<HardcoverRebuildDestinationEntry[]>;
-  createEntry(input: {
-    bookId: number;
-    statusId: number;
-    editionId: number | null;
-  }): Promise<number>;
+  createEntry(input: CreateEntryInput): Promise<number>;
   updateEntryStatus(userBookId: number, statusId: number): Promise<void>;
   clearReadDates(readId: number): Promise<void>;
   insertUndatedRead(userBookId: number): Promise<number>;
@@ -50,7 +48,9 @@ const UNCHANGED_SINCE = "This book changed since the comparison.";
 const LOOKUP_FAILED = "Couldn’t check this book on Hardcover. Try again later.";
 const DATED_SINCE =
   "Hardcover has reading dates ExoShelf didn’t approve, so it left this book alone.";
-const DATE_CLEAR_FAILED = "Hardcover added a reading date ExoShelf couldn’t clear.";
+const DATE_CLEAR_FAILED =
+  "Hardcover added a reading date ExoShelf couldn’t clear. Retry before closing this comparison.";
+const REMOVED_ON_PURPOSE = "You may have removed this book from Hardcover on purpose.";
 const UNCONFIRMED = "Hardcover didn’t confirm this change.";
 const ENTRY_CREATED = "The entry was added to Hardcover.";
 const ENTRY_ALREADY = "The entry was already on Hardcover.";
@@ -84,11 +84,26 @@ function hasChange(item: HardcoverRebuildItem, kind: HardcoverRebuildChangeKind)
   return kind === "entry" ? item.action === "add-entry" : item.action === "fill-blank-status";
 }
 
-function datedIds(entry: HardcoverRebuildDestinationEntry | null): Set<number> {
-  const ids = new Set<number>();
+/** The readback that confirms one entry after a write or on a retry. */
+function confirmEntry(
+  rows: HardcoverRebuildDestinationEntry[],
+  entryId: number | null,
+): HardcoverRebuildDestinationEntry | null {
+  return (
+    rows.find((candidate) => positiveId(candidate.id) === entryId) ??
+    (rows.length === 1 ? (rows[0] ?? null) : null)
+  );
+}
+
+/** Dated reads outside the approved history: never ExoShelf's to keep. */
+function unapprovedDates(
+  entry: HardcoverRebuildDestinationEntry | null,
+  approvedDated: Set<number>,
+): number[] {
+  const ids: number[] = [];
   for (const read of entry?.reads ?? []) {
-    const id = positiveId(read.id);
-    if (id !== null && isDated(read)) ids.add(id);
+    const readId = positiveId(read.id);
+    if (readId !== null && isDated(read) && !approvedDated.has(readId)) ids.push(readId);
   }
   return ids;
 }
@@ -171,8 +186,7 @@ export async function runApply(
       continue;
     }
 
-    // A clear a previous run could not finish comes off the retry list first:
-    // those dates are ours by construction, whatever else changed since.
+    // A clear a previous run could not finish is ours by construction.
     const dirty = dirtyReads.get(bookId) ?? [];
     if (dirty.length > 0) {
       let clearFailed = false;
@@ -225,17 +239,15 @@ export async function runApply(
     }
 
     /**
-     * Clear every dated read outside the approved history: whatever a status
-     * write of ours dated (this run or a lost response), never the dates the
-     * comparison already saw. Returns false when a clear could not finish.
+     * Clear every dated read outside the approved history: the reads a status
+     * write of ours just dated, never the dates the comparison already saw.
+     * Returns false when a clear could not finish.
      */
     const clearUnapprovedDates = async (
       entry: HardcoverRebuildDestinationEntry | null,
     ): Promise<boolean> => {
       const leftovers: number[] = [];
-      for (const read of entry?.reads ?? []) {
-        const readId = positiveId(read.id);
-        if (readId === null || !isDated(read) || approvedDated.has(readId)) continue;
+      for (const readId of unapprovedDates(entry, approvedDated)) {
         try {
           await deps.clearReadDates(readId);
         } catch {
@@ -247,6 +259,23 @@ export async function runApply(
         return false;
       }
       return true;
+    };
+    /**
+     * A write whose response was lost may still have dated a read. That date
+     * is ours by construction, so it is recorded for the next run to clear
+     * first; without a readback it stays unattributable and the retry refuses
+     * to touch it.
+     */
+    const attributeLostWriteDates = async (entryId: number | null) => {
+      try {
+        const rows = await deps.readDestination(bookId);
+        const lost = unapprovedDates(confirmEntry(rows, entryId), approvedDated);
+        if (lost.length > 0) {
+          dirtyReads.set(bookId, [...(dirtyReads.get(bookId) ?? []), ...lost]);
+        }
+      } catch {
+        // The retry's readback-dedupe reports the date instead of guessing.
+      }
     };
     const onWriteError = async (error: unknown) => {
       if (isAuthLoss(error)) {
@@ -267,11 +296,18 @@ export async function runApply(
       const statusId = item.statusProposal.statusId;
       const editionId = positiveId(item.editionId);
       if (preEntry === null) {
+        if (destinationRemoval(parsedCached, destination.accountId) !== false) {
+          set("entry", "skipped", REMOVED_ON_PURPOSE);
+          if (positionChange) set("position", "skipped", POSITION_NEEDS_ENTRY);
+          flush();
+          continue;
+        }
         try {
           resolvedEntryId = await deps.createEntry({ bookId, statusId, editionId });
         } catch (error) {
           set("entry", "failed", ENTRY_FAILED);
           if (positionChange) set("position", "skipped", POSITION_NEEDS_ENTRY);
+          await attributeLostWriteDates(null);
           await onWriteError(error);
           flush();
           continue;
@@ -282,12 +318,11 @@ export async function runApply(
         } catch {
           set("entry", "failed", UNCONFIRMED);
           if (positionChange) set("position", "skipped", LOOKUP_FAILED);
+          await attributeLostWriteDates(resolvedEntryId);
           flush();
           continue;
         }
-        workingEntry =
-          post.find((candidate) => positiveId(candidate.id) === resolvedEntryId) ??
-          (post.length === 1 ? (post[0] ?? null) : null);
+        workingEntry = confirmEntry(post, resolvedEntryId);
         if (workingEntry === null) {
           set("entry", "failed", UNCONFIRMED);
           if (positionChange) set("position", "skipped", LOOKUP_FAILED);
@@ -309,10 +344,11 @@ export async function runApply(
           continue;
         }
         resolvedEntryId = positiveId(preEntry.id);
-        if (await clearUnapprovedDates(preEntry)) {
-          set("entry", "completed", ENTRY_ALREADY);
+        // Dates ExoShelf cannot attribute to its own write are real history.
+        if (unapprovedDates(preEntry, approvedDated).length > 0) {
+          set("entry", "skipped", DATED_SINCE);
         } else {
-          set("entry", "failed", DATE_CLEAR_FAILED);
+          set("entry", "completed", ENTRY_ALREADY);
         }
       }
     }
@@ -371,22 +407,21 @@ export async function runApply(
         if (current !== null && current !== approvedStatus) {
           finish("skipped", UNCHANGED_SINCE);
         } else if (current !== null) {
-          // The status already matches the approved state: a lost response
-          // from an earlier run, so only outstanding date cleanup is left.
-          if (await clearUnapprovedDates(preEntry)) {
-            finish("completed", STATUS_ALREADY);
+          // Dates ExoShelf cannot attribute to its own write are real history.
+          if (unapprovedDates(preEntry, approvedDated).length > 0) {
+            finish("skipped", DATED_SINCE);
           } else {
-            finish("failed", DATE_CLEAR_FAILED);
+            finish("completed", STATUS_ALREADY);
           }
-        } else if ([...datedIds(preEntry)].some((id) => !approvedDated.has(id))) {
-          // Someone dated reads between the comparison and this write; their
-          // history is not ExoShelf's to clear, so the status stays manual.
+        } else if (unapprovedDates(preEntry, approvedDated).length > 0) {
+          // Someone dated reads meanwhile; their history stays untouched.
           finish("skipped", DATED_SINCE);
         } else {
           try {
             await deps.updateEntryStatus(approvedId, approved.statusId);
           } catch (error) {
             finish("failed", STATUS_FAILED);
+            await attributeLostWriteDates(entryId);
             await onWriteError(error);
             flush();
             continue;
@@ -396,12 +431,11 @@ export async function runApply(
             post = await deps.readDestination(bookId);
           } catch {
             finish("failed", UNCONFIRMED);
+            await attributeLostWriteDates(entryId);
             flush();
             continue;
           }
-          const postEntry =
-            post.find((candidate) => positiveId(candidate.id) === entryId) ??
-            (post.length === 1 ? (post[0] ?? null) : null);
+          const postEntry = confirmEntry(post, entryId);
           if (postEntry === null) {
             finish("failed", UNCONFIRMED);
           } else if (await clearUnapprovedDates(postEntry)) {
@@ -424,8 +458,7 @@ export async function runApply(
     skipped,
     failed,
     outcomes,
-    // Anything still outstanding keeps a retry path: a stopped run may have
-    // left approved gaps, and a failed clear is fixable without a new preview.
+    // Anything outstanding keeps a retry path without a new preview.
     retryAvailable: failed > 0 || stopped !== null,
   };
 }

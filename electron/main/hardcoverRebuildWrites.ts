@@ -71,10 +71,13 @@ export async function fillReadPosition(
  * approved status and the matched edition ride the same insert, so a lost
  * response can still leave the entry exactly as approved for a retry to find.
  */
-export async function createEntry(
-  graphql: Graphql,
-  input: { bookId: number; statusId: number; editionId: number | null },
-): Promise<number> {
+export interface CreateEntryInput {
+  bookId: number;
+  statusId: number;
+  editionId: number | null;
+}
+
+export async function createEntry(graphql: Graphql, input: CreateEntryInput): Promise<number> {
   const object: Record<string, unknown> = {
     book_id: input.bookId,
     status_id: input.statusId,

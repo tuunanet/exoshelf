@@ -10,8 +10,10 @@ import {
   localSnapshot,
   mutationCount,
   mutationVariables,
+  scratchDatabase,
   setDeviceBinding,
 } from "../setup/hardcoverRebuild.js";
+import { seededBookTitles } from "../setup/fixtures.js";
 import {
   applyScenario,
   expectNoDateValues,
@@ -24,6 +26,7 @@ import {
   readsOf,
   seedEvidence,
   seedSyncChoice,
+  STAMP,
 } from "../setup/hardcoverRebuildApply.js";
 
 test.describe("Hardcover recovery apply (exoshelf-8sfi.4/.5)", () => {
@@ -97,8 +100,7 @@ test.describe("Hardcover recovery apply (exoshelf-8sfi.4/.5)", () => {
     expect(createdReads[0]).toMatchObject({ progressPages: 120 });
     expectUndated(createdReads);
 
-    // The status was restored and the position filled in place; the read the
-    // status write dated is gone again.
+    // The status was restored and the position filled; the dated read is gone.
     const first = readsOf(server, 5101);
     expect(first.filter((read) => read.progressPages === 60)).toHaveLength(1);
     expectUndated(first);
@@ -124,7 +126,7 @@ test.describe("Hardcover recovery apply (exoshelf-8sfi.4/.5)", () => {
     expect(localSnapshot()).toBe(localBefore);
   });
 
-  test("skips a book that changed on Hardcover and keeps a second run quiet", async ({
+  test("skips books that changed on Hardcover and keeps a second run quiet", async ({
     page,
     hardcoverServer,
   }) => {
@@ -135,20 +137,38 @@ test.describe("Hardcover recovery apply (exoshelf-8sfi.4/.5)", () => {
       { timeout: 30000 },
     );
 
-    // Someone saves a position on Hardcover between the comparison and the approval.
+    // Someone saves a position on Hardcover between the comparison and the
+    // approval, and a removal marker lands for the book ExoShelf would add.
     const live = server.state.userBookForAccount(101, FLAKY_BOOK_ID);
     if (!live?.reads[0]) throw new Error("fixture read not found");
     live.reads[0].progressPages = 999;
+    const missing = (await libraryBooks(page)).find(
+      (book) => book.title === seededBookTitles.longTitlePdf,
+    );
+    if (!missing) throw new Error("seeded book not found");
+    const db = scratchDatabase();
+    db.prepare(
+      "INSERT INTO provider_user_book_cache (book_uid, provider, account_id, user_book, updated_at) VALUES (?, 'hardcover', 101, ?, ?)",
+    ).run(
+      missing.bookUid,
+      JSON.stringify({ hardcoverBookId: MISSING_BOOK_ID, removedOnSite: true }),
+      STAMP,
+    );
+    db.close();
 
     await page.getByTestId("hardcover-rebuild-apply").click();
-    await expect(page.getByTestId("hardcover-rebuild-apply-totals")).toContainText("Completed: 5", {
+    await expect(page.getByTestId("hardcover-rebuild-apply-totals")).toContainText("Completed: 3", {
       timeout: 30000,
     });
-    await expect(page.getByTestId("hardcover-rebuild-apply-totals")).toContainText("Skipped: 1");
+    await expect(page.getByTestId("hardcover-rebuild-apply-totals")).toContainText("Skipped: 3");
     await expect(page.getByText("This book changed since the comparison.")).toBeVisible();
+    await expect(
+      page.getByText("You may have removed this book from Hardcover on purpose."),
+    ).toBeVisible();
     expect(readsOf(server, 5106)).toEqual([
       expect.objectContaining({ id: 8003, progressPages: 999 }),
     ]);
+    expect(server.state.userBooksOf(101).some((row) => row.bookId === MISSING_BOOK_ID)).toBe(false);
     expect(mutationVariables(server).join("\n")).not.toMatch(/"id":8003/);
     expectNoDateValues(server);
 

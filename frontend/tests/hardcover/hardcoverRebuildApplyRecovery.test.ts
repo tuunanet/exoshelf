@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import { HardcoverRebuildPlanner } from "../../../electron/main/hardcoverRebuild";
 import type {
@@ -210,5 +210,104 @@ describe("HardcoverRebuildPlanner.apply entry and status recovery", () => {
     expect(reads.find((read) => read.id === 7001)).toMatchObject({ progressPages: 240 });
     expect(reads.every(undated)).toBe(true);
     expect(result.outcomes.map((outcome) => outcome.change)).toEqual(["status", "position"]);
+  });
+
+  it("does not re-add a book the reader may have removed on purpose", async () => {
+    const remote = new Map<number, HardcoverRebuildDestinationEntry[]>([[101, []]]);
+    const { deps, createEntry } = applyHarness([recordFor(101)], remote);
+    const planner = new HardcoverRebuildPlanner(deps);
+    const preview = await planner.preview({});
+
+    // A removal marker lands between the comparison and the approval.
+    deps.loadEvidence = vi.fn(async () => [
+      recordFor(101, {
+        cachedEntries: [
+          {
+            accountId: 202,
+            userBook: JSON.stringify({ hardcoverBookId: 101, removedOnSite: true }),
+            updatedAt: NOW,
+          },
+        ],
+      }),
+    ]);
+
+    const result = await planner.apply(preview.previewId);
+
+    expect(createEntry).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ completed: 0, skipped: 2, failed: 0, retryAvailable: false });
+    expect(result.outcomes[0]?.reason).toMatch(/removed/i);
+  });
+
+  it("skips a status someone restored with dates ExoShelf cannot attribute", async () => {
+    const remote = new Map([[101, [entry(101, 5001, { reads: [fakeRead(7001)] })]]]);
+    const { deps, updateEntryStatus, clearReadDates } = applyHarness([recordFor(101)], remote);
+    const planner = new HardcoverRebuildPlanner(deps);
+    const preview = await planner.preview({});
+
+    // Someone marks the book on Hardcover by hand; their read carries a date.
+    const live = remote.get(101)?.[0];
+    if (live === undefined) throw new Error("fixture entry not found");
+    live.status = "Currently Reading";
+    live.reads.push(fakeRead(7002, { startedAt: "2026-12-26" }));
+
+    const result = await planner.apply(preview.previewId);
+
+    expect(updateEntryStatus).not.toHaveBeenCalled();
+    expect(clearReadDates).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ completed: 0, skipped: 2 });
+    expect(result.outcomes[0]).toMatchObject({ change: "status", outcome: "skipped" });
+    expect(result.outcomes[0]?.reason).toMatch(/date/i);
+    expect(live.reads.find((read) => read.id === 7002)?.startedAt).toBe("2026-12-26");
+  });
+
+  it("remembers the dated read behind a lost status write and clears it on retry", async () => {
+    const remote = new Map([[101, [entry(101, 5001, { reads: [fakeRead(7001)] })]]]);
+    const { deps, updateEntryStatus, clearReadDates } = applyHarness([recordFor(101)], remote);
+    const landedWrite = updateEntryStatus.getMockImplementation()!;
+    updateEntryStatus.mockImplementationOnce(async (userBookId, statusId) => {
+      await landedWrite(userBookId, statusId);
+      throw new Error("Hardcover returned no data");
+    });
+    const planner = new HardcoverRebuildPlanner(deps);
+    const preview = await planner.preview({});
+
+    const first = await planner.apply(preview.previewId);
+
+    expect(first).toMatchObject({ failed: 1, retryAvailable: true });
+    expect(first.outcomes[0]?.reason).toMatch(/status/i);
+
+    const second = await planner.apply(preview.previewId);
+
+    expect(second).toMatchObject({ completed: 2, failed: 0, retryAvailable: false });
+    // The retry clears the date the lost response left, then counts the
+    // status as already done instead of writing it again.
+    expect(clearReadDates).toHaveBeenCalledWith(7100);
+    expect(updateEntryStatus).toHaveBeenCalledTimes(1);
+    expect((remote.get(101)?.[0]?.reads ?? []).every(undated)).toBe(true);
+  });
+
+  it("remembers the dated read behind a lost insert response and clears it on retry", async () => {
+    const remote = new Map<number, HardcoverRebuildDestinationEntry[]>([[101, []]]);
+    const { deps, createEntry, clearReadDates } = applyHarness([recordFor(101)], remote);
+    const landedCreate = createEntry.getMockImplementation()!;
+    createEntry.mockImplementationOnce(async (input) => {
+      await landedCreate(input);
+      // The live server may date a read behind the insert's status.
+      remote.get(101)?.[0]?.reads.push(fakeRead(7150, { startedAt: "2026-12-27" }));
+      throw new Error("Hardcover returned no data");
+    });
+    const planner = new HardcoverRebuildPlanner(deps);
+    const preview = await planner.preview({});
+
+    const first = await planner.apply(preview.previewId);
+
+    expect(first).toMatchObject({ failed: 1, retryAvailable: true });
+
+    const second = await planner.apply(preview.previewId);
+
+    expect(second).toMatchObject({ completed: 2, failed: 0, retryAvailable: false });
+    expect(clearReadDates).toHaveBeenCalledWith(7150);
+    expect(createEntry).toHaveBeenCalledTimes(1);
+    expect((remote.get(101)?.[0]?.reads ?? []).every(undated)).toBe(true);
   });
 });
