@@ -7,7 +7,6 @@ import type {
   HardcoverRebuildPreview,
 } from "../shared/hardcoverRebuild";
 import {
-  ACCOUNT_CHANGED,
   CHANGE_ORDER,
   DATE_CLEAR_FAILED,
   LOOKUP_FAILED,
@@ -19,6 +18,7 @@ import {
   hasChange,
   itemOutcomes,
   retryAfterOf,
+  stopReason,
   type ApplyItemContext,
   type HardcoverRebuildApplyDeps,
   type ItemOutcomes,
@@ -94,8 +94,8 @@ export async function runApply(
     if (run.stopped !== null) break;
     try {
       await run.ensureCurrent();
-    } catch {
-      run.stopped = ACCOUNT_CHANGED;
+    } catch (error) {
+      run.stopped = stopReason(error);
       break;
     }
     await clearPendingDirtyReads(options.deps, options.dirtyReads, bookId);
@@ -144,8 +144,8 @@ async function applyItem(run: ApplyRun, item: HardcoverRebuildItem): Promise<voi
   }
   try {
     await run.ensureCurrent();
-  } catch {
-    run.stopped = ACCOUNT_CHANGED;
+  } catch (error) {
+    run.stopped = stopReason(error);
     results.skipAll(run.stopped);
     results.flush();
     return;

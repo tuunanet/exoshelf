@@ -81,6 +81,7 @@ class TrackedDirtyReads extends Map<number, number[]> {
  */
 export class HardcoverRecoveryEngine {
   private running: Promise<void> | null = null;
+  private kickPending = false;
   private retryTimer: unknown = null;
   private attempt = 0;
   private dirtyAccountId: number | null = null;
@@ -119,13 +120,26 @@ export class HardcoverRecoveryEngine {
   }
 
   private kick(): void {
-    if (this.running !== null) return;
+    if (this.running !== null) {
+      // A change during a pass (the startup probe re-stamp invalidates the
+      // plan) settles as a re-run; the dedupe keeps finished writes single.
+      this.kickPending = true;
+      return;
+    }
     this.cancelRetry();
     this.attempt = 0;
-    this.running = this.runPass()
+    this.launch();
+  }
+
+  private launch(onlyBooks?: ReadonlySet<number>): void {
+    this.running = this.runPass(onlyBooks)
       .catch(() => undefined)
       .finally(() => {
         this.running = null;
+        if (this.kickPending) {
+          this.kickPending = false;
+          this.kick();
+        }
       });
   }
 
@@ -182,11 +196,7 @@ export class HardcoverRecoveryEngine {
     this.retryTimer = this.deps.setTimer(() => {
       this.retryTimer = null;
       if (this.running === null) {
-        this.running = this.runPass(gaps)
-          .catch(() => undefined)
-          .finally(() => {
-            this.running = null;
-          });
+        this.launch(gaps);
       }
     }, delay);
   }

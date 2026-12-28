@@ -254,6 +254,26 @@ describe("Hardcover recovery engine", () => {
     expect(off.apply).not.toHaveBeenCalled();
   });
 
+  it("a settings change during a pass re-runs once the pass settles", async () => {
+    const { engine, apply, preview } = harness();
+    let fired = false;
+    apply.mockImplementation(() => {
+      if (!fired) {
+        fired = true;
+        engine.handleEvent("hardcover-settings-changed");
+      }
+      return Promise.resolve(resultOf());
+    });
+    await engine.grant();
+    await flush();
+    await flush();
+
+    // The change killed this pass's plan; the queued kick re-runs it and the
+    // readback dedupe keeps the finished writes single.
+    expect(preview).toHaveBeenCalledTimes(2);
+    expect(apply).toHaveBeenCalledTimes(2);
+  });
+
   it("hands the run the loaded write-then-clear debt and persists changes", async () => {
     const { engine, apply, loadDirtyReads, saveDirtyReads } = harness();
     loadDirtyReads.mockResolvedValue({ 55: [11] });

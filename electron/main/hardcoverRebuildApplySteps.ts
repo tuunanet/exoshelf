@@ -66,6 +66,11 @@ export interface ItemOutcomes {
 export const CHANGE_ORDER: HardcoverRebuildChangeKind[] = ["entry", "status", "position"];
 
 export const ACCOUNT_CHANGED = "Your Hardcover account changed. Compare again.";
+
+/** The stop reason one thrown guard carries, or the account-change default. */
+export function stopReason(error: unknown): string {
+  return error instanceof Error && error.message !== "" ? error.message : ACCOUNT_CHANGED;
+}
 export const UNCHANGED_SINCE = "This book changed since the comparison.";
 export const LOOKUP_FAILED = "Couldn’t check this book on Hardcover. Try again later.";
 export const DATE_CLEAR_FAILED =
@@ -237,8 +242,8 @@ async function onWriteError(ctx: ApplyItemContext, error: unknown): Promise<void
   }
   try {
     await ctx.ensureCurrent();
-  } catch {
-    ctx.stop(ACCOUNT_CHANGED);
+  } catch (error) {
+    ctx.stop(stopReason(error));
   }
 }
 
