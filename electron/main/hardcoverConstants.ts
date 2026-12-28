@@ -168,7 +168,28 @@ export const HARDCOVER_COMPARE_QUERY = `query HardcoverComparison($id: Int!) {
 
 export const READER_USER_BOOK_QUERY = `query ReaderUserBook($bookId: Int!) { me { user_books(where: { book_id: { _eq: $bookId } }, limit: 1) { id edition_id rating user_book_status { status slug } user_book_reads(where: { finished_at: { _is_null: true } }, order_by: { id: desc }, limit: 1) { id progress progress_pages edition_id started_at edition { id pages edition_format reading_format_id audio_seconds } } } } }`;
 
-export const REBUILD_DESTINATION_QUERY = `query RebuildDestination($bookId: Int!) { me { user_books(where: { book_id: { _eq: $bookId } }) { id book_id edition_id rating user_book_status { status slug } user_book_reads(order_by: { id: desc }) { id progress progress_pages edition_id started_at finished_at } } } }`;
+/** The entry fields both destination reads select; same fields per alias. */
+const REBUILD_DESTINATION_FIELDS =
+  "id book_id edition_id rating user_book_status { status slug } user_book_reads(order_by: { id: desc }) { id progress progress_pages edition_id started_at finished_at }";
+
+export const REBUILD_DESTINATION_QUERY = `query RebuildDestination($bookId: Int!) { me { user_books(where: { book_id: { _eq: $bookId } }) { ${REBUILD_DESTINATION_FIELDS} } } }`;
+
+/** Destination lookups batched per aliased request (exoshelf-8sfi.6.2). */
+export const REBUILD_DESTINATION_BATCH_SIZE = 25;
+
+/**
+ * One request carries up to REBUILD_DESTINATION_BATCH_SIZE aliased lookups,
+ * `b0`..`bN` under a single `me`; variables `b0`..`bN` hold the book ids.
+ */
+export function buildRebuildDestinationsQuery(count: number): string {
+  const variables = Array.from({ length: count }, (_, index) => `$b${index}: Int!`).join(", ");
+  const aliases = Array.from(
+    { length: count },
+    (_, index) =>
+      `b${index}: user_books(where: { book_id: { _eq: $b${index} } }) { ${REBUILD_DESTINATION_FIELDS} }`,
+  ).join(" ");
+  return `query RebuildDestinations(${variables}) { me { ${aliases} } }`;
+}
 
 /** Read display read with the open read row, used by the section and progress sync. */
 export const READER_PROGRESS_QUERY = `query ReaderProgress($bookId: Int!) {

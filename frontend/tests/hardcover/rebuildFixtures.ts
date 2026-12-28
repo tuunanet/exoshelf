@@ -1,6 +1,7 @@
 import { vi } from "vitest";
 
 import type { HardcoverRebuildDeps } from "../../../electron/main/hardcoverRebuild";
+import type { HardcoverRebuildDestinationResult } from "../../../electron/main/hardcoverRebuildBatch";
 import type {
   HardcoverRebuildDestinationEntry,
   HardcoverRebuildDestinationRead,
@@ -69,6 +70,19 @@ export function harness(records: readonly unknown[]) {
     identityEpoch: () => 7,
     destinationActive: vi.fn(async () => true),
     readDestination,
+    // Batched reads adapt to the per-book mock so tests keep driving reads
+    // one book at a time; `this` picks up any per-book override.
+    async readDestinations(bookIds) {
+      const outcomes = new Map<number, HardcoverRebuildDestinationResult>();
+      for (const bookId of bookIds) {
+        try {
+          outcomes.set(bookId, { ok: true, entries: await this.readDestination(bookId) });
+        } catch (error) {
+          outcomes.set(bookId, { ok: false, error });
+        }
+      }
+      return outcomes;
+    },
     createEntry: vi.fn(async () => 5201),
     updateEntryStatus: vi.fn(async () => undefined),
     clearReadDates: vi.fn(async () => undefined),

@@ -214,7 +214,7 @@ test.describe("Hardcover rebuild preview (exoshelf-8sfi.3)", () => {
     hardcoverServer,
   }) => {
     const server = hardcoverServer!;
-    server.failNextOperation("RebuildDestination", FAILED_BOOK_ID);
+    server.failNextOperation("RebuildDestinations", FAILED_BOOK_ID);
     const localBefore = localSnapshot();
     const remoteBefore = remoteSnapshot(server);
 
@@ -342,10 +342,10 @@ test.describe("Hardcover rebuild preview (exoshelf-8sfi.3)", () => {
     hardcoverServer,
   }) => {
     const server = hardcoverServer!;
-    const releaseLookup = server.delayOperation("RebuildDestination");
+    const releaseLookup = server.delayOperation("RebuildDestinations");
     await page.getByTestId("hardcover-rebuild-open").click();
     await expect
-      .poll(() => server.graphqlBodies("RebuildDestination").length, { timeout: 30000 })
+      .poll(() => server.graphqlBodies("RebuildDestinations").length, { timeout: 30000 })
       .toBeGreaterThan(0);
 
     // The preview is a modal above settings: Radix marks the settings surface
