@@ -1,6 +1,5 @@
 import type { GraphqlReply } from "./fakeHardcoverServer";
 import {
-  FIXTURE_STATUS_BY_ID,
   asRecord,
   hasOwn,
   normalizeBook,
@@ -14,6 +13,7 @@ import {
   type NormalizedRead,
   type NormalizedUserBook,
 } from "./fixtureModel";
+import { bookRow as buildBookRow, mutationUserBook, readerRows, rebuildRows } from "./fixtureRows";
 
 export type {
   HardcoverFixtureAccount,
@@ -180,124 +180,6 @@ export class HardcoverFixtureState {
     account.userBooks = account.userBooks.filter((userBook) => userBook.bookId !== bookId);
   }
 
-  private bookRow(book: NormalizedBook, baseUrl: string): Record<string, unknown> {
-    const coverUrl = book.cover === null ? null : `${baseUrl}/covers/${book.cover}`;
-    return {
-      id: book.id,
-      title: book.title,
-      subtitle: book.subtitle,
-      description: book.description,
-      slug: book.slug,
-      release_year: book.releaseYear,
-      release_date: book.releaseDate,
-      rating: book.rating,
-      ratings_count: book.ratingsCount,
-      cached_tags: { Genre: book.genres },
-      image: coverUrl === null ? null : { url: coverUrl },
-      cached_image: coverUrl === null ? null : { url: coverUrl },
-      contributions: book.authors.map((name) => ({
-        contribution: "Author",
-        author: { name },
-      })),
-      book_series: book.series
-        ? [{ position: book.series.position, series: { name: book.series.name } }]
-        : [],
-      featured_book_series: book.series
-        ? { position: book.series.position, series: { name: book.series.name } }
-        : null,
-      editions: book.editions.map((edition) => ({
-        id: edition.id,
-        edition_format: edition.format,
-        reading_format_id: edition.readingFormatId,
-        audio_seconds: edition.audioSeconds,
-        pages: edition.pages,
-        release_year: edition.releaseYear,
-        isbn_10: edition.isbn10,
-        isbn_13: edition.isbn13,
-        subtitle: edition.subtitle,
-        release_date: edition.releaseDate,
-        language: edition.language,
-        users_read_count: edition.usersReadCount,
-        publisher: edition.publisher === null ? null : { name: edition.publisher },
-      })),
-    };
-  }
-
-  private statusFields(statusId: number | null): { status: string; slug: string } | null {
-    if (statusId === null) return null;
-    const definition = FIXTURE_STATUS_BY_ID[statusId];
-    return definition ? { status: definition.label, slug: definition.slug } : null;
-  }
-
-  private mutationUserBook(userBook: NormalizedUserBook): Record<string, unknown> {
-    return {
-      id: userBook.id,
-      edition_id: userBook.editionId,
-      rating: userBook.rating,
-      user_book_status: this.statusFields(userBook.statusId),
-    };
-  }
-
-  private readRow(book: NormalizedBook | undefined, read: NormalizedRead): Record<string, unknown> {
-    const editionId = read.editionId;
-    const edition =
-      editionId === null
-        ? undefined
-        : book?.editions.find((candidate) => candidate.id === editionId);
-    return {
-      id: read.id,
-      progress: read.progress,
-      progress_pages: read.progressPages,
-      edition_id: editionId,
-      started_at: read.startedAt,
-      finished_at: read.finishedAt,
-      edition:
-        edition === undefined
-          ? null
-          : {
-              id: edition.id,
-              pages: edition.pages,
-              edition_format: edition.format,
-              reading_format_id: edition.readingFormatId,
-              audio_seconds: edition.audioSeconds,
-            },
-    };
-  }
-
-  private readerRows(accountId: number, bookId: number): Record<string, unknown>[] {
-    const book = this.books.find((candidate) => candidate.id === bookId);
-    return this.account(accountId)
-      .userBooks.filter((userBook) => userBook.bookId === bookId)
-      .map((userBook) => {
-        const openRead = [...userBook.reads]
-          .filter((read) => read.finishedAt === null)
-          .sort((left, right) => right.id - left.id)[0];
-        return {
-          id: userBook.id,
-          edition_id: userBook.editionId ?? openRead?.editionId ?? null,
-          rating: userBook.rating,
-          user_book_status: this.statusFields(userBook.statusId),
-          user_book_reads: openRead ? [this.readRow(book, openRead)] : [],
-        };
-      });
-  }
-
-  private rebuildRows(accountId: number, bookId: number): Record<string, unknown>[] {
-    const book = this.books.find((candidate) => candidate.id === bookId);
-    return this.account(accountId)
-      .userBooks.filter((userBook) => userBook.bookId === bookId)
-      .map((userBook) => ({
-        id: userBook.id,
-        book_id: userBook.bookId,
-        edition_id: userBook.editionId,
-        rating: userBook.rating,
-        user_book_status: this.statusFields(userBook.statusId),
-        user_book_reads: [...userBook.reads]
-          .sort((left, right) => right.id - left.id)
-          .map((read) => this.readRow(book, read)),
-      }));
-  }
-
   private insertUserBook(object: Record<string, unknown>): Record<string, unknown> {
     const bookId = numberOrNull(object.book_id);
     if (bookId === null || !this.books.some((book) => book.id === bookId)) {
@@ -312,7 +194,7 @@ export class HardcoverFixtureState {
       reads: [],
     };
     this.activeAccount().userBooks.push(userBook);
-    return { error: null, id: userBook.id, user_book: this.mutationUserBook(userBook) };
+    return { error: null, id: userBook.id, user_book: mutationUserBook(userBook) };
   }
 
   private updateUserBook(
@@ -324,10 +206,35 @@ export class HardcoverFixtureState {
         ? undefined
         : this.activeAccount().userBooks.find((candidate) => candidate.id === id);
     if (userBook === undefined) return { error: "user book not found", id: null, user_book: null };
-    if (hasOwn(object, "status_id")) userBook.statusId = numberOrNull(object.status_id);
+    if (hasOwn(object, "status_id")) {
+      userBook.statusId = numberOrNull(object.status_id);
+      if (userBook.statusId !== null) this.dateNewRead(userBook);
+    }
     if (hasOwn(object, "rating")) userBook.rating = numberOrNull(object.rating);
     if (hasOwn(object, "edition_id")) userBook.editionId = numberOrNull(object.edition_id);
-    return { error: null, id: userBook.id, user_book: this.mutationUserBook(userBook) };
+    return { error: null, id: userBook.id, user_book: mutationUserBook(userBook) };
+  }
+
+  /**
+   * The live server dates a read whenever a status write lands (probed
+   * 2026-12-26): it always creates a new read — started today, or finished
+   * today with the edition page count stamped for Read — and never adopts an
+   * existing read. ExoShelf's approved status recovery clears these dates
+   * right after the write.
+   */
+  private dateNewRead(userBook: NormalizedUserBook): void {
+    const book = this.books.find((candidate) => candidate.id === userBook.bookId);
+    const edition = book?.editions.find((candidate) => candidate.id === userBook.editionId);
+    const today = new Date().toISOString().slice(0, 10);
+    const finished = userBook.statusId === 3;
+    userBook.reads.push({
+      id: this.nextReadId++,
+      editionId: userBook.editionId,
+      progress: null,
+      progressPages: finished ? (edition?.pages ?? null) : null,
+      startedAt: finished ? null : today,
+      finishedAt: finished ? today : null,
+    });
   }
 
   private insertRead(
@@ -356,6 +263,7 @@ export class HardcoverFixtureState {
       user_book_read: {
         id: read.id,
         progress_pages: read.progressPages,
+        started_at: read.startedAt,
         finished_at: read.finishedAt,
       },
     };
@@ -378,6 +286,7 @@ export class HardcoverFixtureState {
         user_book_read: {
           id: read.id,
           progress_pages: read.progressPages,
+          started_at: read.startedAt,
           finished_at: read.finishedAt,
         },
       };
@@ -392,7 +301,7 @@ export class HardcoverFixtureState {
     const query = request.query ?? "";
     const variables = request.variables ?? {};
     const operation = operationOf(query);
-    const bookRow = (book: NormalizedBook) => this.bookRow(book, baseUrl);
+    const bookRow = (book: NormalizedBook) => buildBookRow(book, baseUrl);
     switch (operation) {
       case "Me":
       case "RebuildIdentity":
@@ -451,7 +360,10 @@ export class HardcoverFixtureState {
         return ok({
           me: [
             {
-              user_books: bookId === null ? [] : this.readerRows(this.activeAccountId, bookId),
+              user_books:
+                bookId === null
+                  ? []
+                  : readerRows(this.books, this.activeAccount().userBooks, bookId),
             },
           ],
         });
@@ -461,7 +373,10 @@ export class HardcoverFixtureState {
         return ok({
           me: [
             {
-              user_books: bookId === null ? [] : this.rebuildRows(this.activeAccountId, bookId),
+              user_books:
+                bookId === null
+                  ? []
+                  : rebuildRows(this.books, this.activeAccount().userBooks, bookId),
             },
           ],
         });

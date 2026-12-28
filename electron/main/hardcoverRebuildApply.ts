@@ -1,0 +1,217 @@
+import type {
+  HardcoverRebuildApplyOutcome,
+  HardcoverRebuildApplyResult,
+  HardcoverRebuildDestinationEntry,
+  HardcoverRebuildEvidenceRecord,
+  HardcoverRebuildItem,
+  HardcoverRebuildPreview,
+} from "../shared/hardcoverRebuild";
+import {
+  ACCOUNT_CHANGED,
+  CHANGE_ORDER,
+  DATE_CLEAR_FAILED,
+  LOOKUP_FAILED,
+  UNCHANGED_SINCE,
+  applyEntryChange,
+  applyPositionChange,
+  applyStatusChange,
+  clearPendingDirtyReads,
+  hasChange,
+  itemOutcomes,
+  type ApplyItemContext,
+  type HardcoverRebuildApplyDeps,
+  type ItemOutcomes,
+} from "./hardcoverRebuildApplySteps";
+import { classifyEvidence, parseCachedEntry } from "./hardcoverRebuildProjection";
+import { proposedStatusFor } from "./hardcoverRebuildSource";
+
+export type { HardcoverRebuildApplyDeps } from "./hardcoverRebuildApplySteps";
+
+export interface HardcoverRebuildApplyOptions {
+  preview: HardcoverRebuildPreview;
+  confirmedSourceAccountId: number | null;
+  destination: { accountId: number; deviceAccountId: number | null };
+  ensureCurrent(): Promise<void>;
+  /**
+   * Reads our own status writes dated and a clear could not finish yet
+   * (exoshelf-8sfi.4). Keyed by Hardcover book; retried before anything
+   * else touches the book, so a date never lingers silently.
+   */
+  dirtyReads: Map<number, number[]>;
+  deps: HardcoverRebuildApplyDeps;
+}
+
+interface ApplyRun {
+  options: HardcoverRebuildApplyOptions;
+  records: HardcoverRebuildEvidenceRecord[];
+  groups: Map<number, HardcoverRebuildEvidenceRecord[]>;
+  unusableUids: Set<string>;
+  editionConflicts: Set<string>;
+  outcomes: HardcoverRebuildApplyOutcome[];
+  stopped: string | null;
+}
+
+/**
+ * Apply every change one comparison summarized (exoshelf-8sfi.4/.5): create
+ * the missing entries, restore blank statuses through the write-then-clear
+ * policy, and fill blank positions. Each change is rechecked against fresh
+ * local evidence and a fresh read-only lookup before its write; anything
+ * already in the approved state counts as done, so a retry never duplicates a
+ * write whose response was lost. Status writes leave no reading dates behind:
+ * the server's dated read is cleared immediately with its echo checked, and a
+ * clear that cannot finish fails the change visibly and is retried first on
+ * the next run.
+ */
+export async function runApply(
+  options: HardcoverRebuildApplyOptions,
+): Promise<HardcoverRebuildApplyResult> {
+  const records = await options.deps.loadEvidence();
+  const { groups, unusable, editionConflicts } = classifyEvidence(records);
+  const run: ApplyRun = {
+    options,
+    records,
+    groups,
+    unusableUids: new Set(unusable.map(({ record }) => record.bookUid)),
+    editionConflicts,
+    outcomes: [],
+    stopped: null,
+  };
+  for (const item of options.preview.items) {
+    await applyItem(run, item);
+  }
+  const completed = run.outcomes.filter((outcome) => outcome.outcome === "completed").length;
+  const skipped = run.outcomes.filter((outcome) => outcome.outcome === "skipped").length;
+  const failed = run.outcomes.filter((outcome) => outcome.outcome === "failed").length;
+  return {
+    completed,
+    skipped,
+    failed,
+    outcomes: run.outcomes,
+    // Anything outstanding keeps a retry path without a new preview.
+    retryAvailable: failed > 0 || run.stopped !== null,
+  };
+}
+
+async function applyItem(run: ApplyRun, item: HardcoverRebuildItem): Promise<void> {
+  const kinds = CHANGE_ORDER.filter((kind) => hasChange(item, kind));
+  if (kinds.length === 0) return;
+  const results = itemOutcomes(
+    { hardcoverBookId: item.hardcoverBookId, titles: item.titles },
+    kinds,
+    run.outcomes,
+  );
+  if (run.stopped !== null) {
+    results.skipAll(run.stopped);
+    results.flush();
+    return;
+  }
+  try {
+    await run.options.ensureCurrent();
+  } catch {
+    run.stopped = ACCOUNT_CHANGED;
+    results.skipAll(run.stopped);
+    results.flush();
+    return;
+  }
+  const ctx = await recheckItem(run, item, results);
+  if (ctx === null) {
+    results.flush();
+    return;
+  }
+  if (!(await applyEntryChange(ctx))) {
+    await applyPositionChange(ctx);
+    await applyStatusChange(ctx);
+  }
+  results.flush();
+}
+
+/** The recheck every change needs: fresh local evidence and a fresh lookup. */
+async function recheckItem(
+  run: ApplyRun,
+  item: HardcoverRebuildItem,
+  results: ItemOutcomes,
+): Promise<ApplyItemContext | null> {
+  const { options } = run;
+  const evidence = itemEvidence(run, item);
+  if (evidence === null) {
+    results.skipAll(UNCHANGED_SINCE);
+    return null;
+  }
+  const { bookId, record } = evidence;
+  if (!(await clearPendingDirtyReads(options.deps, options.dirtyReads, bookId))) {
+    results.failAll(DATE_CLEAR_FAILED);
+    return null;
+  }
+  let pre: HardcoverRebuildDestinationEntry[];
+  try {
+    pre = await options.deps.readDestination(bookId);
+  } catch {
+    results.failAll(LOOKUP_FAILED);
+    return null;
+  }
+  if (pre.length > 1) {
+    results.skipAll(UNCHANGED_SINCE);
+    return null;
+  }
+  const preEntry = pre[0] ?? null;
+  const parsedCached = record.cachedEntries.map((cached) => parseCachedEntry(cached, bookId));
+  const proposedStatus = proposedStatusFor(
+    record.progressPercent,
+    parsedCached,
+    options.destination.accountId,
+    options.destination.deviceAccountId,
+    options.confirmedSourceAccountId,
+  );
+  const entryChange = item.action === "add-entry" && item.statusProposal !== null;
+  const statusChange = item.action === "fill-blank-status" && item.statusProposal !== null;
+  const positionChange = item.positionProposal !== null;
+  if ((entryChange || statusChange) && proposedStatus !== item.proposedStatus) {
+    results.skipAll(UNCHANGED_SINCE);
+    return null;
+  }
+  return {
+    deps: options.deps,
+    ensureCurrent: options.ensureCurrent,
+    stop: (reason) => {
+      run.stopped = reason;
+    },
+    dirtyReads: options.dirtyReads,
+    destinationAccountId: options.destination.accountId,
+    item,
+    record,
+    bookId,
+    approvedDated: new Set(item.datedReadIds),
+    parsedCached,
+    proposedStatus,
+    entryChange,
+    statusChange,
+    positionChange,
+    preEntry,
+    workingEntry: preEntry,
+    resolvedEntryId: null,
+    results,
+  };
+}
+
+/** The one usable, unconflicted record an item's changes may run against. */
+function itemEvidence(
+  run: ApplyRun,
+  item: HardcoverRebuildItem,
+): { bookId: number; record: HardcoverRebuildEvidenceRecord } | null {
+  const uid = item.bookUids.length === 1 ? item.bookUids[0] : undefined;
+  const bookId = item.hardcoverBookId;
+  const record = uid === undefined ? undefined : run.records.find((row) => row.bookUid === uid);
+  const group = bookId === null ? undefined : run.groups.get(bookId);
+  if (
+    record === undefined ||
+    uid === undefined ||
+    bookId === null ||
+    run.unusableUids.has(uid) ||
+    group === undefined ||
+    group.length !== 1 ||
+    run.editionConflicts.has(uid)
+  ) {
+    return null;
+  }
+  return { bookId, record };
+}

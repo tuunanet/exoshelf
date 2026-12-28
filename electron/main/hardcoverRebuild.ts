@@ -1,5 +1,6 @@
 import {
   HARDCOVER_REBUILD_LIMITATIONS,
+  type HardcoverRebuildApplyResult,
   type HardcoverRebuildCancelResult,
   type HardcoverRebuildEvidenceRecord,
   type HardcoverRebuildException,
@@ -8,15 +9,25 @@ import {
   type HardcoverRebuildPreviewRequest,
   type HardcoverRebuildDestinationEntry,
 } from "../shared/hardcoverRebuild";
-import { cachedIdentityMessage, cachedStatuses, localStatus } from "./hardcoverRebuildSource";
+import {
+  cachedIdentityMessage,
+  cachedStatuses,
+  localStatus,
+  proposedStatusFor,
+} from "./hardcoverRebuildSource";
 import {
   bookExclusion,
+  classifyEvidence,
   destinationDetails,
   destinationRemoval,
   excludedItem,
   parseCachedEntry,
+  planPosition,
+  positionFields,
   positiveId,
+  statusProposalFor,
 } from "./hardcoverRebuildProjection";
+import { runApply } from "./hardcoverRebuildApply";
 
 export interface HardcoverRebuildDeps {
   loadEvidence(): Promise<HardcoverRebuildEvidenceRecord[]>;
@@ -29,66 +40,38 @@ export interface HardcoverRebuildDeps {
   identityEpoch(): number;
   destinationActive(accountId: number, deviceAccountId: number | null): Promise<boolean>;
   readDestination(bookId: number): Promise<HardcoverRebuildDestinationEntry[]>;
+  createEntry(input: {
+    bookId: number;
+    statusId: number;
+    editionId: number | null;
+  }): Promise<number>;
+  updateEntryStatus(userBookId: number, statusId: number): Promise<void>;
+  clearReadDates(readId: number): Promise<void>;
+  insertUndatedRead(userBookId: number): Promise<number>;
+  fillReadPosition(readId: number, page: number): Promise<void>;
   newPreviewId(): string;
 }
 
-function matchBookId(record: HardcoverRebuildEvidenceRecord): {
-  id: number | null;
-  malformed: boolean;
-} {
-  const match = record.match;
-  if (match === null || match.facts === null) return { id: null, malformed: false };
-  if (typeof match.facts !== "string") return { id: null, malformed: true };
-  let facts: unknown;
-  try {
-    facts = JSON.parse(match.facts);
-  } catch {
-    return { id: null, malformed: true };
-  }
-  if (facts === null || typeof facts !== "object" || Array.isArray(facts)) {
-    return { id: null, malformed: true };
-  }
-  const raw = (facts as { hardcoverBookId?: unknown }).hardcoverBookId;
-  if (raw === undefined || raw === null) return { id: null, malformed: false };
-  const id = positiveId(raw);
-  return id === null ? { id: null, malformed: true } : { id, malformed: false };
-}
-
-function linkBookId(record: HardcoverRebuildEvidenceRecord): {
-  id: number | null;
-  malformed: boolean;
-} {
-  if (record.link === null) return { id: null, malformed: false };
-  const id = positiveId(record.link.remoteId);
-  return id === null ? { id: null, malformed: true } : { id, malformed: false };
-}
-
-interface BookIdentity {
-  bookId: number | null;
-  mismatched: boolean;
-  malformed: boolean;
-}
-
-function classifyBookIdentity(record: HardcoverRebuildEvidenceRecord): BookIdentity {
-  const link = linkBookId(record);
-  const match = matchBookId(record);
-  const malformed = link.malformed || match.malformed;
-  const mismatched = !malformed && link.id !== null && match.id !== null && link.id !== match.id;
-  return {
-    bookId: malformed ? null : (link.id ?? match.id),
-    mismatched,
-    malformed,
-  };
-}
-
 function emptyTotals() {
-  return { addEntry: 0, fillBlankStatus: 0, preserved: 0, excluded: 0, exceptions: 0 };
+  return {
+    addEntry: 0,
+    fillBlankStatus: 0,
+    preserved: 0,
+    excluded: 0,
+    exceptions: 0,
+    positions: 0,
+  };
 }
 
 export class HardcoverRebuildPlanner {
   private readonly previews = new Map<
     string,
-    { preview: HardcoverRebuildPreview; generation: number }
+    {
+      preview: HardcoverRebuildPreview;
+      generation: number;
+      confirmedSourceAccountId: number | null;
+      dirtyReads: Map<number, number[]>;
+    }
   >();
   private readonly stalePreviewIds = new Set<string>();
   private generation = 0;
@@ -159,56 +142,22 @@ export class HardcoverRebuildPlanner {
     const items: HardcoverRebuildItem[] = [];
     const exceptions: HardcoverRebuildException[] = [];
 
-    const groups = new Map<number, HardcoverRebuildEvidenceRecord[]>();
-    const identities = new Map<string, BookIdentity>();
-    for (const record of records) {
-      const identity = classifyBookIdentity(record);
-      identities.set(record.bookUid, identity);
+    const { groups, unusable, editionConflicts } = classifyEvidence(records);
+    for (const { record, identity } of unusable) {
       const { bookId, mismatched, malformed } = identity;
-      if (mismatched || malformed || bookId === null) {
-        const message = malformed
-          ? "The Hardcover link is invalid. Check the book match."
-          : mismatched
-            ? "The book and edition point to different Hardcover books. Check the match."
-            : "Check that this book matches a book on Hardcover.";
-        const exclusion = bookExclusion(
-          bookId,
-          [record],
-          mismatched ? "ambiguous-evidence" : "invalid-evidence",
-          message,
-        );
-        items.push(exclusion.item);
-        exceptions.push(exclusion.exception);
-        continue;
-      }
-      const group = groups.get(bookId) ?? [];
-      group.push(record);
-      groups.set(bookId, group);
-    }
-    const editionConflicts = new Set<string>();
-    for (const record of records) {
-      const identity = identities.get(record.bookUid);
-      if (
-        identity === undefined ||
-        identity.mismatched ||
-        identity.malformed ||
-        identity.bookId === null
-      ) {
-        continue;
-      }
-      for (const linkedUid of record.editionLinkBookUids) {
-        const linked = identities.get(linkedUid);
-        if (
-          linked !== undefined &&
-          !linked.mismatched &&
-          !linked.malformed &&
-          linked.bookId !== null &&
-          linked.bookId !== identity.bookId
-        ) {
-          editionConflicts.add(record.bookUid);
-          editionConflicts.add(linkedUid);
-        }
-      }
+      const message = malformed
+        ? "The Hardcover link is invalid. Check the book match."
+        : mismatched
+          ? "The book and edition point to different Hardcover books. Check the match."
+          : "Check that this book matches a book on Hardcover.";
+      const exclusion = bookExclusion(
+        bookId,
+        [record],
+        mismatched ? "ambiguous-evidence" : "invalid-evidence",
+        message,
+      );
+      items.push(exclusion.item);
+      exceptions.push(exclusion.exception);
     }
 
     for (const [bookId, group] of groups) {
@@ -278,9 +227,15 @@ export class HardcoverRebuildPlanner {
         confirmedSourceAccountId === null
           ? undefined
           : cached.find((entry) => entry.accountId === confirmedSourceAccountId);
-      const proposedStatus = localProposal ?? confirmedCached?.status ?? null;
+      const proposedStatus = proposedStatusFor(
+        percent,
+        parsedCached,
+        destination.accountId,
+        destination.deviceAccountId,
+        confirmedSourceAccountId,
+      );
       const evidence = [
-        ...(percent === null ? [] : [`On this device: ${percent}%`]),
+        ...(percent === null ? [] : [`On this device: ${Math.round(percent)}%`]),
         ...cached.map((entry) => `Saved from account #${entry.accountId}: ${entry.label}`),
       ];
       const cachedOnly = cached.length > 0 || record.link?.status != null;
@@ -373,6 +328,10 @@ export class HardcoverRebuildPlanner {
               : cachedOnly
                 ? "The saved status needs a verified account."
                 : "No reading progress saved on this device.",
+        statusProposal: null,
+        positionProposal: null,
+        positionSkipReason: null,
+        datedReadIds: [],
       };
       if (proposedStatus === null) {
         items.push(base);
@@ -428,6 +387,8 @@ export class HardcoverRebuildPlanner {
             action: "add-entry",
             destination: "missing",
             exclusionReason: null,
+            statusProposal: statusProposalFor(null, proposedStatus),
+            ...positionFields(planPosition(record, null, proposedStatus)),
           });
         }
       } else if (entries.length > 1) {
@@ -446,9 +407,10 @@ export class HardcoverRebuildPlanner {
         if (entry === undefined) throw new Error("Hardcover destination entry was missing.");
         items.push({
           ...base,
-          ...destinationDetails(entry),
+          ...destinationDetails(entry, proposedStatus),
           destination: "existing",
           exclusionReason: null,
+          ...positionFields(planPosition(record, entry, proposedStatus)),
         });
       }
     }
@@ -460,6 +422,7 @@ export class HardcoverRebuildPlanner {
       if (item.action === "fill-blank-status") totals.fillBlankStatus += 1;
       if (item.action === "preserve") totals.preserved += 1;
       if (item.action === "exclude") totals.excluded += 1;
+      if (item.positionProposal !== null) totals.positions += 1;
     }
     totals.exceptions = exceptions.length;
     const preview: HardcoverRebuildPreview = {
@@ -471,7 +434,61 @@ export class HardcoverRebuildPlanner {
       totals,
       limitations: [...HARDCOVER_REBUILD_LIMITATIONS],
     };
-    this.previews.set(preview.previewId, { preview, generation });
+    this.previews.set(preview.previewId, {
+      preview,
+      generation,
+      confirmedSourceAccountId,
+      dirtyReads: new Map(),
+    });
     return preview;
+  }
+
+  /**
+   * Apply the changes one comparison summarized (exoshelf-8sfi.4/.5): the
+   * missing entries, the blank statuses and the position gaps. The renderer
+   * approves the summary only: identity, destination and every change are
+   * rechecked in main before the first write and between writes.
+   */
+  async apply(previewId: string): Promise<HardcoverRebuildApplyResult> {
+    const stored = this.previews.get(previewId);
+    if (stored === undefined) throw new Error("Compare again before applying.");
+    const generation = this.generation;
+    const identityEpoch = this.deps.identityEpoch();
+    const destination = await this.deps.verifyDestination();
+    const verified = this.deps.verifiedAccountId();
+    if (
+      positiveId(destination.accountId) === null ||
+      (verified !== null && verified !== destination.accountId) ||
+      generation !== this.generation ||
+      identityEpoch !== this.deps.identityEpoch() ||
+      stored.generation !== generation ||
+      stored.preview.identityEpoch !== identityEpoch
+    ) {
+      throw new Error("Your Hardcover account changed. Compare again.");
+    }
+    const ensureCurrent = async (): Promise<void> => {
+      const destinationActive = await this.deps.destinationActive(
+        destination.accountId,
+        destination.deviceAccountId,
+      );
+      const verified = this.deps.verifiedAccountId();
+      if (
+        !destinationActive ||
+        generation !== this.generation ||
+        this.deps.identityEpoch() !== identityEpoch ||
+        (verified !== null && verified !== destination.accountId)
+      ) {
+        throw new Error("Your Hardcover account changed. Compare again.");
+      }
+    };
+    await ensureCurrent();
+    return runApply({
+      preview: stored.preview,
+      confirmedSourceAccountId: stored.confirmedSourceAccountId,
+      destination,
+      ensureCurrent,
+      dirtyReads: stored.dirtyReads,
+      deps: this.deps,
+    });
   }
 }

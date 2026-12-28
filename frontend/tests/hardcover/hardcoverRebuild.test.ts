@@ -4,6 +4,16 @@ import { HardcoverRebuildPlanner } from "../../../electron/main/hardcoverRebuild
 import { NOW, evidence, harness } from "./rebuildFixtures";
 
 describe("HardcoverRebuildPlanner", () => {
+  it("shows device progress rounded to a whole percent", async () => {
+    const { deps } = harness([evidence({ progressPercent: 79.09407665505228 })]);
+    const planner = new HardcoverRebuildPlanner(deps);
+
+    const preview = await planner.preview({});
+
+    expect(preview.items[0]?.evidence.join(" ")).toContain("On this device: 79%");
+    expect(preview.items[0]?.evidence.join(" ")).not.toContain("79.094");
+  });
+
   it("uses local progress ahead of stale cached status and excludes match-only and zero-only records", async () => {
     const records = [
       evidence(),
@@ -55,7 +65,7 @@ describe("HardcoverRebuildPlanner", () => {
     expect(preview.items.slice(1).map((item) => item.action)).toEqual(["exclude", "exclude"]);
     expect(readDestination).toHaveBeenCalledTimes(1);
     expect(readDestination).toHaveBeenCalledWith(101);
-    expect(preview.limitations.join(" ")).toContain("reading dates or journal entries");
+    expect(preview.limitations.join(" ")).toContain("restored without reading dates");
     expect(preview.limitations.join(" ")).not.toMatch(/tokens|date-neutral|destination|lookup/i);
   });
 

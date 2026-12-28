@@ -14,6 +14,13 @@ import { createHardcoverSecretStore } from "./hardcoverSecrets";
 import { createHardcoverSurface } from "./hardcoverSurface";
 import { HardcoverRebuildPlanner } from "./hardcoverRebuild";
 import { HardcoverRebuildDestination } from "./hardcoverRebuildDestination";
+import {
+  clearReadDates,
+  createEntry,
+  fillReadPosition,
+  insertUndatedRead,
+  updateEntryStatus,
+} from "./hardcoverRebuildWrites";
 import type { HardcoverRebuildEvidenceRecord } from "../shared/hardcoverRebuild";
 import { hardcoverTestEndpoints } from "./hardcoverTestSeam";
 import type { Sidecar } from "./sidecar";
@@ -88,6 +95,8 @@ export function createHardcoverWiring(
   const destination = new HardcoverRebuildDestination({
     graphql: (query, variables) => hardcover.graphqlReadOnly(query, variables),
   });
+  const writeGraphql = <T>(query: string, variables?: Record<string, unknown>): Promise<T> =>
+    hardcover.graphql<T>(query, variables);
   const rebuild = new HardcoverRebuildPlanner({
     loadEvidence: async () =>
       (await sidecar.call("hardcover_rebuild_evidence")) as HardcoverRebuildEvidenceRecord[],
@@ -104,6 +113,12 @@ export function createHardcoverWiring(
       );
     },
     readDestination: (bookId) => destination.readDestination(bookId),
+    createEntry: (input) => createEntry(writeGraphql, input),
+    updateEntryStatus: (userBookId, statusId) =>
+      updateEntryStatus(writeGraphql, userBookId, statusId),
+    clearReadDates: (readId) => clearReadDates(writeGraphql, readId),
+    insertUndatedRead: (userBookId) => insertUndatedRead(writeGraphql, userBookId),
+    fillReadPosition: (readId, page) => fillReadPosition(writeGraphql, readId, page),
     newPreviewId: randomUUID,
   });
   identityChangedSink = () => {

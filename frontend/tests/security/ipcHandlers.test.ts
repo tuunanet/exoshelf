@@ -50,6 +50,7 @@ const ALL_CHANNELS = [
   IPC_CHANNELS.hardcoverApplyMetadata,
   IPC_CHANNELS.hardcoverRebuildPreview,
   IPC_CHANNELS.hardcoverRebuildCancel,
+  IPC_CHANNELS.hardcoverRebuildApply,
 ];
 
 const MATCHING_METHODS: Record<
@@ -117,6 +118,9 @@ function argsFor(channel: string): unknown[] {
   if (channel === IPC_CHANNELS.hardcoverRebuildCancel) {
     return [{ previewId: "123e4567-e89b-42d3-a456-426614174000" }];
   }
+  if (channel === IPC_CHANNELS.hardcoverRebuildApply) {
+    return [{ previewId: "123e4567-e89b-42d3-a456-426614174000" }];
+  }
   return [3];
 }
 
@@ -154,6 +158,13 @@ function harness(storageDirs: StorageDirs = STORAGE_DIRS) {
     applyMetadata: vi.fn(async () => ({}) as never),
     rebuildPreview: vi.fn(async () => ({}) as never),
     rebuildCancel: vi.fn(async () => "cancelled" as const),
+    rebuildApply: vi.fn(async () => ({
+      completed: 0,
+      skipped: 0,
+      failed: 0,
+      outcomes: [],
+      retryAvailable: false,
+    })),
   };
   registerIpcHandlers((channel, handler) => handlers.set(channel, handler), {
     sidecar,

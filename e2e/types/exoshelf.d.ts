@@ -1,4 +1,6 @@
 import type {
+  HardcoverRebuildApplyRequest,
+  HardcoverRebuildApplyResult,
   HardcoverRebuildCancelRequest,
   HardcoverRebuildCancelResult,
   HardcoverRebuildPreview,
@@ -22,6 +24,9 @@ declare global {
       hardcoverRebuildCancel: (
         request: HardcoverRebuildCancelRequest,
       ) => Promise<HardcoverRebuildCancelResult>;
+      hardcoverRebuildApply: (
+        request: HardcoverRebuildApplyRequest,
+      ) => Promise<HardcoverRebuildApplyResult>;
     };
   }
 }

@@ -34,6 +34,10 @@ const PREVIEW: HardcoverRebuildPreview = {
       readState: "not-checked",
       evidence: ["Local progress 60%", "Cached status Did Not Finish from account #101"],
       exclusionReason: null,
+      statusProposal: { userBookId: null, statusId: 2 },
+      positionProposal: null,
+      positionSkipReason: null,
+      datedReadIds: [],
     },
     {
       hardcoverBookId: 102,
@@ -50,6 +54,10 @@ const PREVIEW: HardcoverRebuildPreview = {
       readState: "populated-position",
       evidence: ["Local progress 100%"],
       exclusionReason: null,
+      statusProposal: null,
+      positionProposal: null,
+      positionSkipReason: null,
+      datedReadIds: [],
     },
   ],
   exceptions: [
@@ -70,7 +78,14 @@ const PREVIEW: HardcoverRebuildPreview = {
       sourceAccountId: 101,
     },
   ],
-  totals: { addEntry: 1, fillBlankStatus: 0, preserved: 1, excluded: 0, exceptions: 2 },
+  totals: {
+    addEntry: 1,
+    fillBlankStatus: 0,
+    preserved: 1,
+    excluded: 0,
+    exceptions: 2,
+    positions: 0,
+  },
   limitations: ["Example limitation", "Another limitation"],
 };
 
@@ -123,11 +138,9 @@ describe("HardcoverRebuildDialog", () => {
     expect(
       screen.queryByText(/not-checked|populated-position|lookup-failed/),
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByText("Use these suggestions to update Hardcover manually."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("ExoShelf can add the missing entries below.")).toBeInTheDocument();
     expect(screen.getByText(/only for this comparison/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /apply/i })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Apply" })).toHaveLength(1);
     expect(hardcoverRebuildPreviewMock).toHaveBeenCalledWith({});
     expect(invokeMock).not.toHaveBeenCalled();
 
@@ -277,7 +290,14 @@ describe("HardcoverRebuildDialog", () => {
     const user = userEvent.setup();
     const preview: HardcoverRebuildPreview = {
       ...PREVIEW,
-      totals: { addEntry: 0, fillBlankStatus: 0, preserved: 0, excluded: 2, exceptions: 1 },
+      totals: {
+        addEntry: 0,
+        fillBlankStatus: 0,
+        preserved: 0,
+        excluded: 2,
+        exceptions: 1,
+        positions: 0,
+      },
       exceptions: [PREVIEW.exceptions[0]!],
       items: [
         {
@@ -375,6 +395,7 @@ describe("HardcoverRebuildDialog", () => {
           preserved: clean ? 1 : 0,
           excluded: 0,
           exceptions: 0,
+          positions: 0,
         },
       });
       renderDialog();
@@ -383,12 +404,16 @@ describe("HardcoverRebuildDialog", () => {
         await screen.findByText(
           clean
             ? "Nothing needs updating for the books we compared."
-            : "Use these suggestions to update Hardcover manually.",
+            : "ExoShelf can restore the missing statuses below.",
         ),
       ).toBeInTheDocument();
       expect(screen.getByText(clean ? "Unchanged" : "Missing reading status")).toBeInTheDocument();
       expect(
-        screen.queryByText(clean ? /update Hardcover manually/ : /Nothing needs updating/),
+        screen.queryByText(
+          clean
+            ? "ExoShelf can restore the missing statuses below."
+            : "Nothing needs updating for the books we compared.",
+        ),
       ).not.toBeInTheDocument();
     },
   );
@@ -411,7 +436,14 @@ describe("HardcoverRebuildDialog", () => {
             ]
           : [],
         exceptions: [],
-        totals: { addEntry: 0, fillBlankStatus: 0, preserved: 0, excluded, exceptions: 0 },
+        totals: {
+          addEntry: 0,
+          fillBlankStatus: 0,
+          preserved: 0,
+          excluded,
+          exceptions: 0,
+          positions: 0,
+        },
       });
       renderDialog();
       await user.click(screen.getByRole("button", { name: "Compare with Hardcover" }));

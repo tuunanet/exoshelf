@@ -54,6 +54,7 @@ const EXPORT_SURFACE = [
   "hardcoverPasteLink",
   "hardcoverReadComparison",
   "hardcoverReadUserBook",
+  "hardcoverRebuildApply",
   "hardcoverRebuildCancel",
   "hardcoverRebuildPreview",
   "hardcoverSearchBooks",

@@ -80,6 +80,7 @@ describe("preload surface audit (T-5)", () => {
       "hardcoverDeclineAccount",
       "hardcoverRebuildPreview",
       "hardcoverRebuildCancel",
+      "hardcoverRebuildApply",
       "hardcoverMatchBook",
       "hardcoverSearchBooks",
       "hardcoverAcceptMatch",

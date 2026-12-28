@@ -17,6 +17,25 @@ export function localStatus(percent: number | null): HardcoverRebuildStatus | nu
   return progressStatusLabel(percent === 100);
 }
 
+/** The status one comparison suggests: local progress first, then a confirmed copy. */
+export function proposedStatusFor(
+  percent: number | null,
+  parsedCached: ParsedCachedEntry[],
+  destinationAccountId: number,
+  deviceAccountId: number | null,
+  confirmedSourceAccountId: number | null,
+): HardcoverRebuildStatus | null {
+  const localProposal = localStatus(percent);
+  if (localProposal !== null) return localProposal;
+  if (confirmedSourceAccountId === null) return null;
+  const cached = cachedStatuses(
+    parsedCached,
+    destinationAccountId,
+    destinationAccountId === deviceAccountId,
+  );
+  return cached.find((entry) => entry.accountId === confirmedSourceAccountId)?.status ?? null;
+}
+
 export function cachedStatuses(
   entries: ParsedCachedEntry[],
   destinationAccountId: number,

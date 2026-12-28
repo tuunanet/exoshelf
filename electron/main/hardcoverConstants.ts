@@ -206,7 +206,7 @@ export const INSERT_USER_BOOK_READ_MUTATION = `mutation InsertUserBookRead($user
   insert_user_book_read(user_book_id: $userBookId, user_book_read: $userBookRead) {
     error
     id
-    user_book_read { id progress_pages finished_at }
+    user_book_read { id progress_pages started_at finished_at }
   }
 }`;
 
@@ -214,7 +214,7 @@ export const UPDATE_USER_BOOK_READ_MUTATION = `mutation UpdateUserBookRead($id: 
   update_user_book_read(id: $id, object: $object) {
     error
     id
-    user_book_read { id progress_pages finished_at }
+    user_book_read { id progress_pages started_at finished_at }
   }
 }`;
 

@@ -30,6 +30,13 @@ function harness() {
     applyMetadata: vi.fn(),
     rebuildPreview: vi.fn(async () => ({}) as never),
     rebuildCancel: vi.fn(async () => "cancelled" as const),
+    rebuildApply: vi.fn(async () => ({
+      completed: 0,
+      skipped: 0,
+      failed: 0,
+      outcomes: [],
+      retryAvailable: false,
+    })),
   };
   registerIpcHandlers((channel, handler) => handlers.set(channel, handler), {
     sidecar: { call: vi.fn() },
@@ -45,7 +52,7 @@ function harness() {
 }
 
 describe("Hardcover rebuild IPC", () => {
-  it("accepts only a source confirmation for preview and a preview id for cancel", async () => {
+  it("accepts only a source confirmation for preview, a preview id for cancel, and a preview id for apply", async () => {
     const { handlers, hardcover } = harness();
 
     await handlers.get(IPC_CHANNELS.hardcoverRebuildPreview)!(senderEvent(), {});
@@ -65,6 +72,13 @@ describe("Hardcover rebuild IPC", () => {
       }),
     ).resolves.toBe("cancelled");
     expect(hardcover.rebuildCancel).toHaveBeenCalledWith({ previewId: PREVIEW_ID });
+
+    await expect(
+      handlers.get(IPC_CHANNELS.hardcoverRebuildApply)!(senderEvent(), {
+        previewId: PREVIEW_ID,
+      }),
+    ).resolves.toMatchObject({ completed: 0 });
+    expect(hardcover.rebuildApply).toHaveBeenCalledWith({ previewId: PREVIEW_ID });
   });
 
   it("rejects renderer-supplied plans, malformed source ids, and malformed preview ids", async () => {
@@ -96,9 +110,22 @@ describe("Hardcover rebuild IPC", () => {
       await expect(cancel(senderEvent(), request)).rejects.toThrow(/cancel request/i);
     }
     expect(hardcover.rebuildCancel).not.toHaveBeenCalled();
+
+    const apply = handlers.get(IPC_CHANNELS.hardcoverRebuildApply)!;
+    for (const request of [
+      null,
+      {},
+      { previewId: "preview-1" },
+      { previewId: PREVIEW_ID, actions: [] },
+      { previewId: PREVIEW_ID, items: [] },
+      { previewId: PREVIEW_ID, page: 240 },
+    ]) {
+      await expect(apply(senderEvent(), request)).rejects.toThrow(/apply request/i);
+    }
+    expect(hardcover.rebuildApply).not.toHaveBeenCalled();
   });
 
-  it("gates the sender and keeps evidence and apply out of renderer reach", async () => {
+  it("gates the sender and keeps evidence out of renderer reach", async () => {
     const { handlers, hardcover } = harness();
     await expect(
       handlers.get(IPC_CHANNELS.hardcoverRebuildPreview)!(senderEvent("app://evil/index.html"), {}),
@@ -109,6 +136,8 @@ describe("Hardcover rebuild IPC", () => {
     expect(() => validateInvokeParams("hardcover_rebuild_evidence", {}, new IssuedPaths())).toThrow(
       /method not allowed/,
     );
-    expect(IPC_CHANNELS).not.toHaveProperty("hardcoverRebuildApply");
+    // Apply is summary approval only: the request carries a preview id and
+    // nothing else, so the renderer can never submit its own writes.
+    expect(hardcover.rebuildApply).not.toHaveBeenCalled();
   });
 });

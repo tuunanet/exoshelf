@@ -1,5 +1,3 @@
-import { DatabaseSync } from "node:sqlite";
-
 import { expect, launchElectronApp, test, type Page } from "../fixtures/electron-app.js";
 import {
   installFakeHardcoverBrowser,
@@ -7,6 +5,15 @@ import {
   signInHardcover,
   signOutHardcover,
 } from "../setup/hardcover.js";
+import {
+  clearLocalEvidence,
+  deviceBinding,
+  localSnapshot,
+  mutationCount,
+  remoteSnapshot,
+  scratchDatabase,
+  setDeviceBinding,
+} from "../setup/hardcoverRebuild.js";
 import { seededBookTitles } from "../setup/fixtures.js";
 import type { FixtureHardcoverServer } from "../../tests/support/hardcover/fixtureServer.js";
 import type { HardcoverFixtureScenario } from "../../tests/support/hardcover/fixtureState.js";
@@ -73,55 +80,6 @@ interface LibraryBook {
 
 async function libraryBooks(page: Page): Promise<LibraryBook[]> {
   return (await page.evaluate(() => window.exoshelf!.invoke("list_books", {}))) as LibraryBook[];
-}
-
-function scratchDatabase(): DatabaseSync {
-  const databasePath = process.env.TEST_DATABASE_PATH;
-  if (!databasePath || !databasePath.includes("exoshelf-e2e-")) {
-    throw new Error(
-      "TEST_DATABASE_PATH must point at this run's scratch dir — refusing to touch anything else",
-    );
-  }
-  return new DatabaseSync(databasePath);
-}
-
-function clearLocalEvidence(): void {
-  const db = scratchDatabase();
-  for (const table of [
-    "provider_user_book_cache",
-    "book_provider_pending_progress",
-    "provider_match_cache",
-    "provider_match_miss",
-    "book_provider_links",
-    "reading_progress",
-  ]) {
-    db.prepare(`DELETE FROM ${table}`).run();
-  }
-  db.prepare(
-    "DELETE FROM sync_meta WHERE key IN ('hardcover_account_id', 'hardcover_verified_account_id', 'hardcover_legacy_prompt', 'hardcover_sync_choice_account', 'hardcover_sync_choice', 'hardcover_sync_choice_at')",
-  ).run();
-  db.close();
-}
-
-function deviceBinding(): number | null {
-  const db = scratchDatabase();
-  const row = db.prepare("SELECT value FROM sync_meta WHERE key = 'hardcover_account_id'").get() as
-    | { value: string }
-    | undefined;
-  db.close();
-  return row === undefined ? null : Number(row.value);
-}
-
-function setDeviceBinding(accountId: number | null): void {
-  const db = scratchDatabase();
-  if (accountId === null) {
-    db.prepare("DELETE FROM sync_meta WHERE key = 'hardcover_account_id'").run();
-  } else {
-    db.prepare(
-      "INSERT INTO sync_meta (key, value) VALUES ('hardcover_account_id', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-    ).run(String(accountId));
-  }
-  db.close();
 }
 
 function repointEvidence(bookUid: string, remoteId: number): void {
@@ -216,40 +174,6 @@ function seedEvidence(books: LibraryBook[]): void {
   db.close();
 }
 
-function localSnapshot(): string {
-  const db = scratchDatabase();
-  const tables: Record<string, string> = {
-    reading_progress: "SELECT * FROM reading_progress ORDER BY book_uid",
-    book_provider_links: "SELECT * FROM book_provider_links ORDER BY book_uid, provider",
-    book_edition_links: "SELECT * FROM book_edition_links ORDER BY book_uid_a, book_uid_b",
-    book_provider_pending_progress:
-      "SELECT * FROM book_provider_pending_progress ORDER BY book_uid, provider",
-    provider_match_cache: "SELECT * FROM provider_match_cache ORDER BY book_uid, provider",
-    provider_match_miss: "SELECT * FROM provider_match_miss ORDER BY book_uid, provider",
-    provider_user_book_cache:
-      "SELECT * FROM provider_user_book_cache ORDER BY book_uid, provider, account_id",
-    sync_meta: "SELECT * FROM sync_meta ORDER BY key",
-    sync_dirty: "SELECT * FROM sync_dirty ORDER BY rowid",
-  };
-  const snapshot = Object.fromEntries(
-    Object.entries(tables).map(([table, sql]) => [table, db.prepare(sql).all()]),
-  );
-  db.close();
-  return JSON.stringify(snapshot);
-}
-
-function remoteSnapshot(server: FixtureHardcoverServer): string {
-  return JSON.stringify({
-    a: server.state.userBooksOf(101),
-    b: server.state.userBooksOf(202),
-    c: server.state.userBooksOf(203),
-  });
-}
-
-function mutationCount(server: FixtureHardcoverServer): number {
-  return server.graphqlBodies().filter((body) => /^\s*mutation\s+\w+/.test(body.query)).length;
-}
-
 async function signInDestination(page: Page, server: FixtureHardcoverServer): Promise<void> {
   await signInHardcover(page, "Reader");
   await signOutHardcover(page);
@@ -318,7 +242,9 @@ test.describe("Hardcover rebuild preview (exoshelf-8sfi.3)", () => {
     ).toBeLessThanOrEqual(8);
     const totals = page.getByTestId("hardcover-rebuild-totals");
     await expect(
-      page.getByText("Use these suggestions to update Hardcover manually."),
+      page.getByText(
+        "ExoShelf can add the missing entries and restore the missing statuses below.",
+      ),
     ).toBeVisible();
     await expect(totals).toContainText("Suggested additions: 1");
     await expect(totals).toContainText("Missing statuses: 1");
@@ -338,12 +264,15 @@ test.describe("Hardcover rebuild preview (exoshelf-8sfi.3)", () => {
         .getByRole("region", { name: "Things to check" })
         .getByText(/may have removed this book from Hardcover/),
     ).toBeVisible();
-    await expect(page.getByText(/reading dates or journal entries/)).toBeHidden();
-    await expect(page.getByText(/ratings, reviews, lists or reading history/)).toBeHidden();
+    const limitations = page.getByTestId("hardcover-rebuild-limitations");
+    await expect(limitations.getByText(/restored without reading dates/)).toBeHidden();
+    await expect(limitations.getByText(/ratings, reviews, lists or reading history/)).toBeHidden();
     await page.getByText("What does this comparison include?").click();
-    await expect(page.getByText(/reading dates or journal entries/)).toBeVisible();
-    await expect(page.getByText(/ratings, reviews, lists or reading history/)).toBeVisible();
-    await expect(page.getByRole("button", { name: /apply/i })).toHaveCount(0);
+    await expect(limitations.getByText(/restored without reading dates/)).toBeVisible();
+    await expect(limitations.getByText(/ratings, reviews, lists or reading history/)).toBeVisible();
+    // The approval action is real since exoshelf-8sfi.5; this journey only
+    // previews, and its write budget stays zero.
+    await expect(page.getByRole("button", { name: /apply/i })).toHaveCount(1);
 
     await page.getByTestId("hardcover-rebuild-close").click();
     await expect(page.getByTestId("hardcover-rebuild-dialog")).toHaveCount(0);
