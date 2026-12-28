@@ -40,6 +40,9 @@ function harness(): {
     rebuildPreview: vi.fn(async () => ({}) as never),
     rebuildCancel: vi.fn(async () => "cancelled" as const),
     rebuildApply: vi.fn(),
+    recoveryConsent: vi.fn(),
+    recoveryGrant: vi.fn(),
+    recoveryRevoke: vi.fn(),
   };
   registerIpcHandlers((channel, handler) => handlers.set(channel, handler), {
     sidecar: { call: vi.fn(async () => ({})) },

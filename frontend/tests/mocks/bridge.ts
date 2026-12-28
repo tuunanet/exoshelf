@@ -22,7 +22,12 @@ import type {
   HardcoverComparisonRequest,
   HardcoverMetadataForm,
 } from "../../../electron/shared/hardcoverCompare";
-import type { HardcoverStatus, StorageReport, StorageRootId } from "@/lib/bridge";
+import type {
+  HardcoverRecoveryConsent,
+  HardcoverStatus,
+  StorageReport,
+  StorageRootId,
+} from "@/lib/bridge";
 import type {
   HardcoverRebuildApplyRequest,
   HardcoverRebuildApplyResult,
@@ -117,7 +122,16 @@ export const hardcoverRebuildApplyMock: Mock<
   failed: 0,
   outcomes: [],
   retryAvailable: false,
+  retryAfterMs: null,
 }));
+export const hardcoverRecoveryConsentMock: Mock<() => Promise<HardcoverRecoveryConsent | null>> =
+  vi.fn(async () => null);
+export const hardcoverRecoveryConsentGrantMock: Mock<() => Promise<HardcoverStatus>> = vi.fn(
+  async () => makeHardcoverStatus(),
+);
+export const hardcoverRecoveryConsentRevokeMock: Mock<() => Promise<HardcoverStatus>> = vi.fn(
+  async () => makeHardcoverStatus(),
+);
 export const hardcoverMatchBookMock: Mock<
   (request: HardcoverMatchRequest) => Promise<HardcoverMatchOutcome>
 > = vi.fn(async () => ({ outcome: "not-found" }));
@@ -233,6 +247,9 @@ export function installExoShelfMock(): void {
       hardcoverRebuildCancelMock(request),
     hardcoverRebuildApply: (request: HardcoverRebuildApplyRequest) =>
       hardcoverRebuildApplyMock(request),
+    hardcoverRecoveryConsent: () => hardcoverRecoveryConsentMock(),
+    hardcoverRecoveryConsentGrant: () => hardcoverRecoveryConsentGrantMock(),
+    hardcoverRecoveryConsentRevoke: () => hardcoverRecoveryConsentRevokeMock(),
     hardcoverMatchBook: (request: HardcoverMatchRequest) => hardcoverMatchBookMock(request),
     hardcoverSearchBooks: (request: HardcoverSearchRequest) => hardcoverSearchBooksMock(request),
     hardcoverAcceptMatch: (request: HardcoverAcceptRequest) => hardcoverAcceptMatchMock(request),

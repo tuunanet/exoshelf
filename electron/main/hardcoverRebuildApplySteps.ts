@@ -33,6 +33,7 @@ export interface ApplyItemContext {
   deps: HardcoverRebuildApplyDeps;
   ensureCurrent(): Promise<void>;
   stop(reason: string): void;
+  noteRetryDelay(error: unknown): void;
   dirtyReads: Map<number, number[]>;
   destinationAccountId: number;
   item: HardcoverRebuildItem;
@@ -65,6 +66,11 @@ export interface ItemOutcomes {
 export const CHANGE_ORDER: HardcoverRebuildChangeKind[] = ["entry", "status", "position"];
 
 export const ACCOUNT_CHANGED = "Your Hardcover account changed. Compare again.";
+
+/** The stop reason one thrown guard carries, or the account-change default. */
+export function stopReason(error: unknown): string {
+  return error instanceof Error && error.message !== "" ? error.message : ACCOUNT_CHANGED;
+}
 export const UNCHANGED_SINCE = "This book changed since the comparison.";
 export const LOOKUP_FAILED = "Couldn’t check this book on Hardcover. Try again later.";
 export const DATE_CLEAR_FAILED =
@@ -119,6 +125,13 @@ export function itemOutcomes(
 
 function isAuthLoss(error: unknown): boolean {
   return error instanceof HardcoverRequestError && (error.status === 401 || error.status === 403);
+}
+
+/** The server's own Retry-After hint from a failed request, when it sent one. */
+export function retryAfterOf(error: unknown): number | null {
+  return error instanceof HardcoverRequestError && error.retryAfterMs !== null
+    ? Math.max(error.retryAfterMs, 0)
+    : null;
 }
 
 function isDated(read: { startedAt: string | null; finishedAt: string | null }): boolean {
@@ -222,14 +235,15 @@ export async function attributeLostWriteDates(
 }
 
 async function onWriteError(ctx: ApplyItemContext, error: unknown): Promise<void> {
+  ctx.noteRetryDelay(error);
   if (isAuthLoss(error)) {
     ctx.stop(AUTH_NEEDS_ATTENTION);
     return;
   }
   try {
     await ctx.ensureCurrent();
-  } catch {
-    ctx.stop(ACCOUNT_CHANGED);
+  } catch (error) {
+    ctx.stop(stopReason(error));
   }
 }
 

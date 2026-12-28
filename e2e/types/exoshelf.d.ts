@@ -1,4 +1,8 @@
 import type {
+  HardcoverRecoveryConsent,
+  HardcoverStatus,
+} from "../../electron/shared/hardcoverStatus";
+import type {
   HardcoverRebuildApplyRequest,
   HardcoverRebuildApplyResult,
   HardcoverRebuildCancelRequest,
@@ -27,6 +31,9 @@ declare global {
       hardcoverRebuildApply: (
         request: HardcoverRebuildApplyRequest,
       ) => Promise<HardcoverRebuildApplyResult>;
+      hardcoverRecoveryConsent: () => Promise<HardcoverRecoveryConsent | null>;
+      hardcoverRecoveryConsentGrant: () => Promise<HardcoverStatus>;
+      hardcoverRecoveryConsentRevoke: () => Promise<HardcoverStatus>;
     };
   }
 }

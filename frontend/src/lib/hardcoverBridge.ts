@@ -21,6 +21,7 @@ import type {
   HardcoverRebuildCancelResult,
   HardcoverRebuildPreview,
   HardcoverRebuildPreviewRequest,
+  HardcoverRecoveryConsent,
   HardcoverSearchRequest,
   HardcoverStatus,
   HardcoverStatusRequest,
@@ -85,6 +86,32 @@ export function hardcoverRebuildApply(
 ): Promise<HardcoverRebuildApplyResult> {
   const bridge = exoshelf();
   return bridge.hardcoverRebuildApply(request);
+}
+
+/**
+ * The recorded recovery consent (exoshelf-8sfi.6.1): the account pair a
+ * hands-off recovery run may bridge. Callers match both ids against the live
+ * pair before treating it as consent; a different target account always
+ * asks again.
+ */
+export function readHardcoverRecoveryConsent(): Promise<HardcoverRecoveryConsent | null> {
+  const bridge = exoshelf();
+  return bridge.hardcoverRecoveryConsent();
+}
+
+/**
+ * Grant recovery consent for the current pair and start the hands-off run:
+ * the safe subset applies without per-book confirmation (exoshelf-8sfi.6.1).
+ */
+export function grantHardcoverRecoveryConsent(): Promise<HardcoverStatus> {
+  const bridge = exoshelf();
+  return bridge.hardcoverRecoveryConsentGrant();
+}
+
+/** Revoke recovery consent: any active run stops and nothing applies again. */
+export function revokeHardcoverRecoveryConsent(): Promise<HardcoverStatus> {
+  const bridge = exoshelf();
+  return bridge.hardcoverRecoveryConsentRevoke();
 }
 
 export function hardcoverMatchBook(request: HardcoverMatchRequest): Promise<HardcoverMatchOutcome> {

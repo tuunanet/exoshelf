@@ -106,6 +106,7 @@ function applyResult(overrides: Partial<HardcoverRebuildApplyResult> = {}) {
       },
     ],
     retryAvailable: false,
+    retryAfterMs: null,
     ...overrides,
   };
 }

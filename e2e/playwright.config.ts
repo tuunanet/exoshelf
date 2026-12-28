@@ -49,6 +49,8 @@ const SEEDED_EXCLUDE = [
   "hardcover-rebuild-apply.e2e.ts",
   "hardcover-rebuild-apply-recovery.e2e.ts",
   "hardcover-rebuild.e2e.ts",
+  "hardcover-recovery.e2e.ts",
+  "z-hardcover-recovery-resume.e2e.ts",
   "z-hardcover-accounts.e2e.ts",
   "z-hardcover-future-sync.e2e.ts",
   "desktop-shell.e2e.ts",
@@ -129,6 +131,12 @@ export default defineConfig({
         "hardcover-rebuild-apply-recovery.e2e.ts",
         "hardcover-rebuild.e2e.ts",
       ]),
+    },
+    // The recovery consent specs share one app; the resume spec ends with a
+    // restart journey that closes it, so it runs last.
+    {
+      name: "hardcover-recovery",
+      ...project(["hardcover-recovery.e2e.ts", "z-hardcover-recovery-resume.e2e.ts"]),
     },
     { name: "hardcover-future-sync", ...project(["z-hardcover-future-sync.e2e.ts"]) },
     { name: "shell", ...project(["desktop-shell.e2e.ts"]) },

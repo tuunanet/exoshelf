@@ -22,7 +22,7 @@ import type {
   HardcoverMatchOutcome,
   HardcoverUserBook,
 } from "../shared/hardcoverMatch";
-import type { HardcoverStatus } from "../shared/hardcoverStatus";
+import type { HardcoverRecoveryConsent, HardcoverStatus } from "../shared/hardcoverStatus";
 import type {
   HardcoverApplyMetadataRequest,
   HardcoverBookMetadata,
@@ -229,6 +229,27 @@ const api = {
     return ipcRenderer.invoke(IPC_CHANNELS.hardcoverRebuildApply, {
       previewId: request.previewId,
     }) as Promise<HardcoverRebuildApplyResult>;
+  },
+
+  /** The recorded recovery consent, whoever pair it names (exoshelf-8sfi.6.1). */
+  hardcoverRecoveryConsent(): Promise<HardcoverRecoveryConsent | null> {
+    return ipcRenderer.invoke(
+      IPC_CHANNELS.hardcoverRecoveryConsent,
+    ) as Promise<HardcoverRecoveryConsent | null>;
+  },
+
+  /** Grant recovery consent for the live pair and start the hands-off run. */
+  hardcoverRecoveryConsentGrant(): Promise<HardcoverStatus> {
+    return ipcRenderer.invoke(
+      IPC_CHANNELS.hardcoverRecoveryConsentGrant,
+    ) as Promise<HardcoverStatus>;
+  },
+
+  /** Revoke recovery consent: any run stops and nothing applies again. */
+  hardcoverRecoveryConsentRevoke(): Promise<HardcoverStatus> {
+    return ipcRenderer.invoke(
+      IPC_CHANNELS.hardcoverRecoveryConsentRevoke,
+    ) as Promise<HardcoverStatus>;
   },
 
   /** One match attempt against the Hardcover catalog; network stays in main. */
