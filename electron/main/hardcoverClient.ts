@@ -30,6 +30,12 @@ const OFF_ERROR = "Hardcover is off. Turn it on in Settings before using it.";
 
 export { HardcoverRequestError };
 
+/** What a partial GraphQL response carries: data and per-field errors. */
+export interface GraphqlPartialResult<T> {
+  data?: T;
+  errors?: Array<{ message?: unknown; path?: unknown }>;
+}
+
 interface TokenPayload {
   access_token?: unknown;
   refresh_token?: unknown;
@@ -191,6 +197,25 @@ export class HardcoverAdapter {
       throw new Error("Hardcover sign-in needs attention before the preview can be read.");
     }
     return this.readData<T>(response);
+  }
+
+  /**
+   * A read that keeps partial data when GraphQL reports per-field errors, so
+   * a batched lookup can isolate a failed alias to its book. HTTP failures
+   * still throw HardcoverRequestError with retryAfterMs.
+   */
+  async graphqlReadOnlyPartial<T>(
+    query: string,
+    variables?: Record<string, unknown>,
+  ): Promise<GraphqlPartialResult<T>> {
+    await this.requireEnabled();
+    const credentials = await this.requireCredentials();
+    const response = await this.request(credentials, query, variables);
+    if (response.status === 401) {
+      await response.body?.cancel();
+      throw new Error("Hardcover sign-in needs attention before the preview can be read.");
+    }
+    return this.readPartialData<T>(response);
   }
 
   async graphql<T>(query: string, variables?: Record<string, unknown>): Promise<T> {
@@ -475,5 +500,24 @@ export class HardcoverAdapter {
       throw new Error("Hardcover returned no data");
     }
     return payload.data;
+  }
+
+  private async readPartialData<T>(response: Response): Promise<GraphqlPartialResult<T>> {
+    if (!response.ok) {
+      const retry = retryAfterMs(response.headers.get("retry-after"), this.now());
+      await response.body?.cancel();
+      throw new HardcoverRequestError(response.status, retry);
+    }
+    const payload = (await response.json()) as GraphqlPartialResult<T>;
+    if (
+      payload.data === undefined &&
+      (payload.errors === undefined || payload.errors.length === 0)
+    ) {
+      throw new Error("Hardcover returned no data");
+    }
+    return {
+      ...(payload.data === undefined ? {} : { data: payload.data }),
+      errors: payload.errors ?? [],
+    };
   }
 }
