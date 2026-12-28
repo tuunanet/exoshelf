@@ -247,4 +247,59 @@ test.describe("Hardcover recovery run UX (exoshelf-8sfi.6.3)", () => {
     ]);
     expect(mutationVariables(server).join("\n")).not.toMatch(/hardcover_sync_choice/);
   });
+  test("asks consent once on an account switch, reuses it on the repeat switch and revokes from settings", async ({
+    page,
+    hardcoverServer,
+  }) => {
+    const server = hardcoverServer!;
+    await signOutHardcover(page);
+    server.switchAccount(202);
+    await page.getByTestId("hardcover-enabled").check();
+    await page.getByTestId("hardcover-sign-in").click();
+    await expect(page.getByTestId("hardcover-username")).toHaveText("Elsewhere", {
+      timeout: 30000,
+    });
+
+    const dialog = page.getByTestId("hardcover-rebuild-dialog");
+    await expect(dialog).toBeVisible({ timeout: 30000 });
+    await expect(page.getByTestId("hardcover-rebuild-destination")).toHaveText(
+      "Hardcover account: Elsewhere (#202)",
+      { timeout: 30000 },
+    );
+    expect(await readRecoveryConsent(page)).toBeNull();
+    await page.getByTestId("hardcover-rebuild-close").click();
+    await expect(dialog).toHaveCount(0);
+
+    await page.getByTestId("hardcover-recovery-start").click();
+    await expect(page.getByTestId("hardcover-recovery-phase")).toHaveText("Recovery finished", {
+      timeout: 30000,
+    });
+    const granted = (await readRecoveryConsent(page)) as {
+      deviceAccountId: number;
+      targetAccountId: number;
+      consentedAt: string;
+    };
+    expect(granted).toMatchObject({ deviceAccountId: 101, targetAccountId: 202 });
+    expect(server.state.userBooksOf(202).some((row) => row.bookId === MISSING_BOOK_ID)).toBe(true);
+    await page.getByTestId("hardcover-rebuild-close").click();
+    await expect(dialog).toHaveCount(0);
+
+    await signOutHardcover(page);
+    server.switchAccount(202);
+    await page.getByTestId("hardcover-sign-in").click();
+    await expect(page.getByTestId("hardcover-username")).toHaveText("Elsewhere", {
+      timeout: 30000,
+    });
+    const settled = mutationCount(server);
+    await page.waitForTimeout(1500);
+    await expect(dialog).toHaveCount(0);
+    expect(mutationCount(server)).toBe(settled);
+    const kept = (await readRecoveryConsent(page)) as { consentedAt: string };
+    expect(kept.consentedAt).toBe(granted.consentedAt);
+    await expect(page.getByTestId("hardcover-recovery-consent")).toBeVisible();
+
+    await page.getByTestId("hardcover-recovery-revoke").click();
+    await expect(page.getByTestId("hardcover-recovery-consent")).toHaveCount(0);
+    expect(await readRecoveryConsent(page)).toBeNull();
+  });
 });
