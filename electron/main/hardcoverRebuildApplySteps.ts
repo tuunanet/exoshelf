@@ -33,7 +33,6 @@ export interface HardcoverRebuildApplyDeps {
   fillReadPosition(readId: number, page: number): Promise<void>;
 }
 
-/** One preview item under apply, with everything its changes recheck against. */
 export interface ApplyItemContext {
   deps: HardcoverRebuildApplyDeps;
   ensureCurrent(): Promise<void>;
@@ -50,7 +49,6 @@ export interface ApplyItemContext {
   entryChange: boolean;
   statusChange: boolean;
   positionChange: boolean;
-  /** The reader approved this book's addition back by name (exoshelf-8sfi.6.3). */
   explicitApproval: boolean;
   preEntry: HardcoverRebuildDestinationEntry | null;
   workingEntry: HardcoverRebuildDestinationEntry | null;
@@ -58,7 +56,6 @@ export interface ApplyItemContext {
   results: ItemOutcomes;
 }
 
-/** Per-change outcome accounting for one item, flushed in the canonical order. */
 export interface ItemOutcomes {
   set(
     kind: HardcoverRebuildChangeKind,
@@ -78,7 +75,6 @@ const ITEM_STATE: Record<HardcoverRebuildApplyOutcomeKind, HardcoverRecoveryItem
   failed: "failed",
 };
 
-/** One progress row: a planned change of one book in one run state. */
 export function runItemOf(
   heading: Pick<HardcoverRebuildItem, "hardcoverBookId" | "titles">,
   change: HardcoverRebuildChangeKind,
@@ -97,7 +93,6 @@ export function runItemOf(
 
 export const ACCOUNT_CHANGED = "Your Hardcover account changed. Compare again.";
 
-/** The stop reason one thrown guard carries, or the account-change default. */
 export function stopReason(error: unknown): string {
   return error instanceof Error && error.message !== "" ? error.message : ACCOUNT_CHANGED;
 }
@@ -159,7 +154,6 @@ function isAuthLoss(error: unknown): boolean {
   return error instanceof HardcoverRequestError && (error.status === 401 || error.status === 403);
 }
 
-/** The server's own Retry-After hint from a failed request, when it sent one. */
 export function retryAfterOf(error: unknown): number | null {
   return error instanceof HardcoverRequestError && error.retryAfterMs !== null
     ? Math.max(error.retryAfterMs, 0)
@@ -175,7 +169,6 @@ function normalizedStatus(status: string | null): string | null {
   return normalizeHardcoverStatus(status);
 }
 
-/** The readback that confirms one entry after a write or on a retry. */
 function confirmEntry(
   rows: HardcoverRebuildDestinationEntry[],
   entryId: number | null,
@@ -186,7 +179,6 @@ function confirmEntry(
   );
 }
 
-/** Dated reads outside the approved history: never ExoShelf's to keep. */
 function unapprovedDates(
   entry: HardcoverRebuildDestinationEntry | null,
   approvedDated: Set<number>,
@@ -199,13 +191,11 @@ function unapprovedDates(
   return ids;
 }
 
-/** True when every clear a previous run left behind has now finished. */
 export async function clearPendingDirtyReads(
   deps: HardcoverRebuildApplyDeps,
   dirtyReads: Map<number, number[]>,
   bookId: number,
 ): Promise<boolean> {
-  // A clear a previous run could not finish is ours by construction.
   const dirty = dirtyReads.get(bookId) ?? [];
   if (dirty.length === 0) return true;
   let clearFailed = false;
@@ -221,11 +211,6 @@ export async function clearPendingDirtyReads(
   return true;
 }
 
-/**
- * Clear every dated read outside the approved history: the reads a status
- * write of ours just dated, never the dates the comparison already saw.
- * Returns false when a clear could not finish.
- */
 export async function clearUnapprovedDates(
   ctx: ApplyItemContext,
   entry: HardcoverRebuildDestinationEntry | null,
@@ -245,12 +230,6 @@ export async function clearUnapprovedDates(
   return true;
 }
 
-/**
- * A write whose response was lost may still have dated a read. That date
- * is ours by construction, so it is recorded for the next run to clear
- * first; without a readback it stays unattributable and the retry refuses
- * to touch it.
- */
 export async function attributeLostWriteDates(
   ctx: ApplyItemContext,
   entryId: number | null,
@@ -279,12 +258,6 @@ async function onWriteError(ctx: ApplyItemContext, error: unknown): Promise<void
   }
 }
 
-/**
- * The entry half of one approval (exoshelf-8sfi.4): create the missing
- * entry and confirm it by readback, or accept the existing one. Returns
- * true when the remaining changes are already accounted for and must not
- * run.
- */
 export async function applyEntryChange(ctx: ApplyItemContext): Promise<boolean> {
   const approved = ctx.item.statusProposal;
   if (!ctx.entryChange || approved === null) return false;
@@ -299,7 +272,6 @@ async function createMissingEntry(ctx: ApplyItemContext, statusId: number): Prom
   const positionKnockOn = (reason: string) => {
     if (ctx.positionChange) ctx.results.set("position", "skipped", reason);
   };
-  // A removal the reader has not approved back stays out (ADR 0026).
   if (
     !ctx.explicitApproval &&
     destinationRemoval(ctx.parsedCached, ctx.destinationAccountId) !== false
@@ -356,7 +328,6 @@ async function confirmExistingEntry(
     return true;
   }
   ctx.resolvedEntryId = positiveId(preEntry.id);
-  // Dates ExoShelf cannot attribute to its own write are real history.
   if (unapprovedDates(preEntry, ctx.approvedDated).length > 0) {
     ctx.results.set("entry", "skipped", DATED_SINCE);
   } else {
@@ -365,11 +336,6 @@ async function confirmExistingEntry(
   return false;
 }
 
-/**
- * The position half of one approval (exoshelf-8sfi.5): fill the one blank
- * position an undated read may carry. Never picks among sessions and never
- * writes a date.
- */
 export async function applyPositionChange(ctx: ApplyItemContext): Promise<void> {
   const approved = ctx.item.positionProposal;
   if (!ctx.positionChange || approved === null) return;
@@ -401,7 +367,6 @@ export async function applyPositionChange(ctx: ApplyItemContext): Promise<void> 
   await fillPosition(ctx, expectedId, approved.page, write.readId, finish);
 }
 
-/** The entry a position write must land on, unchanged since the comparison. */
 function positionTarget(
   workingEntry: HardcoverRebuildDestinationEntry | null,
   expectedId: number | null,
@@ -418,7 +383,6 @@ function positionTarget(
   return { entry: workingEntry, expectedId };
 }
 
-/** The read a plan writes to, or why the plan no longer matches the approval. */
 function planWrite(
   plan: PositionPlan | null,
   page: number,
@@ -451,10 +415,6 @@ async function fillPosition(
   }
 }
 
-/**
- * The status half of one approval (exoshelf-8sfi.4): restore the blank
- * status through the write-then-clear policy so no reading dates survive.
- */
 export async function applyStatusChange(ctx: ApplyItemContext): Promise<void> {
   const approved = ctx.item.statusProposal;
   if (!ctx.statusChange || approved === null) return;
@@ -474,7 +434,6 @@ export async function applyStatusChange(ctx: ApplyItemContext): Promise<void> {
     return;
   }
   if (current !== null) {
-    // Dates ExoShelf cannot attribute to its own write are real history.
     if (unapprovedDates(preEntry, ctx.approvedDated).length > 0) {
       finish("skipped", DATED_SINCE);
     } else {
@@ -483,7 +442,6 @@ export async function applyStatusChange(ctx: ApplyItemContext): Promise<void> {
     return;
   }
   if (unapprovedDates(preEntry, ctx.approvedDated).length > 0) {
-    // Someone dated reads meanwhile; their history stays untouched.
     finish("skipped", DATED_SINCE);
     return;
   }
@@ -491,7 +449,6 @@ export async function applyStatusChange(ctx: ApplyItemContext): Promise<void> {
   finish(written.outcome, written.reason);
 }
 
-/** The write-then-clear tail: status write, readback confirm, then date clear. */
 async function writeStatusConfirmed(
   ctx: ApplyItemContext,
   approvedId: number,
