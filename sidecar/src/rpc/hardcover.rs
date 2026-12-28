@@ -109,6 +109,14 @@ struct SyncChoiceArgs {
     choice: commands::hardcover::SyncChoice,
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RecoveryDirtyReadsArgs {
+    account_id: i64,
+    #[serde(default)]
+    reads: std::collections::BTreeMap<i64, Vec<i64>>,
+}
+
 /// Tri-state extraction for the user-book fields: absent keeps the stored
 /// value, an explicit null clears it, a value writes it. `Option<T>` cannot
 /// tell the first two apart — serde maps JSON null to `None`.
@@ -179,6 +187,26 @@ pub(super) async fn dispatch(
             let p: SyncChoiceArgs = parse_params(params)?;
             Ok(Some(call!(commands::hardcover::set_sync_choice(
                 state, p.choice
+            ))))
+        }
+        "hardcover_set_recovery_consent" => Ok(Some(call!(
+            commands::hardcover::set_recovery_consent(state)
+        ))),
+        "hardcover_clear_recovery_consent" => Ok(Some(call!(
+            commands::hardcover::clear_recovery_consent(state)
+        ))),
+        "hardcover_get_recovery_dirty_reads" => {
+            let p: RecoveryDirtyReadsArgs = parse_params(params)?;
+            Ok(Some(call!(commands::hardcover::recovery_dirty_reads(
+                state, p.account_id
+            ))))
+        }
+        "hardcover_set_recovery_dirty_reads" => {
+            let p: RecoveryDirtyReadsArgs = parse_params(params)?;
+            Ok(Some(call!(commands::hardcover::set_recovery_dirty_reads(
+                state,
+                p.account_id,
+                p.reads
             ))))
         }
         "get_provider_match_state" => {
