@@ -129,10 +129,13 @@ describe("HardcoverRebuildDialog", () => {
     expect(screen.getByText(/Local progress 60%/)).toBeInTheDocument();
     expect(screen.getByText(/Cached status Did Not Finish/)).toBeInTheDocument();
     expect(screen.queryByText("Suggested status: Read", { exact: true })).not.toBeInTheDocument();
-    expect(screen.getByText(/position: 0 pages/)).toBeInTheDocument();
     expect(screen.getByText(/Destination lookup failed: fixture unavailable/)).toBeInTheDocument();
-    expect(screen.getByText("Missing from Hardcover", { exact: true })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Missing from Hardcover" })).toBeInTheDocument();
     expect(screen.getByText("Reading progress: Not checked", { exact: true })).toBeInTheDocument();
+    expect(screen.getByTestId("hardcover-rebuild-unchanged")).not.toHaveAttribute("open");
+    expect(screen.getByText("Unchanged (1)")).toBeInTheDocument();
+    await user.click(screen.getByText("Unchanged (1)"));
+    expect(screen.getByText(/position: 0 pages/)).toBeInTheDocument();
     expect(screen.getByText("Reading progress: Saved", { exact: true })).toBeInTheDocument();
     expect(screen.getByText("Couldn’t check Hardcover", { exact: true })).toBeInTheDocument();
     expect(
@@ -343,7 +346,7 @@ describe("HardcoverRebuildDialog", () => {
 
     const destination = await screen.findByTestId("hardcover-rebuild-destination");
     const totals = screen.getByTestId("hardcover-rebuild-totals");
-    const books = screen.getByRole("region", { name: "Books in this comparison" });
+    const books = screen.getByRole("region", { name: "Missing from Hardcover" });
     const exceptions = screen.getByRole("region", { name: "Things to check" });
     const limitations = screen.getByTestId("hardcover-rebuild-limitations");
 
@@ -407,7 +410,9 @@ describe("HardcoverRebuildDialog", () => {
             : "ExoShelf can restore the missing statuses below.",
         ),
       ).toBeInTheDocument();
-      expect(screen.getByText(clean ? "Unchanged" : "Missing reading status")).toBeInTheDocument();
+      expect(
+        screen.getByText(clean ? "Unchanged (1)" : "Missing reading status"),
+      ).toBeInTheDocument();
       expect(
         screen.queryByText(
           clean

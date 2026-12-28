@@ -41,6 +41,12 @@ import {
   type HardcoverRebuildPreview,
   type HardcoverRebuildPreviewRequest,
 } from "../shared/hardcoverRebuild";
+import {
+  isHardcoverRecoveryBookRequest,
+  isHardcoverRecoveryRetryRequest,
+  type HardcoverRecoveryBookRequest,
+  type HardcoverRecoveryRunState,
+} from "../shared/hardcoverRecoveryRun";
 
 /**
  * The preload bridge (docs/ARCHITECTURE.md): the renderer's entire view of
@@ -250,6 +256,40 @@ const api = {
     return ipcRenderer.invoke(
       IPC_CHANNELS.hardcoverRecoveryConsentRevoke,
     ) as Promise<HardcoverStatus>;
+  },
+
+  /** The recovery run so far, for a reattaching run view. */
+  hardcoverRecoveryRun(): Promise<HardcoverRecoveryRunState | null> {
+    return ipcRenderer.invoke(
+      IPC_CHANNELS.hardcoverRecoveryRun,
+    ) as Promise<HardcoverRecoveryRunState | null>;
+  },
+
+  /** The reader's explicit approval to add one named book back. */
+  hardcoverRecoveryApprove(
+    request: HardcoverRecoveryBookRequest,
+  ): Promise<HardcoverRecoveryRunState | null> {
+    if (!isHardcoverRecoveryBookRequest(request)) {
+      return Promise.reject(new TypeError("invalid recovery approval request"));
+    }
+    return ipcRenderer.invoke(
+      IPC_CHANNELS.hardcoverRecoveryApprove,
+      request,
+    ) as Promise<HardcoverRecoveryRunState | null>;
+  },
+
+  /** Re-check and re-apply one named book, or every outstanding gap. */
+  hardcoverRecoveryRetry(
+    request?: HardcoverRecoveryBookRequest,
+  ): Promise<HardcoverRecoveryRunState | null> {
+    const body = request ?? {};
+    if (!isHardcoverRecoveryRetryRequest(body)) {
+      return Promise.reject(new TypeError("invalid recovery retry request"));
+    }
+    return ipcRenderer.invoke(
+      IPC_CHANNELS.hardcoverRecoveryRetry,
+      body,
+    ) as Promise<HardcoverRecoveryRunState | null>;
   },
 
   /** One match attempt against the Hardcover catalog; network stays in main. */

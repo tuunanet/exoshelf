@@ -24,6 +24,7 @@ import {
   updateEntryStatus,
 } from "./hardcoverRebuildWrites";
 import type { HardcoverRebuildEvidenceRecord } from "../shared/hardcoverRebuild";
+import type { HardcoverRecoveryRunState } from "../shared/hardcoverRecoveryRun";
 import { hardcoverTestEndpoints, hardcoverTestRetryLadder } from "./hardcoverTestSeam";
 import type { Sidecar } from "./sidecar";
 
@@ -31,6 +32,8 @@ export interface HardcoverWiringOptions {
   /** Where the token store keeps its file, under the app data directory. */
   tokenFilePath: string;
   isPackaged: boolean;
+  /** Broadcast one run-state update onto the renderer event channel. */
+  emitRun(update: HardcoverRecoveryRunState): void;
 }
 
 /**
@@ -147,6 +150,7 @@ export function createHardcoverWiring(
     apply: (previewId, applyOptions) => rebuild.apply(previewId, applyOptions),
     setTimer: (callback, delayMs) => setTimeout(callback, delayMs),
     clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+    emit: options.emitRun,
     ...(retryLadder === undefined ? {} : { retryLadder }),
   });
   identityChangedSink = () => {

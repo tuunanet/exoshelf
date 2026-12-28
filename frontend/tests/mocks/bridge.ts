@@ -24,10 +24,12 @@ import type {
 } from "../../../electron/shared/hardcoverCompare";
 import type {
   HardcoverRecoveryConsent,
+  HardcoverRecoveryRunState,
   HardcoverStatus,
   StorageReport,
   StorageRootId,
 } from "@/lib/bridge";
+import type { HardcoverRecoveryBookRequest } from "../../../electron/shared/hardcoverRecoveryRun";
 import type {
   HardcoverRebuildApplyRequest,
   HardcoverRebuildApplyResult,
@@ -123,6 +125,7 @@ export const hardcoverRebuildApplyMock: Mock<
   outcomes: [],
   retryAvailable: false,
   retryAfterMs: null,
+  stopped: null,
 }));
 export const hardcoverRecoveryConsentMock: Mock<() => Promise<HardcoverRecoveryConsent | null>> =
   vi.fn(async () => null);
@@ -132,6 +135,14 @@ export const hardcoverRecoveryConsentGrantMock: Mock<() => Promise<HardcoverStat
 export const hardcoverRecoveryConsentRevokeMock: Mock<() => Promise<HardcoverStatus>> = vi.fn(
   async () => makeHardcoverStatus(),
 );
+export const hardcoverRecoveryRunMock: Mock<() => Promise<HardcoverRecoveryRunState | null>> =
+  vi.fn(async () => null);
+export const hardcoverRecoveryApproveMock: Mock<
+  (request: HardcoverRecoveryBookRequest) => Promise<HardcoverRecoveryRunState | null>
+> = vi.fn(async () => null);
+export const hardcoverRecoveryRetryMock: Mock<
+  (request?: HardcoverRecoveryBookRequest) => Promise<HardcoverRecoveryRunState | null>
+> = vi.fn(async () => null);
 export const hardcoverMatchBookMock: Mock<
   (request: HardcoverMatchRequest) => Promise<HardcoverMatchOutcome>
 > = vi.fn(async () => ({ outcome: "not-found" }));
@@ -250,6 +261,11 @@ export function installExoShelfMock(): void {
     hardcoverRecoveryConsent: () => hardcoverRecoveryConsentMock(),
     hardcoverRecoveryConsentGrant: () => hardcoverRecoveryConsentGrantMock(),
     hardcoverRecoveryConsentRevoke: () => hardcoverRecoveryConsentRevokeMock(),
+    hardcoverRecoveryRun: () => hardcoverRecoveryRunMock(),
+    hardcoverRecoveryApprove: (request: HardcoverRecoveryBookRequest) =>
+      hardcoverRecoveryApproveMock(request),
+    hardcoverRecoveryRetry: (request?: HardcoverRecoveryBookRequest) =>
+      hardcoverRecoveryRetryMock(request),
     hardcoverMatchBook: (request: HardcoverMatchRequest) => hardcoverMatchBookMock(request),
     hardcoverSearchBooks: (request: HardcoverSearchRequest) => hardcoverSearchBooksMock(request),
     hardcoverAcceptMatch: (request: HardcoverAcceptRequest) => hardcoverAcceptMatchMock(request),

@@ -5,6 +5,10 @@ import type { HardcoverSurface } from "./ipcHandlers";
 import type { Sidecar } from "./sidecar";
 import type { HardcoverRebuildPlanner } from "./hardcoverRebuild";
 import type { HardcoverRecoveryEngine } from "./hardcoverRecovery";
+import type {
+  HardcoverRecoveryBookRequest,
+  HardcoverRecoveryRetryRequest,
+} from "../shared/hardcoverRecoveryRun";
 
 /**
  * The renderer-facing Hardcover surface: settings, matching, rating writes, and
@@ -14,7 +18,10 @@ export function createHardcoverSurface(
   hardcover: HardcoverAdapter,
   matcher: HardcoverMatcher,
   rebuild: Pick<HardcoverRebuildPlanner, "preview" | "cancel" | "apply">,
-  recovery: Pick<HardcoverRecoveryEngine, "readConsent" | "grant" | "revoke">,
+  recovery: Pick<
+    HardcoverRecoveryEngine,
+    "readConsent" | "grant" | "revoke" | "runStatus" | "approve" | "retry"
+  >,
   sidecar: Pick<Sidecar, "call">,
   fetch: HardcoverFetch,
 ): HardcoverSurface {
@@ -44,5 +51,10 @@ export function createHardcoverSurface(
     recoveryConsent: () => recovery.readConsent(),
     recoveryGrant: () => recovery.grant(),
     recoveryRevoke: () => recovery.revoke(),
+    recoveryRun: async () => recovery.runStatus(),
+    recoveryApprove: (request: HardcoverRecoveryBookRequest) =>
+      recovery.approve(request.hardcoverBookId),
+    recoveryRetry: (request: HardcoverRecoveryRetryRequest) =>
+      recovery.retry(request.hardcoverBookId),
   };
 }

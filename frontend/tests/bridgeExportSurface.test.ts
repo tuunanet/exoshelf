@@ -13,6 +13,7 @@ import * as bridge from "@/lib/bridge";
  */
 const EXPORT_SURFACE = [
   "addBookToCollection",
+  "approveHardcoverRecoveryBook",
   "attachWaitingBook",
   "clearBookCoverOverride",
   "clearCache",
@@ -79,6 +80,7 @@ const EXPORT_SURFACE = [
   "moveProviderLinks",
   "moveToProviderPosition",
   "onHardcoverChanged",
+  "onHardcoverRecoveryRun",
   "onHardcoverSettingsChanged",
   "onImportProgress",
   "onLibraryChanged",
@@ -96,6 +98,7 @@ const EXPORT_SURFACE = [
   "pickDirectory",
   "pickSyncFolder",
   "readHardcoverRecoveryConsent",
+  "readHardcoverRecoveryRun",
   "readerClosed",
   "readerOpened",
   "reconnectBook",
@@ -108,6 +111,7 @@ const EXPORT_SURFACE = [
   "resetBookReadingData",
   "restoreBook",
   "restoreSyncTrash",
+  "retryHardcoverRecovery",
   "retryIndexing",
   "retrySyncIssue",
   "revealBook",

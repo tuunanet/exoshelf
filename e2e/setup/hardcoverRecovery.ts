@@ -52,3 +52,30 @@ export function localSnapshotWithoutRecovery(): string {
   parsed.sync_meta = parsed.sync_meta.filter((row) => !row.key.startsWith("hardcover_recovery_"));
   return JSON.stringify(parsed);
 }
+
+/** A cached trace that the signed-in account removed one book on purpose. */
+export function seedRemovalMarker(bookUid: string, hardcoverBookId: number, accountId = 101): void {
+  const db = scratchDatabase();
+  db.prepare(
+    "INSERT INTO provider_user_book_cache (book_uid, provider, account_id, user_book, updated_at) VALUES (?, 'hardcover', ?, ?, ?)",
+  ).run(
+    bookUid,
+    accountId,
+    JSON.stringify({
+      hardcoverBookId,
+      status: "Currently Reading",
+      userBookId: 9001,
+      removedOnSite: true,
+    }),
+    RECOVERY_STAMP,
+  );
+  db.close();
+}
+
+/** Wait for the auto-triggered comparison and close it so settings is usable. */
+export async function closeRecoveryComparison(page: Page): Promise<void> {
+  const dialog = page.getByTestId("hardcover-rebuild-dialog");
+  await dialog.waitFor({ state: "visible", timeout: 30000 });
+  await page.getByTestId("hardcover-rebuild-close").click();
+  await dialog.waitFor({ state: "detached" });
+}

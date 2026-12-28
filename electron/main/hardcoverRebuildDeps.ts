@@ -2,17 +2,22 @@ import type {
   HardcoverRebuildDestinationEntry,
   HardcoverRebuildEvidenceRecord,
 } from "../shared/hardcoverRebuild";
+import type { HardcoverRecoveryRunItem } from "../shared/hardcoverRecoveryRun";
 import type { HardcoverRebuildDestinationResult } from "./hardcoverRebuildBatch";
 
 /**
  * One apply run's runner-side options: recovery runs carry their durable
  * write-then-clear debt, retry passes address only failed books, and the
- * engine adds its own stop condition (revoke) to every guard.
+ * engine adds its own stop condition (revoke) to every guard. `approvedBooks`
+ * holds the books the reader explicitly approved one by one; only for those
+ * may an excluded book be added back (exoshelf-8sfi.6.3).
  */
 export interface HardcoverRebuildApplyRunOptions {
   dirtyReads?: Map<number, number[]>;
   onlyBooks?: ReadonlySet<number>;
+  approvedBooks?: ReadonlySet<number>;
   guard?(): Promise<void>;
+  onItemChange?(item: HardcoverRecoveryRunItem): void;
 }
 
 /** Everything the rebuild planner needs from its wiring. */

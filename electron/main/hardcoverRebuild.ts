@@ -227,7 +227,9 @@ export class HardcoverRebuildPlanner {
       ensureCurrent,
       dirtyReads: options?.dirtyReads ?? stored.dirtyReads,
       ...(options?.onlyBooks === undefined ? {} : { onlyBooks: options.onlyBooks }),
+      ...(options?.approvedBooks === undefined ? {} : { approvedBooks: options.approvedBooks }),
       ...(options?.guard === undefined ? {} : { guard: options.guard }),
+      ...(options?.onItemChange === undefined ? {} : { onItemChange: options.onItemChange }),
       deps: this.deps,
     });
   }

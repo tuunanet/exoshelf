@@ -49,6 +49,11 @@ import {
   type HardcoverRebuildPreview,
   type HardcoverRebuildPreviewRequest,
 } from "../shared/hardcoverRebuild";
+import type {
+  HardcoverRecoveryBookRequest,
+  HardcoverRecoveryRetryRequest,
+  HardcoverRecoveryRunState,
+} from "../shared/hardcoverRecoveryRun";
 
 export interface NativeDialogSurface {
   showOpenDialog(options: {
@@ -89,6 +94,9 @@ export interface HardcoverSurface {
   recoveryConsent(): Promise<HardcoverRecoveryConsent | null>;
   recoveryGrant(): Promise<HardcoverStatus>;
   recoveryRevoke(): Promise<HardcoverStatus>;
+  recoveryRun(): Promise<HardcoverRecoveryRunState | null>;
+  recoveryApprove(request: HardcoverRecoveryBookRequest): Promise<HardcoverRecoveryRunState | null>;
+  recoveryRetry(request: HardcoverRecoveryRetryRequest): Promise<HardcoverRecoveryRunState | null>;
 }
 
 export interface SenderEvent {

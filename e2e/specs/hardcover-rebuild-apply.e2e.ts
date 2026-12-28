@@ -74,9 +74,12 @@ test.describe("Hardcover recovery apply (exoshelf-8sfi.4/.5)", () => {
     await expect(totals).toContainText("Unchanged: 5");
     await expect(page.getByText("Suggested status: Currently Reading")).toHaveCount(2);
     await expect(page.getByText("Suggested position: page 60")).toBeVisible();
+    await expect(page.getByText("Suggested position: page 120")).toBeVisible();
+    const unchanged = page.getByTestId("hardcover-rebuild-unchanged");
+    await expect(unchanged).not.toHaveAttribute("open", "");
+    await unchanged.locator("summary").click();
     await expect(page.getByText("Suggested position: page 2", { exact: true })).toBeVisible();
     await expect(page.getByText("Suggested position: page 240")).toBeVisible();
-    await expect(page.getByText("Suggested position: page 120")).toBeVisible();
     await expect(page.getByText("On Hardcover: position: 0 pages", { exact: true })).toBeVisible();
     await expect(page.getByText("Suggested position: page 0")).toHaveCount(0);
     await expect(page.getByText(/still waiting to sync/)).toBeVisible();

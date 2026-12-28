@@ -36,6 +36,10 @@ import type {
   HardcoverRebuildPreviewRequest,
 } from "../../../electron/shared/hardcoverRebuild";
 import type {
+  HardcoverRecoveryBookRequest,
+  HardcoverRecoveryRunState,
+} from "../../../electron/shared/hardcoverRecoveryRun";
+import type {
   HardcoverApplyMetadataRequest,
   HardcoverBookMetadata,
   HardcoverComparison,
@@ -69,6 +73,15 @@ export type {
   HardcoverRebuildPreview,
   HardcoverRebuildPreviewRequest,
 } from "../../../electron/shared/hardcoverRebuild";
+export type {
+  HardcoverRecoveryAttentionItem,
+  HardcoverRecoveryBookRequest,
+  HardcoverRecoveryItemState,
+  HardcoverRecoveryRunItem,
+  HardcoverRecoveryRunPhase,
+  HardcoverRecoveryRunState,
+  HardcoverRecoveryRunTotals,
+} from "../../../electron/shared/hardcoverRecoveryRun";
 export type {
   HardcoverApplyMetadataRequest,
   HardcoverBookMetadata,
@@ -286,6 +299,13 @@ export interface ExoShelfApi {
   hardcoverRecoveryConsent(): Promise<HardcoverRecoveryConsent | null>;
   hardcoverRecoveryConsentGrant(): Promise<HardcoverStatus>;
   hardcoverRecoveryConsentRevoke(): Promise<HardcoverStatus>;
+  hardcoverRecoveryRun(): Promise<HardcoverRecoveryRunState | null>;
+  hardcoverRecoveryApprove(
+    request: HardcoverRecoveryBookRequest,
+  ): Promise<HardcoverRecoveryRunState | null>;
+  hardcoverRecoveryRetry(
+    request?: HardcoverRecoveryBookRequest,
+  ): Promise<HardcoverRecoveryRunState | null>;
   hardcoverMatchBook(request: HardcoverMatchRequest): Promise<HardcoverMatchOutcome>;
   hardcoverSearchBooks(
     request: HardcoverSearchRequest,
