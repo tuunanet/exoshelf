@@ -235,7 +235,7 @@ export class HardcoverRebuildPlanner {
         confirmedSourceAccountId,
       );
       const evidence = [
-        ...(percent === null ? [] : [`On this device: ${percent}%`]),
+        ...(percent === null ? [] : [`On this device: ${Math.round(percent)}%`]),
         ...cached.map((entry) => `Saved from account #${entry.accountId}: ${entry.label}`),
       ];
       const cachedOnly = cached.length > 0 || record.link?.status != null;
