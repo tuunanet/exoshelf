@@ -53,7 +53,7 @@ import type {
   HardcoverRecoveryBookRequest,
   HardcoverRecoveryRetryRequest,
   HardcoverRecoveryRunState,
-  HardcoverRecoverySourceRequest,
+  HardcoverRecoverySourceRequest as RecoverySourceRequest,
 } from "../shared/hardcoverRecoveryRun";
 
 export interface NativeDialogSurface {
@@ -98,9 +98,7 @@ export interface HardcoverSurface {
   recoveryRun(): Promise<HardcoverRecoveryRunState | null>;
   recoveryApprove(request: HardcoverRecoveryBookRequest): Promise<HardcoverRecoveryRunState | null>;
   recoveryRetry(request: HardcoverRecoveryRetryRequest): Promise<HardcoverRecoveryRunState | null>;
-  recoveryConfirmSource(
-    request: HardcoverRecoverySourceRequest,
-  ): Promise<HardcoverRecoveryRunState | null>;
+  recoveryConfirmSource(request: RecoverySourceRequest): Promise<HardcoverRecoveryRunState | null>;
 }
 
 export interface SenderEvent {
@@ -488,7 +486,8 @@ export function registerIpcHandlers(
 
   register(IPC_CHANNELS.copyText, async (event, text: unknown) => {
     requireAppSender(event);
-    // The renderer's clipboard API is denied by policy (X-4); only a bounded string crosses here.
+    // The renderer's clipboard API is denied by the permission policy (X-4),
+    // so text copies ride this channel; only a bounded string crosses.
     if (typeof text !== "string" || text.length === 0) {
       throw new SidecarError("copy requires text");
     }

@@ -121,3 +121,14 @@ export function isHardcoverRecoverySourceRequest(
   const id = record.sourceAccountId;
   return typeof id === "number" && Number.isSafeInteger(id) && id > 0;
 }
+
+export function canConfirmSource(issue: {
+  kind: HardcoverRebuildExceptionKind;
+  sourceAccountId: number | null;
+}): boolean {
+  return (
+    issue.kind === "source-confirmation-required" &&
+    issue.sourceAccountId !== null &&
+    issue.sourceAccountId > 0
+  );
+}

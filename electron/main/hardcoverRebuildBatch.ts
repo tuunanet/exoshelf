@@ -22,10 +22,9 @@ interface RebuildBatchDeps {
   ): Promise<GraphqlPartialResult<T>>;
 }
 
-function aliasError(
-  errors: Array<{ message?: unknown; path?: unknown }>,
-  alias: string,
-): Error | null {
+type GraphqlErrorEntry = { message?: unknown; path?: unknown };
+
+function aliasError(errors: GraphqlErrorEntry[], alias: string): Error | null {
   for (const entry of errors) {
     const path = entry.path;
     if (Array.isArray(path) && path[path.length - 1] === alias) {
@@ -40,7 +39,7 @@ function aliasResult(
   me: Record<string, unknown> | null,
   alias: string,
   bookId: number,
-  errors: Array<{ message?: unknown; path?: unknown }>,
+  errors: GraphqlErrorEntry[],
 ): HardcoverRebuildDestinationResult {
   const rows = me === null ? undefined : me[alias];
   if (rows === undefined || rows === null) {
