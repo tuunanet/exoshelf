@@ -88,27 +88,41 @@ export class HardcoverRebuildDestination {
       { bookId },
     );
     const me = firstMe(data);
-    if (me === null || !Array.isArray(me.user_books)) {
+    if (me === null) {
       throw new Error("Hardcover destination response was malformed.");
     }
-    return me.user_books.map((value) => {
-      const row = value as EntryRow;
-      const id = requiredId(row.id, "entry id");
-      const rowBookId = requiredId(row.book_id, "book id");
-      if (rowBookId !== bookId) {
-        throw new Error("Hardcover destination returned a different book.");
-      }
-      if (!Array.isArray(row.user_book_reads)) {
-        throw new Error("Hardcover destination returned invalid reads.");
-      }
-      return {
-        bookId: rowBookId,
-        id,
-        status: optionalStatus(row),
-        rating: optionalNumber(row.rating, "rating"),
-        editionId: optionalId(row.edition_id, "edition id"),
-        reads: row.user_book_reads.map((read) => mapRead(read as ReadRow)),
-      };
-    });
+    return parseDestinationEntryRows(me.user_books, bookId);
   }
+}
+
+/**
+ * Rows to entries for one book. Throws on any malformed row or a row bound
+ * to another book, so a caller can fail closed for just this book.
+ */
+export function parseDestinationEntryRows(
+  rows: unknown,
+  bookId: number,
+): HardcoverRebuildDestinationEntry[] {
+  if (!Array.isArray(rows)) {
+    throw new Error("Hardcover destination response was malformed.");
+  }
+  return rows.map((value) => {
+    const row = value as EntryRow;
+    const id = requiredId(row.id, "entry id");
+    const rowBookId = requiredId(row.book_id, "book id");
+    if (rowBookId !== bookId) {
+      throw new Error("Hardcover destination returned a different book.");
+    }
+    if (!Array.isArray(row.user_book_reads)) {
+      throw new Error("Hardcover destination returned invalid reads.");
+    }
+    return {
+      bookId: rowBookId,
+      id,
+      status: optionalStatus(row),
+      rating: optionalNumber(row.rating, "rating"),
+      editionId: optionalId(row.edition_id, "edition id"),
+      reads: row.user_book_reads.map((read) => mapRead(read as ReadRow)),
+    };
+  });
 }
