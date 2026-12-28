@@ -66,8 +66,9 @@ flowchart LR
 
 Responsibilities by module:
 
-- `electron/main/hardcoverClient.ts`: device status, restartable OAuth sign-in
-  and sign-out, single-flight token refresh, bearer GraphQL and status probes.
+- `electron/main/hardcoverClient.ts`: device status, restartable OAuth
+  sign-in/out, single-flight token refresh, bearer GraphQL
+  (`graphqlReadOnlyPartial`), and status probes.
 - `electron/main/hardcoverAuth.ts`: stateless Authorization Code + PKCE,
   one-shot loopback callback, form token posts and error detail parsing.
 - `electron/main/hardcoverSecrets.ts`: `safeStorage`-encrypted token file with
@@ -85,8 +86,10 @@ Responsibilities by module:
 - `electron/main/hardcoverSurface.ts`: assembles the renderer surface from the
   adapter, matcher, comparison engine and rebuild planner.
 - `electron/main/hardcoverRebuild.ts`, `hardcoverRebuildSource.ts`,
-  `hardcoverRebuildProjection.ts`, and `hardcoverRebuildDestination.ts`:
-  main-owned read-only preview planning, source validation, and destination lookups.
+  `hardcoverRebuildProjection.ts`, `hardcoverRebuildCompare.ts`,
+  `hardcoverRebuildBatch.ts` (`readDestinations`, 25-book batches), and
+  `hardcoverRebuildDestination.ts` (per-book apply read): main-owned preview
+  planning, source validation, and destination lookups.
 - `electron/shared/hardcover*.ts`: wire types, request shapes, position helpers
   and status type.
 - `sidecar/src/commands/hardcover.rs`, `commands/provider_match.rs`,
@@ -255,7 +258,7 @@ non-2xx into `HardcoverRequestError(status, retryAfterMs)`.
 | `HardcoverComparison`                                           | `hardcoverCompare.ts`                                                      | Comparison dialog values                                           |
 | `ReaderUserBook`                                                | `hardcoverLibrary.ts`                                                      | Current library entry, rating/status writes                        |
 | `ReaderProgress`                                                | `hardcoverProgress.ts`                                                     | Open read/user book, edition pages, current status                 |
-| `RebuildDestination`                                            | `hardcoverRebuildDestination.ts`                                           | Every destination entry/read for the read-only preview             |
+| `RebuildDestination` / `RebuildDestinations`                    | `hardcoverRebuildDestination.ts`, `hardcoverRebuildBatch.ts`               | Per-book apply read; preview aliased batches of 25 books           |
 | `InsertProgressUserBook`                                        | `hardcoverProgress.ts`                                                     | First automatic shelf insert                                       |
 | `UpdateUserBookStatus`                                          | `hardcoverProgress.ts`, `hardcoverLibrary.ts`, `hardcoverRebuildWrites.ts` | Status writes (automatic, picked, rebuild recovery)                |
 | `InsertStatusUserBook`                                          | `hardcoverLibrary.ts`, `hardcoverRebuildWrites.ts`                         | Picked status on an unshelved book; rebuild entry creation         |
@@ -266,7 +269,9 @@ non-2xx into `HardcoverRequestError(status, retryAfterMs)`.
 The catalog queries apply the dedupe filter
 `canonical_id is null, is_partial_book = false, book_status_id = 1`. `me` is
 accepted as a list or an object; a sign-in whose `me` reports `onboarded: false`
-is rejected before tokens are stored.
+is rejected before tokens are stored. `RebuildDestinations` batches up to 25
+aliased lookups per request, isolates per-alias failures, and on a 429 fails
+one chunk and continues (no pacing policy yet).
 
 ## The sync decision (future-only or paused, exoshelf-8sfi.2)
 
@@ -454,11 +459,11 @@ credentials.
   metadata comparison, progress sync, status ownership, rating, removal,
   secrets, manual matching, the endpoint seam, the fixture server and the
   schema contract validation against the frozen public schema subset.
-- `tests/support/hardcover/`: shared local Hardcover stand-in. `FakeHardcoverServer`
-  serves `/oauth2/authorize`, `/oauth2/token` (rotating refresh tokens),
-  `/v1/graphql` and `/covers/`; `FixtureHardcoverServer` adds the stateful
-  fixture model (including the dated read behind every status write), scenario
-  data and GraphQL operation dispatch.
+- `tests/support/hardcover/`: `FakeHardcoverServer` serves `/oauth2/authorize`,
+  `/oauth2/token` (rotating refresh tokens), `/v1/graphql` and `/covers/`;
+  `FixtureHardcoverServer` adds the stateful fixture model (dated reads behind
+  status writes, aliased `RebuildDestinations` batches, per-alias failures),
+  scenario data and GraphQL operation dispatch.
 - `tests/support/hardcover/upstreamContract.ts`: the scopes and operations
   ExoShelf requires from `hardcoverapp/hardcover-sdk`'s pinned `api-snapshot`;
   `frontend/tests/hardcover/upstreamContract.test.ts` checks every operation
@@ -471,20 +476,16 @@ credentials.
 - `sidecar/src/rpc/tests/hardcover.rs`, `sidecar/tests/hardcover_metadata.rs`
   and the provider service/repository tests cover local state, events, queue
   semantics, reset, forget and link moves without a network.
-- `e2e/specs/settings-hardcover.e2e.ts` checks the signed-out switch surface;
-  `hardcover.e2e.ts` runs the core journeys against the fixture-backed endpoint.
-- `e2e/specs/z-hardcover-accounts.e2e.ts` and `z-hardcover-future-sync.e2e.ts`:
-  two-account isolation and the sync-decision journeys.
-- `e2e/specs/hardcover-rebuild.e2e.ts`: the read-only preview, asserting zero
-  mutations.
-- `e2e/specs/hardcover-rebuild-apply.e2e.ts` and
-  `hardcover-rebuild-apply-recovery.e2e.ts`: the approved apply flow and the
-  interrupted-execution journeys (journey lists live in
-  [TESTING.md](TESTING.md)).
+- `e2e/specs/settings-hardcover.e2e.ts`, `hardcover.e2e.ts`,
+  `z-hardcover-accounts.e2e.ts`, `z-hardcover-future-sync.e2e.ts`: signed-out
+  switch, core journeys, two-account isolation and sync decisions.
+- `e2e/specs/hardcover-rebuild.e2e.ts`, `hardcover-rebuild-apply.e2e.ts`,
+  `hardcover-rebuild-apply-recovery.e2e.ts`: read-only preview, approved apply
+  and interruption journeys (journey lists in [TESTING.md](TESTING.md)).
 - `e2e/specs/hardcover-recovery.e2e.ts`, `hardcover-recovery-run.e2e.ts`,
-  `z-hardcover-recovery-resume.e2e.ts` (`hardcover-recovery` project): consent
-  grant/reuse/non-inheritance, revoke, in-session retry, restart resume of
-  outstanding gaps, auto-trigger on switch, live progress and per-item actions.
+  `hardcover-recovery-scale.e2e.ts`, `z-hardcover-recovery-resume.e2e.ts`:
+  consent grant/reuse/revoke, in-session retry, restart resume, auto-trigger,
+  live progress, per-item actions and batched 1000+ book lookups.
 - No default test suite connects to the real Hardcover API.
 
 ### Local endpoint
