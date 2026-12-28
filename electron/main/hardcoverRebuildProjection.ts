@@ -351,6 +351,121 @@ export function positionFields(
 
 const POSITION_STATUSES = new Set<HardcoverRebuildStatus>(["Currently Reading", "Paused"]);
 
+function skipPosition(reason: string): PositionPlan {
+  return { action: "skip", reason };
+}
+
+type StartGate = { percent: number } | { skip: string } | { stop: true };
+
+/** Local progress is the only start: known and unfinished. */
+function progressGate(percent: number | null): StartGate {
+  if (percent === null || !Number.isFinite(percent) || percent <= 0) return { stop: true };
+  if (percent >= 100) {
+    return { skip: "ExoShelf doesn’t know the finishing date, so it won’t add this position." };
+  }
+  return { percent };
+}
+
+/** Positions ride only the in-progress suggestions. */
+function proposalSkip(proposedStatus: HardcoverRebuildStatus | null): string | null {
+  if (proposedStatus === null || !POSITION_STATUSES.has(proposedStatus)) {
+    return "ExoShelf fills positions only for books it suggests as Currently Reading or Paused.";
+  }
+  return null;
+}
+
+/** Hardcover's own status must be blank or in progress before a position lands. */
+function destinationStatusSkip(entry: HardcoverRebuildDestinationEntry | null): string | null {
+  if (entry === null) return null;
+  const rawStatus = entry.status === null || entry.status.trim() === "" ? null : entry.status;
+  const destinationStatus = rawStatus === null ? null : normalizeHardcoverStatus(rawStatus);
+  if (rawStatus !== null && destinationStatus !== "reading" && destinationStatus !== "paused") {
+    return `Hardcover marks this book as ${rawStatus}, so ExoShelf won’t fill the position.`;
+  }
+  return null;
+}
+
+/** Several sessions mean there is no one session ExoShelf may pick. */
+function crowdedSessionsSkip(entry: HardcoverRebuildDestinationEntry | null): string | null {
+  if (entry !== null && entry.reads.length > 1) {
+    return "Hardcover has several reading sessions for this book, so ExoShelf won’t pick one.";
+  }
+  return null;
+}
+
+type DestinationRead = HardcoverRebuildDestinationEntry["reads"][number];
+
+/** Any position at all, zero included, leaves nothing to fill. */
+function positionFilled(read: DestinationRead | null): boolean {
+  return read !== null && (read.progressPages !== null || read.progress !== null);
+}
+
+/** A session with dates is history ExoShelf never writes through. */
+function datedSessionSkip(read: DestinationRead | null): string | null {
+  if (read !== null && (read.startedAt !== null || read.finishedAt !== null)) {
+    return "The blank reading session on Hardcover already has dates, so ExoShelf leaves it alone.";
+  }
+  return null;
+}
+
+type MatchedPages = { pages: number; editionId: number } | { skip: string };
+
+/** The matched edition's page count, or why no position can be planned. */
+function matchedPages(record: HardcoverRebuildEvidenceRecord): MatchedPages {
+  if (record.match === null || record.match.facts === null) {
+    return { skip: "ExoShelf can’t tell which edition of this book it matched." };
+  }
+  let factsValue: unknown;
+  try {
+    factsValue = JSON.parse(record.match.facts);
+  } catch {
+    return { skip: "ExoShelf couldn’t read the saved book details." };
+  }
+  const edition = matchedEdition(factsValue, positiveId(record.match.editionId));
+  if (edition === null) {
+    return { skip: "ExoShelf can’t tell which edition of this book it matched." };
+  }
+  if (edition.audio) return { skip: "Audiobooks have no page position to fill." };
+  if (edition.pages === null) return { skip: "ExoShelf can’t tell how long this edition is." };
+  return { pages: edition.pages, editionId: edition.id };
+}
+
+/** The position must belong to the matched edition, never a different one. */
+function destinationEditionSkip(
+  entry: HardcoverRebuildDestinationEntry | null,
+  read: DestinationRead | null,
+  editionId: number,
+): string | null {
+  if (entry === null) return null;
+  const readEdition = read === null ? null : positiveId(read.editionId);
+  const entryEdition = positiveId(entry.editionId);
+  const destinationEdition = entryEdition ?? readEdition;
+  if (
+    (entryEdition !== null && readEdition !== null && entryEdition !== readEdition) ||
+    destinationEdition === null
+  ) {
+    return "ExoShelf can’t tell which edition this position would belong to on Hardcover.";
+  }
+  if (destinationEdition !== editionId) {
+    return "Hardcover has a different edition of this book, so ExoShelf won’t fill the position.";
+  }
+  return null;
+}
+
+/** The offer to make, or why the destination entry is unusable. */
+function offerFor(
+  entry: HardcoverRebuildDestinationEntry | null,
+  read: DestinationRead | null,
+  page: number,
+): PositionPlan {
+  if (entry === null) return { action: "offer", userBookId: null, page, mode: "new-entry" };
+  const userBookId = positiveId(entry.id);
+  if (userBookId === null) {
+    return skipPosition("ExoShelf couldn’t use the Hardcover entry for this book.");
+  }
+  return { action: "offer", userBookId, page, mode: read === null ? "new-read" : "existing-read" };
+}
+
 /**
  * The one position gap this evidence may fill: an in-progress book on a
  * compatible non-audio edition with pages, whose destination keeps no position
@@ -362,100 +477,21 @@ export function planPosition(
   entry: HardcoverRebuildDestinationEntry | null,
   proposedStatus: HardcoverRebuildStatus | null,
 ): PositionPlan | null {
-  const percent = record.progressPercent;
-  if (percent === null || !Number.isFinite(percent) || percent <= 0) return null;
-  if (percent >= 100) {
-    return {
-      action: "skip",
-      reason: "ExoShelf doesn’t know the finishing date, so it won’t add this position.",
-    };
-  }
-  if (proposedStatus === null || !POSITION_STATUSES.has(proposedStatus)) {
-    return {
-      action: "skip",
-      reason: "ExoShelf fills positions only for books it suggests as Currently Reading or Paused.",
-    };
-  }
-  const read = entry === null ? null : (entry.reads[0] ?? null);
-  if (entry !== null) {
-    const rawStatus = entry.status === null || entry.status.trim() === "" ? null : entry.status;
-    const destinationStatus = rawStatus === null ? null : normalizeHardcoverStatus(rawStatus);
-    if (rawStatus !== null && destinationStatus !== "reading" && destinationStatus !== "paused") {
-      return {
-        action: "skip",
-        reason: `Hardcover marks this book as ${rawStatus}, so ExoShelf won’t fill the position.`,
-      };
-    }
-    if (entry.reads.length > 1) {
-      return {
-        action: "skip",
-        reason: "Hardcover has several reading sessions for this book, so ExoShelf won’t pick one.",
-      };
-    }
-    if (read !== null && (read.progressPages !== null || read.progress !== null)) return null;
-    if (read !== null && (read.startedAt !== null || read.finishedAt !== null)) {
-      return {
-        action: "skip",
-        reason:
-          "The blank reading session on Hardcover already has dates, so ExoShelf leaves it alone.",
-      };
-    }
-  }
-  if (record.match === null || record.match.facts === null) {
-    return { action: "skip", reason: "ExoShelf can’t tell which edition of this book it matched." };
-  }
-  let factsValue: unknown;
-  try {
-    factsValue = JSON.parse(record.match.facts);
-  } catch {
-    return { action: "skip", reason: "ExoShelf couldn’t read the saved book details." };
-  }
-  const edition = matchedEdition(factsValue, positiveId(record.match.editionId));
-  if (edition === null) {
-    return { action: "skip", reason: "ExoShelf can’t tell which edition of this book it matched." };
-  }
-  if (edition.audio) {
-    return { action: "skip", reason: "Audiobooks have no page position to fill." };
-  }
-  if (edition.pages === null) {
-    return { action: "skip", reason: "ExoShelf can’t tell how long this edition is." };
-  }
-  if (entry !== null) {
-    const readEdition = read === null ? null : positiveId(read.editionId);
-    const entryEdition = positiveId(entry.editionId);
-    const destinationEdition = entryEdition ?? readEdition;
-    if (
-      (entryEdition !== null && readEdition !== null && entryEdition !== readEdition) ||
-      destinationEdition === null
-    ) {
-      return {
-        action: "skip",
-        reason: "ExoShelf can’t tell which edition this position would belong to on Hardcover.",
-      };
-    }
-    if (destinationEdition !== edition.id) {
-      return {
-        action: "skip",
-        reason:
-          "Hardcover has a different edition of this book, so ExoShelf won’t fill the position.",
-      };
-    }
-  }
-  const page = pageForPercent(percent, edition.pages, false);
-  if (page === null) {
-    return { action: "skip", reason: "ExoShelf can’t tell how long this edition is." };
-  }
-  if (entry === null) {
-    return { action: "offer", userBookId: null, page, mode: "new-entry" };
-  }
-  const userBookId = positiveId(entry.id);
-  if (userBookId === null) {
-    return { action: "skip", reason: "ExoShelf couldn’t use the Hardcover entry for this book." };
-  }
-  return {
-    action: "offer",
-    userBookId,
-    page,
-    mode: read === null ? "new-read" : "existing-read",
-  };
+  const start = progressGate(record.progressPercent);
+  if ("stop" in start) return null;
+  if ("skip" in start) return skipPosition(start.skip);
+  const read = entry?.reads[0] ?? null;
+  const skip =
+    proposalSkip(proposedStatus) ?? destinationStatusSkip(entry) ?? crowdedSessionsSkip(entry);
+  if (skip !== null) return skipPosition(skip);
+  if (positionFilled(read)) return null;
+  const datedSkip = datedSessionSkip(read);
+  if (datedSkip !== null) return skipPosition(datedSkip);
+  const matched = matchedPages(record);
+  if ("skip" in matched) return skipPosition(matched.skip);
+  const editionSkip = destinationEditionSkip(entry, read, matched.editionId);
+  if (editionSkip !== null) return skipPosition(editionSkip);
+  const page = pageForPercent(start.percent, matched.pages, false);
+  if (page === null) return skipPosition("ExoShelf can’t tell how long this edition is.");
+  return offerFor(entry, read, page);
 }
