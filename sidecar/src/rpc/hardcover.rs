@@ -198,7 +198,8 @@ pub(super) async fn dispatch(
         "hardcover_get_recovery_dirty_reads" => {
             let p: RecoveryDirtyReadsArgs = parse_params(params)?;
             Ok(Some(call!(commands::hardcover::recovery_dirty_reads(
-                state, p.account_id
+                state,
+                p.account_id
             ))))
         }
         "hardcover_set_recovery_dirty_reads" => {

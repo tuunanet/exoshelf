@@ -67,22 +67,21 @@ async fn grant_records_the_pair_and_reuses_the_record_for_the_same_pair() {
     let env = setup().await;
     switch_to_second_account(&env).await;
 
-    let status = env
-        .call("hardcover_set_recovery_consent", json!({}))
-        .await;
+    let status = env.call("hardcover_set_recovery_consent", json!({})).await;
     let record = &status["recoveryConsent"];
     assert_eq!(record["deviceAccountId"], json!(101));
     assert_eq!(record["targetAccountId"], json!(202));
-    let stamped = record["consentedAt"].as_str().expect("consentedAt").to_string();
+    let stamped = record["consentedAt"]
+        .as_str()
+        .expect("consentedAt")
+        .to_string();
     assert!(
         stamped.contains('T') && stamped.ends_with('Z'),
         "the consent time is an RFC 3339 timestamp: {stamped}"
     );
 
     // Granting again for the same pair reuses the record unchanged.
-    let again = env
-        .call("hardcover_set_recovery_consent", json!({}))
-        .await;
+    let again = env.call("hardcover_set_recovery_consent", json!({})).await;
     assert_eq!(again["recoveryConsent"]["consentedAt"], json!(stamped));
     assert_eq!(consent_of(&env).await, again["recoveryConsent"]);
 }
@@ -98,9 +97,7 @@ async fn a_different_target_account_replaces_the_record() {
         json!({ "signedIn": true, "username": "third", "accountId": 203 }),
     )
     .await;
-    let status = env
-        .call("hardcover_set_recovery_consent", json!({}))
-        .await;
+    let status = env.call("hardcover_set_recovery_consent", json!({})).await;
     let record = &status["recoveryConsent"];
     assert_eq!(record["deviceAccountId"], json!(101));
     assert_eq!(record["targetAccountId"], json!(203));
@@ -131,9 +128,7 @@ async fn revoke_clears_the_record_and_never_touches_the_sync_decision() {
 async fn the_record_survives_sign_out_and_never_moves_to_another_pair() {
     let env = setup().await;
     switch_to_second_account(&env).await;
-    let granted = env
-        .call("hardcover_set_recovery_consent", json!({}))
-        .await;
+    let granted = env.call("hardcover_set_recovery_consent", json!({})).await;
 
     env.call(
         "hardcover_set_session",
@@ -176,11 +171,17 @@ async fn dirty_reads_round_trip_per_account() {
     .await;
 
     let loaded = env
-        .call("hardcover_get_recovery_dirty_reads", json!({ "accountId": 202 }))
+        .call(
+            "hardcover_get_recovery_dirty_reads",
+            json!({ "accountId": 202 }),
+        )
         .await;
     assert_eq!(loaded, json!({ "55": [11, 12] }));
     let other = env
-        .call("hardcover_get_recovery_dirty_reads", json!({ "accountId": 203 }))
+        .call(
+            "hardcover_get_recovery_dirty_reads",
+            json!({ "accountId": 203 }),
+        )
         .await;
     assert_eq!(other, json!({ "77": [99] }));
 
@@ -191,11 +192,17 @@ async fn dirty_reads_round_trip_per_account() {
     )
     .await;
     let cleared = env
-        .call("hardcover_get_recovery_dirty_reads", json!({ "accountId": 202 }))
+        .call(
+            "hardcover_get_recovery_dirty_reads",
+            json!({ "accountId": 202 }),
+        )
         .await;
     assert_eq!(cleared, json!({}));
     let other = env
-        .call("hardcover_get_recovery_dirty_reads", json!({ "accountId": 203 }))
+        .call(
+            "hardcover_get_recovery_dirty_reads",
+            json!({ "accountId": 203 }),
+        )
         .await;
     assert_eq!(other, json!({ "77": [99] }));
 }

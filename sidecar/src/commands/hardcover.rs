@@ -232,7 +232,9 @@ async fn recovery_consent_of(state: &AppState) -> Result<Option<RecoveryConsentR
 /// our status writes dated and a clear could not finish yet. Unparsable
 /// stored state reads as empty without being deleted, so nothing a later run
 /// could still clear is thrown away.
-async fn dirty_reads_of(state: &AppState) -> Result<BTreeMap<i64, BTreeMap<i64, Vec<i64>>>, AppError> {
+async fn dirty_reads_of(
+    state: &AppState,
+) -> Result<BTreeMap<i64, BTreeMap<i64, Vec<i64>>>, AppError> {
     let raw = get_meta(&state.db, META_RECOVERY_DIRTY_READS).await?;
     Ok(raw
         .as_deref()
@@ -356,9 +358,11 @@ pub async fn set_sync_choice(
 /// consent unchanged; a different pair replaces it. The sync decision is
 /// never touched (exoshelf-8sfi.2).
 pub async fn set_recovery_consent(state: &AppState) -> Result<HardcoverStatus, AppError> {
-    let target_account_id = meta_i64(state, META_VERIFIED_ACCOUNT).await?.ok_or_else(|| {
-        AppError::InvalidInput("Hardcover sign-in is not verified yet; try again".into())
-    })?;
+    let target_account_id = meta_i64(state, META_VERIFIED_ACCOUNT)
+        .await?
+        .ok_or_else(|| {
+            AppError::InvalidInput("Hardcover sign-in is not verified yet; try again".into())
+        })?;
     let device_account_id = meta_i64(state, META_ACCOUNT).await?.ok_or_else(|| {
         AppError::InvalidInput("This device's Hardcover account is not known yet; try again".into())
     })?;
@@ -433,7 +437,8 @@ pub async fn set_recovery_dirty_reads(
     if all.is_empty() {
         delete_meta(&state.db, META_RECOVERY_DIRTY_READS).await?;
     } else {
-        let encoded = serde_json::to_string(&all).map_err(|err| AppError::InvalidInput(err.to_string()))?;
+        let encoded =
+            serde_json::to_string(&all).map_err(|err| AppError::InvalidInput(err.to_string()))?;
         set_meta(&state.db, META_RECOVERY_DIRTY_READS, &encoded).await?;
     }
     Ok(())
