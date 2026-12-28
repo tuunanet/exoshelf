@@ -205,6 +205,8 @@ export interface HardcoverRebuildApplyResult {
   failed: number;
   outcomes: HardcoverRebuildApplyOutcome[];
   retryAvailable: boolean;
+  /** The longest server Retry-After hint from this run's failures, if any. */
+  retryAfterMs: number | null;
 }
 
 export const HARDCOVER_REBUILD_LIMITATIONS = [

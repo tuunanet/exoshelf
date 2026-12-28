@@ -79,6 +79,9 @@ function harness(storageDirs: StorageDirs = STORAGE_DIRS) {
     rebuildPreview: vi.fn(async () => ({}) as never),
     rebuildCancel: vi.fn(async () => "cancelled" as const),
     rebuildApply: vi.fn(),
+    recoveryConsent: vi.fn(),
+    recoveryGrant: vi.fn(),
+    recoveryRevoke: vi.fn(),
   };
   registerIpcHandlers((channel, handler) => handlers.set(channel, handler), {
     sidecar,
@@ -189,6 +192,9 @@ describe("open sync folder channel (data-management spec)", () => {
         rebuildPreview: vi.fn(),
         rebuildCancel: vi.fn(),
         rebuildApply: vi.fn(),
+        recoveryConsent: vi.fn(),
+        recoveryGrant: vi.fn(),
+        recoveryRevoke: vi.fn(),
       },
       storageDirs: STORAGE_DIRS,
       debugIpc: false,

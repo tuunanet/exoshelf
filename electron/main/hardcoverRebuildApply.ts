@@ -18,6 +18,7 @@ import {
   clearPendingDirtyReads,
   hasChange,
   itemOutcomes,
+  retryAfterOf,
   type ApplyItemContext,
   type HardcoverRebuildApplyDeps,
   type ItemOutcomes,
@@ -38,17 +39,23 @@ export interface HardcoverRebuildApplyOptions {
    * else touches the book, so a date never lingers silently.
    */
   dirtyReads: Map<number, number[]>;
+  /** Retry passes address only the books whose changes failed. */
+  onlyBooks?: ReadonlySet<number>;
+  /** Extra stop condition checked with every guard (recovery revoke). */
+  guard?(): Promise<void>;
   deps: HardcoverRebuildApplyDeps;
 }
 
 interface ApplyRun {
   options: HardcoverRebuildApplyOptions;
+  ensureCurrent(): Promise<void>;
   records: HardcoverRebuildEvidenceRecord[];
   groups: Map<number, HardcoverRebuildEvidenceRecord[]>;
   unusableUids: Set<string>;
   editionConflicts: Set<string>;
   outcomes: HardcoverRebuildApplyOutcome[];
   stopped: string | null;
+  retryAfterMs: number | null;
 }
 
 /**
@@ -69,14 +76,37 @@ export async function runApply(
   const { groups, unusable, editionConflicts } = classifyEvidence(records);
   const run: ApplyRun = {
     options,
+    ensureCurrent: async () => {
+      await options.ensureCurrent();
+      await options.guard?.();
+    },
     records,
     groups,
     unusableUids: new Set(unusable.map(({ record }) => record.bookUid)),
     editionConflicts,
     outcomes: [],
     stopped: null,
+    retryAfterMs: null,
   };
+  // A clear a previous run could not finish is retried first, before any
+  // item's changes, whatever this pass will end up touching.
+  for (const bookId of [...options.dirtyReads.keys()]) {
+    if (run.stopped !== null) break;
+    try {
+      await run.ensureCurrent();
+    } catch {
+      run.stopped = ACCOUNT_CHANGED;
+      break;
+    }
+    await clearPendingDirtyReads(options.deps, options.dirtyReads, bookId);
+  }
   for (const item of options.preview.items) {
+    if (
+      options.onlyBooks !== undefined &&
+      (item.hardcoverBookId === null || !options.onlyBooks.has(item.hardcoverBookId))
+    ) {
+      continue;
+    }
     await applyItem(run, item);
   }
   const completed = run.outcomes.filter((outcome) => outcome.outcome === "completed").length;
@@ -89,7 +119,14 @@ export async function runApply(
     outcomes: run.outcomes,
     // Anything outstanding keeps a retry path without a new preview.
     retryAvailable: failed > 0 || run.stopped !== null,
+    retryAfterMs: run.retryAfterMs,
   };
+}
+
+/** Keep the longest server Retry-After hint any failure carried. */
+function noteRetryDelay(run: ApplyRun, error: unknown): void {
+  const hint = retryAfterOf(error);
+  if (hint !== null) run.retryAfterMs = Math.max(run.retryAfterMs ?? 0, hint);
 }
 
 async function applyItem(run: ApplyRun, item: HardcoverRebuildItem): Promise<void> {
@@ -106,7 +143,7 @@ async function applyItem(run: ApplyRun, item: HardcoverRebuildItem): Promise<voi
     return;
   }
   try {
-    await run.options.ensureCurrent();
+    await run.ensureCurrent();
   } catch {
     run.stopped = ACCOUNT_CHANGED;
     results.skipAll(run.stopped);
@@ -145,7 +182,8 @@ async function recheckItem(
   let pre: HardcoverRebuildDestinationEntry[];
   try {
     pre = await options.deps.readDestination(bookId);
-  } catch {
+  } catch (error) {
+    noteRetryDelay(run, error);
     results.failAll(LOOKUP_FAILED);
     return null;
   }
@@ -171,10 +209,11 @@ async function recheckItem(
   }
   return {
     deps: options.deps,
-    ensureCurrent: options.ensureCurrent,
+    ensureCurrent: run.ensureCurrent,
     stop: (reason) => {
       run.stopped = reason;
     },
+    noteRetryDelay: (error) => noteRetryDelay(run, error),
     dirtyReads: options.dirtyReads,
     destinationAccountId: options.destination.accountId,
     item,

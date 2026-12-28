@@ -29,6 +29,17 @@ import {
 } from "./hardcoverRebuildProjection";
 import { runApply } from "./hardcoverRebuildApply";
 
+/**
+ * One apply run's runner-side options: recovery runs carry their durable
+ * write-then-clear debt, retry passes address only failed books, and the
+ * engine adds its own stop condition (revoke) to every guard.
+ */
+export interface HardcoverRebuildApplyRunOptions {
+  dirtyReads?: Map<number, number[]>;
+  onlyBooks?: ReadonlySet<number>;
+  guard?(): Promise<void>;
+}
+
 export interface HardcoverRebuildDeps {
   loadEvidence(): Promise<HardcoverRebuildEvidenceRecord[]>;
   verifyDestination(): Promise<{
@@ -75,6 +86,7 @@ export class HardcoverRebuildPlanner {
   >();
   private readonly stalePreviewIds = new Set<string>();
   private generation = 0;
+  private applyQueue: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly deps: HardcoverRebuildDeps) {}
 
@@ -447,9 +459,26 @@ export class HardcoverRebuildPlanner {
    * Apply the changes one comparison summarized (exoshelf-8sfi.4/.5): the
    * missing entries, the blank statuses and the position gaps. The renderer
    * approves the summary only: identity, destination and every change are
-   * rechecked in main before the first write and between writes.
+   * rechecked in main before the first write and between writes. Runs
+   * serialize, so a recovery run and a manual approval can never interleave
+   * their recheck-then-write steps.
    */
-  async apply(previewId: string): Promise<HardcoverRebuildApplyResult> {
+  async apply(
+    previewId: string,
+    options?: HardcoverRebuildApplyRunOptions,
+  ): Promise<HardcoverRebuildApplyResult> {
+    const run = this.applyQueue.then(() => this.applyNow(previewId, options));
+    this.applyQueue = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
+  private async applyNow(
+    previewId: string,
+    options?: HardcoverRebuildApplyRunOptions,
+  ): Promise<HardcoverRebuildApplyResult> {
     const stored = this.previews.get(previewId);
     if (stored === undefined) throw new Error("Compare again before applying.");
     const generation = this.generation;
@@ -487,7 +516,9 @@ export class HardcoverRebuildPlanner {
       confirmedSourceAccountId: stored.confirmedSourceAccountId,
       destination,
       ensureCurrent,
-      dirtyReads: stored.dirtyReads,
+      dirtyReads: options?.dirtyReads ?? stored.dirtyReads,
+      ...(options?.onlyBooks === undefined ? {} : { onlyBooks: options.onlyBooks }),
+      ...(options?.guard === undefined ? {} : { guard: options.guard }),
       deps: this.deps,
     });
   }

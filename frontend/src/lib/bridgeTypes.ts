@@ -7,7 +7,10 @@
 
 import type { StorageReport } from "../../../electron/shared/storageReport";
 import type { StorageRootId } from "../../../electron/shared/pathSchema";
-import type { HardcoverStatus } from "../../../electron/shared/hardcoverStatus";
+import type {
+  HardcoverRecoveryConsent,
+  HardcoverStatus,
+} from "../../../electron/shared/hardcoverStatus";
 import type {
   HardcoverAcceptRequest,
   HardcoverMatchRequest,
@@ -75,6 +78,7 @@ export type {
 };
 
 export type {
+  HardcoverRecoveryConsent,
   HardcoverStatus,
   HardcoverSyncChoice,
   HardcoverSyncChoiceKind,
@@ -279,6 +283,9 @@ export interface ExoShelfApi {
   hardcoverRebuildApply(
     request: HardcoverRebuildApplyRequest,
   ): Promise<HardcoverRebuildApplyResult>;
+  hardcoverRecoveryConsent(): Promise<HardcoverRecoveryConsent | null>;
+  hardcoverRecoveryConsentGrant(): Promise<HardcoverStatus>;
+  hardcoverRecoveryConsentRevoke(): Promise<HardcoverStatus>;
   hardcoverMatchBook(request: HardcoverMatchRequest): Promise<HardcoverMatchOutcome>;
   hardcoverSearchBooks(
     request: HardcoverSearchRequest,

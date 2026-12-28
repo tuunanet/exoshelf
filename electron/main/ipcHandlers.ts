@@ -25,7 +25,7 @@ import type {
   HardcoverUserBookRequest,
 } from "../shared/hardcoverRequests";
 import { STATUS_ID_BY_SLUG } from "./hardcoverConstants";
-import type { HardcoverStatus } from "../shared/hardcoverStatus";
+import type { HardcoverRecoveryConsent, HardcoverStatus } from "../shared/hardcoverStatus";
 import type { LibraryStorageStats } from "../shared/storageReport";
 import type {
   HardcoverCandidate,
@@ -40,6 +40,7 @@ import type {
 } from "../shared/hardcoverCompare";
 import { matchMetadataForm } from "./hardcoverMetadataParams";
 import { registerRebuildIpc } from "./ipcRebuildHandlers";
+import { registerRecoveryIpc } from "./ipcRecoveryHandlers";
 import {
   type HardcoverRebuildApplyRequest,
   type HardcoverRebuildApplyResult,
@@ -85,6 +86,9 @@ export interface HardcoverSurface {
   rebuildPreview(request: HardcoverRebuildPreviewRequest): Promise<HardcoverRebuildPreview>;
   rebuildCancel(request: HardcoverRebuildCancelRequest): Promise<HardcoverRebuildCancelResult>;
   rebuildApply(request: HardcoverRebuildApplyRequest): Promise<HardcoverRebuildApplyResult>;
+  recoveryConsent(): Promise<HardcoverRecoveryConsent | null>;
+  recoveryGrant(): Promise<HardcoverStatus>;
+  recoveryRevoke(): Promise<HardcoverStatus>;
 }
 
 export interface SenderEvent {
@@ -446,6 +450,7 @@ export function registerIpcHandlers(
   });
 
   registerRebuildIpc(register, hardcover, requireAppSender);
+  registerRecoveryIpc(register, hardcover, requireAppSender);
 
   register(IPC_CHANNELS.copyDataPath, async (event, rootId: unknown) => {
     requireAppSender(event);

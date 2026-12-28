@@ -33,6 +33,7 @@ export interface ApplyItemContext {
   deps: HardcoverRebuildApplyDeps;
   ensureCurrent(): Promise<void>;
   stop(reason: string): void;
+  noteRetryDelay(error: unknown): void;
   dirtyReads: Map<number, number[]>;
   destinationAccountId: number;
   item: HardcoverRebuildItem;
@@ -119,6 +120,13 @@ export function itemOutcomes(
 
 function isAuthLoss(error: unknown): boolean {
   return error instanceof HardcoverRequestError && (error.status === 401 || error.status === 403);
+}
+
+/** The server's own Retry-After hint from a failed request, when it sent one. */
+export function retryAfterOf(error: unknown): number | null {
+  return error instanceof HardcoverRequestError && error.retryAfterMs !== null
+    ? Math.max(error.retryAfterMs, 0)
+    : null;
 }
 
 function isDated(read: { startedAt: string | null; finishedAt: string | null }): boolean {
@@ -222,6 +230,7 @@ export async function attributeLostWriteDates(
 }
 
 async function onWriteError(ctx: ApplyItemContext, error: unknown): Promise<void> {
+  ctx.noteRetryDelay(error);
   if (isAuthLoss(error)) {
     ctx.stop(AUTH_NEEDS_ATTENTION);
     return;

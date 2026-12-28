@@ -349,9 +349,11 @@ app.whenReady().then(() => {
 
   let progressSync: HardcoverProgressSync | null = null;
   let rebuildPreview: ReturnType<typeof createHardcoverWiring>["rebuild"] | null = null;
+  let recoveryEngine: ReturnType<typeof createHardcoverWiring>["recovery"] | null = null;
   const forward = (name: string, payload: unknown): void => {
     progressSync?.handleEvent(name, payload);
     rebuildPreview?.handleEvent(name);
+    recoveryEngine?.handleEvent(name);
     const windows = BrowserWindow.getAllWindows();
     debugLog(`forward ${name} windows=${windows.length}`);
     for (const window of windows) {
@@ -380,6 +382,7 @@ app.whenReady().then(() => {
   const runtime = registerIpc(sidecar, debugLog);
   progressSync = runtime.progress;
   rebuildPreview = runtime.rebuild;
+  recoveryEngine = runtime.recovery;
   bootElapsed("sidecar start");
   debugLog("app starting sidecar");
   // The window opens only after the sidecar is healthy: first invokes assume its method table is live.
@@ -389,6 +392,7 @@ app.whenReady().then(() => {
       bootElapsed("sidecar healthy");
       debugLog("sidecar healthy; creating window");
       void progressSync?.start().catch(() => {});
+      recoveryEngine?.start();
       await surfaceStartupQuarantine({
         sidecar,
         dialog,
