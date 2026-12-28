@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import { HARDCOVER_REDIRECT_PATH, HardcoverAdapter } from "../../../electron/main/hardcover";
+import { buildRebuildDestinationsQuery } from "../../../electron/main/hardcoverConstants";
 import { FakeHardcoverServer } from "../../../tests/support/hardcover/fakeHardcoverServer";
 import {
   CLIENT_ID,
@@ -233,6 +234,22 @@ describe("HardcoverAdapter", () => {
     };
 
     await expect(current.adapter.graphql("query { me { username } }")).rejects.toThrow(/off/i);
+    expect(current.server.requestsFor("/v1/graphql")).toHaveLength(0);
+  });
+
+  it("refuses batched GraphQL while the switch is off", async () => {
+    current = await harness();
+    current.secrets.stored = {
+      accessToken: "hc_at_1",
+      refreshToken: "hc_rt_1",
+      expiresAt: Date.now() + 3_600_000,
+      username: "Reader",
+      accountId: 101,
+    };
+
+    await expect(
+      current.adapter.graphqlReadOnlyPartial(buildRebuildDestinationsQuery(1), { b0: 101 }),
+    ).rejects.toThrow(/off/i);
     expect(current.server.requestsFor("/v1/graphql")).toHaveLength(0);
   });
 
