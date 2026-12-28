@@ -2,7 +2,6 @@ import {
   HARDCOVER_REBUILD_LIMITATIONS,
   type HardcoverRebuildApplyResult,
   type HardcoverRebuildCancelResult,
-  type HardcoverRebuildEvidenceRecord,
   type HardcoverRebuildException,
   type HardcoverRebuildItem,
   type HardcoverRebuildPreview,
@@ -28,40 +27,7 @@ import {
   statusProposalFor,
 } from "./hardcoverRebuildProjection";
 import { runApply } from "./hardcoverRebuildApply";
-
-/**
- * One apply run's runner-side options: recovery runs carry their durable
- * write-then-clear debt, retry passes address only failed books, and the
- * engine adds its own stop condition (revoke) to every guard.
- */
-export interface HardcoverRebuildApplyRunOptions {
-  dirtyReads?: Map<number, number[]>;
-  onlyBooks?: ReadonlySet<number>;
-  guard?(): Promise<void>;
-}
-
-export interface HardcoverRebuildDeps {
-  loadEvidence(): Promise<HardcoverRebuildEvidenceRecord[]>;
-  verifyDestination(): Promise<{
-    accountId: number;
-    username: string | null;
-    deviceAccountId: number | null;
-  }>;
-  verifiedAccountId(): number | null;
-  identityEpoch(): number;
-  destinationActive(accountId: number, deviceAccountId: number | null): Promise<boolean>;
-  readDestination(bookId: number): Promise<HardcoverRebuildDestinationEntry[]>;
-  createEntry(input: {
-    bookId: number;
-    statusId: number;
-    editionId: number | null;
-  }): Promise<number>;
-  updateEntryStatus(userBookId: number, statusId: number): Promise<void>;
-  clearReadDates(readId: number): Promise<void>;
-  insertUndatedRead(userBookId: number): Promise<number>;
-  fillReadPosition(readId: number, page: number): Promise<void>;
-  newPreviewId(): string;
-}
+import type { HardcoverRebuildApplyRunOptions, HardcoverRebuildDeps } from "./hardcoverRebuildDeps";
 
 function emptyTotals() {
   return {
@@ -135,21 +101,7 @@ export class HardcoverRebuildPlanner {
       throw new Error("The source account has changed on this device. Compare again.");
     }
     const records = await this.deps.loadEvidence();
-    const ensureCurrent = async (): Promise<void> => {
-      const destinationActive = await this.deps.destinationActive(
-        destination.accountId,
-        destination.deviceAccountId,
-      );
-      const verified = this.deps.verifiedAccountId();
-      if (
-        !destinationActive ||
-        generation !== this.generation ||
-        this.deps.identityEpoch() !== identityEpoch ||
-        (verified !== null && verified !== destination.accountId)
-      ) {
-        throw new Error("Your Hardcover account changed. Compare again.");
-      }
-    };
+    const ensureCurrent = this.runGuard(destination, generation, identityEpoch);
     await ensureCurrent();
     const items: HardcoverRebuildItem[] = [];
     const exceptions: HardcoverRebuildException[] = [];
@@ -456,12 +408,10 @@ export class HardcoverRebuildPlanner {
   }
 
   /**
-   * Apply the changes one comparison summarized (exoshelf-8sfi.4/.5): the
-   * missing entries, the blank statuses and the position gaps. The renderer
-   * approves the summary only: identity, destination and every change are
-   * rechecked in main before the first write and between writes. Runs
-   * serialize, so a recovery run and a manual approval can never interleave
-   * their recheck-then-write steps.
+   * Apply the changes one comparison summarized (exoshelf-8sfi.4/.5),
+   * rechecking identity, destination and every change in main before and
+   * between writes. Runs serialize so a recovery run and a manual approval
+   * can never interleave their recheck-then-write steps.
    */
   async apply(
     previewId: string,
@@ -495,7 +445,27 @@ export class HardcoverRebuildPlanner {
     ) {
       throw new Error("Your Hardcover account changed. Compare again.");
     }
-    const ensureCurrent = async (): Promise<void> => {
+    const ensureCurrent = this.runGuard(destination, generation, identityEpoch);
+    await ensureCurrent();
+    return runApply({
+      preview: stored.preview,
+      confirmedSourceAccountId: stored.confirmedSourceAccountId,
+      destination,
+      ensureCurrent,
+      dirtyReads: options?.dirtyReads ?? stored.dirtyReads,
+      ...(options?.onlyBooks === undefined ? {} : { onlyBooks: options.onlyBooks }),
+      ...(options?.guard === undefined ? {} : { guard: options.guard }),
+      deps: this.deps,
+    });
+  }
+
+  /** The per-write guard: the run stays valid while its pair stays live. */
+  private runGuard(
+    destination: { accountId: number; deviceAccountId: number | null },
+    generation: number,
+    identityEpoch: number,
+  ): () => Promise<void> {
+    return async () => {
       const destinationActive = await this.deps.destinationActive(
         destination.accountId,
         destination.deviceAccountId,
@@ -510,16 +480,5 @@ export class HardcoverRebuildPlanner {
         throw new Error("Your Hardcover account changed. Compare again.");
       }
     };
-    await ensureCurrent();
-    return runApply({
-      preview: stored.preview,
-      confirmedSourceAccountId: stored.confirmedSourceAccountId,
-      destination,
-      ensureCurrent,
-      dirtyReads: options?.dirtyReads ?? stored.dirtyReads,
-      ...(options?.onlyBooks === undefined ? {} : { onlyBooks: options.onlyBooks }),
-      ...(options?.guard === undefined ? {} : { guard: options.guard }),
-      deps: this.deps,
-    });
   }
 }

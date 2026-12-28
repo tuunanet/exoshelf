@@ -103,8 +103,8 @@ Responsibilities by module:
 - `frontend/src/components/books/MetadataPanel.tsx`, its
   `metadata/HardcoverCompareDialog.tsx` and `useBookMetadata.ts`: "Update from
   Hardcover"; `reader/shell/useHardcoverReaderSession.ts`: once-per-open
-  display read; `history/ReadingHistoryRows.tsx`: provider links in Reading
-  history while Hardcover surfaces are visible.
+  display read; `history/ReadingHistoryRows.tsx`: provider links while
+  Hardcover surfaces are visible.
 
 ## External contract and constants
 
@@ -148,11 +148,10 @@ Request and timing constants:
 Status ids used in GraphQL writes: `1` Want to Read, `2` Currently Reading,
 `3` Read, `4` Paused, `5` Did Not Finish. The renderer status picker sends the
 canonical slugs `want_to_read`, `reading`, `read`, `paused`, `dropped` and
-displays "Did Not Finish" for `dropped`. The sidecar provider-link column
-`book_provider_links.status` stores `want_to_read`, `reading`, `paused`,
-`finished`, `dropped`. The cached `provider_user_book_cache.user_book.status`
-stores the API's status label or slug (for example `Currently Reading` or
-`reading`), not a normalized slug; the status helpers accept both forms.
+displays "Did Not Finish" for `dropped`. The sidecar `book_provider_links.status`
+stores the slugs with `finished` for `read`; the cached
+`provider_user_book_cache.user_book.status` stores the API's label or slug, and
+the status helpers accept both forms.
 
 ## Local state
 
@@ -168,14 +167,14 @@ stores the API's status label or slug (for example `Currently Reading` or
 | Artwork cover cache                          | Downloaded match and candidate cover files; match rows hold a path                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Sidecar artwork cache; candidate paths are transient and kept in main memory only for the run |
 
 `HardcoverStatus` combines sidecar state with main's token;
-`showsHardcoverSurfaces(status)` requires the switch on and a signed-in device.
-`status()` reconciles stale state, or records the lost-token error when sidecar
-sign-in has no main token.
+`showsHardcoverSurfaces(status)` needs the switch on and a signed-in device.
+`status()` reconciles stale state, or records the lost-token error when the
+sidecar says signed in without a main token.
 
-Signing out nulls all provider `provider_user_book_cache.user_book` rows
-(`clear_provider_match_account_cache`) and clears the token; matches, facts, covers,
-links and switch stay. Turning Hardcover off writes `hardcover_enabled = 0` and
-keeps token, session and links.
+Signing out nulls all `provider_user_book_cache.user_book` rows
+(`clear_provider_match_account_cache`) and clears the token; matches, facts,
+covers, links and switch stay. Turning Hardcover off writes `hardcover_enabled
+= 0` and keeps token, session and links.
 
 ## IPC and sidecar surface
 
@@ -217,13 +216,12 @@ Main's sidecar-backed state and the adapter/matcher/sync use:
 `set_provider_match`, `set_provider_match_user_book`,
 `record_provider_match_miss`, `cache_provider_cover`,
 `clear_provider_match_account_cache`, `get_pending_provider_progress`,
-`list_pending_provider_progress`, `ack_provider_progress`, the
-main-only `hardcover_rebuild_evidence` read projection, and the main-only
-recovery store (`hardcover_set_recovery_consent`,
-`hardcover_clear_recovery_consent`, `hardcover_get_recovery_dirty_reads`,
-`hardcover_set_recovery_dirty_reads`). `set_provider_match_edition` is
-renderer-only; `HardcoverCompare` also calls `apply_book_metadata`,
-`set_book_cover_bytes` and `get_book_metadata`.
+`list_pending_provider_progress`, `ack_provider_progress`, the main-only
+`hardcover_rebuild_evidence` read projection, and the main-only recovery
+store (`hardcover_set_recovery_consent`, `hardcover_clear_recovery_consent`,
+`hardcover_get_recovery_dirty_reads`, `hardcover_set_recovery_dirty_reads`).
+`set_provider_match_edition` is renderer-only; `HardcoverCompare` also calls
+`apply_book_metadata`, `set_book_cover_bytes` and `get_book_metadata`.
 
 Sidecar events forwarded to the renderer through `exoshelf:event`:
 
@@ -262,10 +260,9 @@ non-2xx into `HardcoverRequestError(status, retryAfterMs)`.
 | `UpdateUserBookRating`                                          | `hardcoverLibrary.ts`                                                      | Rating update or clear                                             |
 
 The catalog queries apply the dedupe filter
-`canonical_id is null, is_partial_book = false, book_status_id = 1`.
-`me` is accepted as either a list or an object (`readMeProfile` / `readMeUsername`). A sign-in
-whose `me` profile reports `onboarded: false` is rejected before tokens are stored, with a
-message to finish setup on hardcover.app and sign in again.
+`canonical_id is null, is_partial_book = false, book_status_id = 1`. `me` is
+accepted as a list or an object; a sign-in whose `me` reports `onboarded: false`
+is rejected before tokens are stored.
 
 ## The sync decision (future-only or paused, exoshelf-8sfi.2)
 
@@ -280,45 +277,22 @@ the reader to decide; nothing is decided silently:
   account never inherits it, and a later decision replaces it.
 - **Keep syncing paused** records the pause; writes stay held as when undecided.
 
-The buttons remain available to change the choice. Manual rating, status and
-matching are unaffected; ADR 0026's automatic whitelist/removal rules still apply.
+The buttons stay available to change the choice. Manual rating, status and
+matching are unaffected; ADR 0026's whitelist/removal rules still apply.
 `AccountIdentity.futureOnlyConsent` requires the decision to belong to the live
-verified account on a device bound to a different one, and
-`HardcoverProgressSync.drain` skips pre-cutoff rows without acknowledging them.
-The renderer uses `hardcover_set_sync_choice`; status carries `syncChoice`, and
-renderer/main both match its `accountId` to the verified identity before trusting it.
+verified account on a device bound to another, and `HardcoverProgressSync.drain`
+skips pre-cutoff rows without acknowledging them. The renderer uses
+`hardcover_set_sync_choice`; status carries `syncChoice`, and renderer/main
+match its `accountId` to the verified identity before trusting it.
 
 ## The recovery consent and hands-off apply (exoshelf-8sfi.6.1)
 
-One consent record unlocks hands-off recovery of the safe subset (entries,
-statuses, date-free positions) to the signed-in account:
-
-- **Consent record.** The record names the pair: the account this device's
-  held work is bound to and the signed-in account. It is device-local and
-  single-slot like the sync decision, survives restarts and sign-outs, and
-  is reused unchanged for the same pair. A different target account always
-  asks again, and revoke removes the record. No recovery path ever touches
-  the sync decision keys. Grant and revoke are derived in the sidecar from
-  the live pair, so the renderer can never submit one.
-- **Read, grant, revoke.** The three channels above return the record and
-  the updated status; the record also rides `HardcoverStatus.recoveryConsent`
-  and callers match both account ids against the live pair before trusting
-  it. The Settings controls land with exoshelf-8sfi.6.3.
-- **Hands-off apply.** Grant starts a run that previews from local evidence
-  and applies the safe subset without per-book confirmation through the
-  rebuild apply path, guards and readback dedupe included. Failed changes
-  retry in-session on the progress backoff ladder, honoring a server
-  Retry-After without consuming an attempt; retries address only the failed
-  books. Sign-out, an account change, the switch going off or a revoke stop
-  the run at its next guard and cancel the retries. Apply runs serialize
-  with manual approvals.
-- **Resume.** While the consent record is live, app start and repeat
-  switches to the same pair resume the run. Each pass re-derives its plan
-  from local evidence, and the apply recheck marks anything already in the
-  approved state as done, so a lost response never duplicates an entry or a
-  read. The write-then-clear debt of a crashed run (reads our status write
-  dated and a clear could not reach) is persisted per account and cleared
-  first by the next run.
+| Part                | Contract                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Consent record      | Pair-keyed (device-held account, signed-in account), device-local and single-slot like the sync decision. The same pair reuses it unchanged; a different target account always asks again; revoke removes it. No recovery path touches the sync decision keys, and grant derives the pair in the sidecar so the renderer can never submit one.                                                                         |
+| Read, grant, revoke | The three channels above; the record also rides `HardcoverStatus.recoveryConsent` and callers match both ids against the live pair before trusting it. The Settings controls land with exoshelf-8sfi.6.3.                                                                                                                                                                                                              |
+| Hands-off apply     | Grant runs the safe subset (entries, statuses, date-free positions) through the rebuild apply path with no per-book confirmation. Failures retry in-session on the progress ladder, honoring a server Retry-After without consuming an attempt and touching only the failed books. Sign-out, an account change, the switch going off or a revoke stop the run at its next guard; runs serialize with manual approvals. |
+| Resume              | While the record is live, app start and repeat switches to the pair resume. Each pass re-derives its plan from local evidence, and the apply recheck marks anything already in the approved state as done, so a lost response never duplicates an entry or a read. The per-account write-then-clear debt of a crashed run is persisted and cleared first.                                                              |
 
 ## Hardcover comparison (exoshelf-8sfi.3/.4)
 
@@ -332,21 +306,22 @@ tokens or rewrite sign-in state; the renderer cannot submit evidence.
 
 The planner groups evidence by Hardcover book. Local completion suggests Read;
 positive partial progress suggests Currently Reading ahead of a stale cached
-status. Match-only and zero-only records are excluded. Cached-only status needs
-an explicit source-account confirmation bound to the device. Ambiguous evidence
-stays an exception alongside deliberate removals, pending queue rows, and failed
-lookups. Destination reads never write the match cache, removal markers,
-progress, or queue. **Things to check** explains failed checks; with no books to
-compare, check for a Hardcover match and saved reading progress on this device.
+status. Match-only and zero-only records are excluded, and cached-only status
+needs an explicit source-account confirmation bound to the device. Ambiguous
+evidence stays an exception alongside deliberate removals, pending queue rows
+and failed lookups. Destination reads never write the match cache, removal
+markers, progress or queue. **Things to check** explains failed checks; with no
+books to compare, check for a Hardcover match and saved reading progress on
+this device.
 
-Close discards the preview via cancel IPC (`cancelled`, `stale`, or `missing`).
-Account, sign-in, binding and switch changes invalidate it. **Apply** executes
-the whole summary: it creates each missing entry with the matched edition and
-suggested status, restores blank statuses, and fills eligible blank positions —
-every change rechecked against fresh local evidence and a fresh destination
-read before its write, then reported as completed, skipped or failed with a
-reason. A change already in the approved state counts as done, so a lost
-response never duplicates a write; changed or uncertain books are skipped.
+Close discards the preview via cancel IPC (`cancelled`, `stale`, `missing`);
+account, sign-in, binding and switch changes invalidate it. **Apply** executes
+the whole summary: missing entries with the matched edition and suggested
+status, blank statuses restored, eligible blank positions filled. Each change
+is rechecked against fresh local evidence and a fresh destination read before
+its write, then reported as completed, skipped or failed with a reason. A
+change already in the approved state counts as done, so a lost response never
+duplicates a write; changed or uncertain books are skipped.
 
 Status recovery is write-then-clear: the server dates a read behind every
 status write, so ExoShelf clears those dates right after and checks the echo;
@@ -375,7 +350,6 @@ sequenceDiagram
     S-->>F: provider-progress-queued {bookUid, provider, progressPercent, finished}
     F->>Sync: handleEvent(...)
     Note over Sync: queue timer: max(15s floor, min(60s quiet, 5m cap)), immediate if finished
-    Note over Reader,Sync: reader-closed sets immediate window 10s, hardcover-changed reschedules if idle
     Sync->>S: get_pending_provider_progress
     Sync->>S: get_provider_match_state
     alt no match
@@ -405,43 +379,38 @@ sequenceDiagram
         Sync->>S: set_provider_match_user_book(status, userBookId, progressPages, editionId)
         Sync->>S: ack_provider_progress(bookUid, provider, queued_at)
     end
-    Note over Sync: sent/unchanged acknowledge by compare-and-delete, retries follow ladder (or 429 Retry-After)
 ```
 
 - Queue triggers: `save_reading_progress` queues only a supplied
   `progressPercent`; `mark_book_finished` queues `100` with `finished: true`.
-  The sidecar writes a row only when the book has a durable link and a file row
-  (`books` has the `book_uid`), and replaces an existing queued value while
-  stamping a new `queued_at`. An absent book (no file) does not queue an
-  outgoing turn.
-- Startup: after the sidecar is healthy, `progressSync.start()` lists all
-  pending rows and schedules them. `provider-progress-queued` schedules or
-  updates the per-book timer. A `finished` event or `reader-closed` uses the
-  immediate path; `hardcover-changed` reschedules a book only when it is not
-  currently sending.
+  The sidecar writes a row only when the book has a durable link and a file row,
+  replaces any queued value while stamping a new `queued_at`, and never queues
+  a book without a file.
+- Startup: after the sidecar is healthy, `progressSync.start()` lists and
+  schedules all pending rows. `provider-progress-queued` schedules or updates
+  the per-book timer; a `finished` event or `reader-closed` takes the immediate
+  path, and `hardcover-changed` reschedules a book only when it is not sending.
 - Scheduling per book: `quiet` is 60 seconds after the latest queued event;
   `cap` is 5 minutes after the first unsent queued event; `floor` is 15 seconds
-  after the last sent turn. The chosen delay is
-  `max(floor, min(quiet, cap))`, or only `floor` on an immediate path. A stop
-  clears timers.
-- Drain: if there is no pending row, state resets. If there is no stored match,
-  the turn is deferred up the retry ladder. If `removedOnSite` is set, the turn
-  is suppressed without acknowledging the pending row, so the position is held
-  until the book is re-shelved. Otherwise the sync loads read state, re-checks
-  the removed case, applies the status whitelist, computes a page from the
-  edition page count (`pageForPercent`: round percent to pages, clamp
-  1..pages-1 for reading, `pages` for finished; no pages means status-only), and
-  writes position through the open read or a new read record. The read echo must
+  after the last sent turn. The delay is `max(floor, min(quiet, cap))`, or only
+  `floor` on an immediate path. A stop clears timers.
+- Drain: no pending row resets state; no stored match defers up the retry
+  ladder; `removedOnSite` suppresses the turn without acknowledging the row, so
+  the position is held until re-shelving. Otherwise the sync loads read state,
+  re-checks the removed case, applies the status whitelist, computes a page
+  from the edition page count (`pageForPercent`: round percent to pages, clamp
+  1..pages-1 for reading, `pages` for finished; no pages means status-only),
+  and writes position through the open read or a new read record. The echo must
   return the sent `progress_pages`; a mismatch reloads read state and retries
   the position once (`PositionEchoError`), or throws.
-- After a successful push, the cached user book is updated, the queued turn is
-  acknowledged compare-and-delete on its `queued_at` token (a newer queued turn
-  survives), and the next pending row schedules another send. An unchanged
-  known page and finished state acknowledges without another remote write.
+- After a push, the cached user book is updated and the queued turn is
+  acknowledged compare-and-delete on its `queued_at` token (a newer turn
+  survives). An unchanged known page and finished state acknowledges without
+  another remote write.
 - Retries: errors use the `60s, 5m, 15m, 1h, 6h, 24h` ladder. HTTP 429 with a
   valid `Retry-After` waits that long without consuming an attempt; a deferred
-  send (no match) advances the ladder; an ack failure retries in 60 seconds.
-  Interactive metadata/matching/rating/status calls do not use this ladder.
+  send advances the ladder; an ack failure retries in 60 seconds. Interactive
+  metadata/matching/rating/status calls do not use this ladder.
 
 ## Failure surfaces and guarantees
 
@@ -487,14 +456,12 @@ credentials.
   fixture model (including the dated read behind every status write), scenario
   data and GraphQL operation dispatch.
 - `tests/support/hardcover/upstreamContract.ts`: the scopes and operations
-  ExoShelf requires from `hardcoverapp/hardcover-sdk`'s pinned `api-snapshot`.
+  ExoShelf requires from `hardcoverapp/hardcover-sdk`'s pinned `api-snapshot`;
   `frontend/tests/hardcover/upstreamContract.test.ts` checks every operation
-  document against it; refresh via `scripts/hardcover-upstream-refresh.mjs`.
+  document against it.
 - `frontend/tests/hardcover/conformance.test.ts`: drives the adapter with the
-  SDK's recorded responses (vendored as `conformanceCases.json`) — 401 refresh
-  and retry, 403, 429 with `retry-after`, network resets, GraphQL error
-  envelopes — and checks `mutationError` reads both failure forms. The recorded
-  status, delay and envelope are pinned; our adapter does not retry.
+  SDK's recorded responses (vendored as `conformanceCases.json`), pinning the
+  status, delay and envelope of 401/403/429 and network failures.
 - `frontend/tests/security/hardcover*Ipc.test.ts` and `ipcHandlers.test.ts`:
   IPC parameter/shape coverage and hostile-sender rejection.
 - `sidecar/src/rpc/tests/hardcover.rs`, `sidecar/tests/hardcover_metadata.rs`
@@ -502,44 +469,25 @@ credentials.
   semantics, reset, forget and link moves without a network.
 - `e2e/specs/settings-hardcover.e2e.ts` checks the signed-out switch surface;
   `hardcover.e2e.ts` runs the core journeys against the fixture-backed endpoint.
-- `e2e/specs/z-hardcover-accounts.e2e.ts` and `z-hardcover-future-sync.e2e.ts`
-  run the two-account isolation and sync-decision journeys (paused hold,
-  future-only opt-in, restart keeping the decision, first post-consent write
-  with the backlog held).
-- `e2e/specs/hardcover-rebuild.e2e.ts` runs the read-only preview with mixed
-  evidence, failed lookups, cancellation, account invalidation and a
-  delayed-restart owned queue, asserting zero mutations.
-- `e2e/specs/hardcover-rebuild-apply.e2e.ts` runs the approved apply flow:
-  one approval covering entries, statuses and positions with no fabricated
-  history (reads end undated and only the clear step's explicit nulls carry
-  date keys), preserved zeros, dates and removals, a concurrent edit skipped,
-  a partial failure retried only for the remaining gap, and a quiet second
-  run — the pending queue and sync consent stay untouched.
-- `e2e/specs/hardcover-rebuild-apply-recovery.e2e.ts` runs the interrupted
-  execution journeys: a lost insert response recovers without a second
-  entry, a lost status write is found on retry and its dated read cleared,
-  and a second account's rows stay byte-identical.
-- `e2e/specs/hardcover-recovery.e2e.ts` and
-  `e2e/specs/z-hardcover-recovery-resume.e2e.ts` run the recovery consent
-  slices (`hardcover-recovery` project): hands-off grant with local state and
-  sync consent untouched, pair reuse and non-inheritance, revoke stopping a
-  run, an in-session backoff retry with no duplicate entries or reads, and a
-  restart resuming only outstanding gaps.
+- `e2e/specs/z-hardcover-accounts.e2e.ts` and `z-hardcover-future-sync.e2e.ts`:
+  two-account isolation and the sync-decision journeys.
+- `e2e/specs/hardcover-rebuild.e2e.ts`: the read-only preview, asserting zero
+  mutations.
+- `e2e/specs/hardcover-rebuild-apply.e2e.ts` and
+  `hardcover-rebuild-apply-recovery.e2e.ts`: the approved apply flow and the
+  interrupted-execution journeys (journey lists live in
+  [TESTING.md](TESTING.md)).
+- `e2e/specs/hardcover-recovery.e2e.ts`, `z-hardcover-recovery-resume.e2e.ts`
+  (`hardcover-recovery` project): consent grant/reuse/non-inheritance, revoke,
+  in-session retry, restart resume of outstanding gaps.
 - No default test suite connects to the real Hardcover API.
 
 ### Local endpoint
 
-The Hardcover API server is not public: the public repositories contain the
-documentation site and the official SDK, not a runnable API. The offline E2E
-phase therefore starts a worker-scoped `FixtureHardcoverServer`, seeds a
-scenario per test through its in-memory state, resets app/sidecar state before
-each test, points the unpackaged app at it with `EXOSHELF_HARDCOVER_BASE_URL`,
-and drives the OAuth browser handoff by replacing `shell.openExternal` in the
-test's Electron main process. The E2E spec covers sign-in/sign-out, switch-off
-no-traffic, matching, rating/status/Go there, removal-on-site, progress queue
-and finish, Update from Hardcover, and token refresh/revocation.
-
-There is no live staging check, and one cannot be added from here: the SDK's
-`api-staging.hardcover.app` host has no public DNS, and its
-`spec/06-open-questions.md` still lists dedicated staging test accounts as
-work it needs.
+The Hardcover API server is not public, so the offline E2E phase runs a
+worker-scoped `FixtureHardcoverServer` with per-test scenario state, resets
+app/sidecar state before each test, points the unpackaged app at it with
+`EXOSHELF_HARDCOVER_BASE_URL`, and drives the OAuth handoff by replacing
+`shell.openExternal` in the test's Electron main process. No default suite
+connects to the real API, and no live staging check can be added from here:
+the SDK's `api-staging.hardcover.app` host has no public DNS.

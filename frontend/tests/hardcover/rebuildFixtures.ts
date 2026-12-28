@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 
-import type { HardcoverRebuildDeps } from "../../../electron/main/hardcoverRebuild";
+import type { HardcoverRebuildDeps } from "../../../electron/main/hardcoverRebuildDeps";
 import type {
   HardcoverRebuildDestinationEntry,
   HardcoverRebuildDestinationRead,
