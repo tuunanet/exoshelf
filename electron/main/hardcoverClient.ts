@@ -13,6 +13,7 @@ import {
   postToken,
   retryAfterMs,
 } from "./hardcoverAuth";
+import { readGraphqlPartial, type GraphqlPartialResult } from "./hardcoverGraphqlPartial";
 import { SignInFlow } from "./hardcoverSignIn";
 import type {
   HardcoverAdapterDeps,
@@ -29,12 +30,6 @@ const REVOKED_ERROR = "Your Hardcover sign-in expired. Sign in again.";
 const OFF_ERROR = "Hardcover is off. Turn it on in Settings before using it.";
 
 export { HardcoverRequestError };
-
-/** What a partial GraphQL response carries: data and per-field errors. */
-export interface GraphqlPartialResult<T> {
-  data?: T;
-  errors?: Array<{ message?: unknown; path?: unknown }>;
-}
 
 interface TokenPayload {
   access_token?: unknown;
@@ -164,8 +159,7 @@ export class HardcoverAdapter {
     try {
       await this.deps.clearAccountCache?.();
     } catch {
-      // The token is already gone; the cached rating/status is cosmetic, and
-      // account scoping keeps it invisible to a different account.
+      // The cached rating/status is cosmetic and account-scoped.
     }
     return this.deps.state.setSession({
       signedIn: false,
@@ -215,7 +209,7 @@ export class HardcoverAdapter {
       await response.body?.cancel();
       throw new Error("Hardcover sign-in needs attention before the preview can be read.");
     }
-    return this.readPartialData<T>(response);
+    return readGraphqlPartial<T>(response, this.now());
   }
 
   async graphql<T>(query: string, variables?: Record<string, unknown>): Promise<T> {
@@ -304,10 +298,8 @@ export class HardcoverAdapter {
     }
     const next = this.parseTokenResponse(await response.json(), {
       username: credentials.username,
-      // A refresh keeps the token's account; the next probe re-verifies it.
       accountId: credentials.accountId,
     });
-    // Store the rotated pair before the old one is dropped.
     await this.deps.secrets.save(next);
     return next;
   }
@@ -318,7 +310,6 @@ export class HardcoverAdapter {
     try {
       current = await this.freshCredentials(current);
     } catch {
-      // The refresh already recorded the reason, or dropped the session.
       return;
     }
 
@@ -363,7 +354,6 @@ export class HardcoverAdapter {
     try {
       profile = readMeProfile(await this.readData<{ me?: unknown }>(response));
     } catch {
-      // A malformed probe response leaves the sign-in as it was.
       return;
     }
     if (profile.id === null) {
@@ -500,24 +490,5 @@ export class HardcoverAdapter {
       throw new Error("Hardcover returned no data");
     }
     return payload.data;
-  }
-
-  private async readPartialData<T>(response: Response): Promise<GraphqlPartialResult<T>> {
-    if (!response.ok) {
-      const retry = retryAfterMs(response.headers.get("retry-after"), this.now());
-      await response.body?.cancel();
-      throw new HardcoverRequestError(response.status, retry);
-    }
-    const payload = (await response.json()) as GraphqlPartialResult<T>;
-    if (
-      payload.data === undefined &&
-      (payload.errors === undefined || payload.errors.length === 0)
-    ) {
-      throw new Error("Hardcover returned no data");
-    }
-    return {
-      ...(payload.data === undefined ? {} : { data: payload.data }),
-      errors: payload.errors ?? [],
-    };
   }
 }
