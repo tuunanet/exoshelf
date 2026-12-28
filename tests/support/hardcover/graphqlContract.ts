@@ -83,30 +83,40 @@ class ContractParser {
       if (fieldToken === undefined) throw new Error(`unterminated selection at ${path}`);
       if (fieldToken.kind !== "name") throw new Error(`expected field name at ${path}`);
       this.index += 1;
+      let fieldName = fieldToken.value;
+      if (this.peek()?.value === ":") {
+        this.index += 1;
+        const aliased = this.peek();
+        if (aliased?.kind !== "name") {
+          throw new Error(`expected field name after alias at ${path}`);
+        }
+        this.index += 1;
+        fieldName = aliased.value;
+      }
       const args = this.peek()?.value === "(" ? this.parseArgumentNames() : [];
       if (this.peek()?.value === "@") {
         this.index += 1;
         if (this.peek()?.kind === "name") this.index += 1;
         this.skipBalanced("(", ")");
       }
-      const definition = fields[fieldToken.value];
-      if (definition === undefined) throw new Error(`unknown field ${path}.${fieldToken.value}`);
+      const definition = fields[fieldName];
+      if (definition === undefined) throw new Error(`unknown field ${path}.${fieldName}`);
       for (const arg of args) {
         if (!(definition.args ?? []).includes(arg)) {
-          throw new Error(`unknown argument ${arg} on ${path}.${fieldToken.value}`);
+          throw new Error(`unknown argument ${arg} on ${path}.${fieldName}`);
         }
       }
       if (this.peek()?.value === "{") {
         if (definition.type === undefined) {
-          throw new Error(`scalar field ${path}.${fieldToken.value} cannot have a selection set`);
+          throw new Error(`scalar field ${path}.${fieldName} cannot have a selection set`);
         }
         const typeDefinition = this.schema.types[definition.type];
         if (typeDefinition === undefined) {
           throw new Error(`schema snapshot has no type ${definition.type}`);
         }
-        this.parseSelection(typeDefinition.fields, `${path}.${fieldToken.value}`);
+        this.parseSelection(typeDefinition.fields, `${path}.${fieldName}`);
       } else if (definition.type !== undefined) {
-        throw new Error(`object field ${path}.${fieldToken.value} requires a selection set`);
+        throw new Error(`object field ${path}.${fieldName} requires a selection set`);
       }
     }
     this.expect("}");
