@@ -446,6 +446,9 @@ describe("boundary configuration tables (T-5)", () => {
       hardcoverRecoveryConsent: "exoshelf:hardcover-recovery-consent",
       hardcoverRecoveryConsentGrant: "exoshelf:hardcover-recovery-consent-grant",
       hardcoverRecoveryConsentRevoke: "exoshelf:hardcover-recovery-consent-revoke",
+      hardcoverRecoveryRun: "exoshelf:hardcover-recovery-run",
+      hardcoverRecoveryApprove: "exoshelf:hardcover-recovery-approve",
+      hardcoverRecoveryRetry: "exoshelf:hardcover-recovery-retry",
       event: "exoshelf:event",
     });
   });

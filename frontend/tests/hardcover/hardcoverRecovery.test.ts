@@ -59,6 +59,7 @@ function resultOf(
     outcomes: [],
     retryAvailable: false,
     retryAfterMs: null,
+    stopped: null,
     ...overrides,
   };
 }
@@ -83,7 +84,11 @@ function harness() {
   );
   const preview = vi.fn(
     (): Promise<HardcoverRebuildPreview> =>
-      Promise.resolve({ previewId: "p1" }) as Promise<HardcoverRebuildPreview>,
+      Promise.resolve({
+        previewId: "p1",
+        items: [],
+        exceptions: [],
+      }) as unknown as Promise<HardcoverRebuildPreview>,
   );
   const apply = vi.fn(
     (
@@ -106,6 +111,7 @@ function harness() {
     apply,
     setTimer,
     clearTimer,
+    emit: vi.fn(),
     retryLadder: [100, 200],
   };
   return {

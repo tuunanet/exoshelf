@@ -7,6 +7,11 @@ import type {
   HardcoverRebuildItem,
   HardcoverRebuildStatus,
 } from "../shared/hardcoverRebuild";
+import {
+  recoveryItemKey,
+  type HardcoverRecoveryItemState,
+  type HardcoverRecoveryRunItem,
+} from "../shared/hardcoverRecoveryRun";
 import { normalizeHardcoverStatus } from "../shared/hardcoverStatus";
 import { HardcoverRequestError } from "./hardcoverClient";
 import {
@@ -45,6 +50,8 @@ export interface ApplyItemContext {
   entryChange: boolean;
   statusChange: boolean;
   positionChange: boolean;
+  /** The reader approved this book's addition back by name (exoshelf-8sfi.6.3). */
+  explicitApproval: boolean;
   preEntry: HardcoverRebuildDestinationEntry | null;
   workingEntry: HardcoverRebuildDestinationEntry | null;
   resolvedEntryId: number | null;
@@ -64,6 +71,29 @@ export interface ItemOutcomes {
 }
 
 export const CHANGE_ORDER: HardcoverRebuildChangeKind[] = ["entry", "status", "position"];
+
+const ITEM_STATE: Record<HardcoverRebuildApplyOutcomeKind, HardcoverRecoveryItemState> = {
+  completed: "done",
+  skipped: "skipped",
+  failed: "failed",
+};
+
+/** One progress row: a planned change of one book in one run state. */
+export function runItemOf(
+  heading: Pick<HardcoverRebuildItem, "hardcoverBookId" | "titles">,
+  change: HardcoverRebuildChangeKind,
+  state: HardcoverRecoveryItemState,
+  reason: string | null,
+): HardcoverRecoveryRunItem {
+  return {
+    key: recoveryItemKey(heading.hardcoverBookId, change),
+    hardcoverBookId: heading.hardcoverBookId,
+    titles: heading.titles,
+    change,
+    state,
+    reason,
+  };
+}
 
 export const ACCOUNT_CHANGED = "Your Hardcover account changed. Compare again.";
 
@@ -101,6 +131,7 @@ export function itemOutcomes(
   heading: Pick<HardcoverRebuildItem, "hardcoverBookId" | "titles">,
   kinds: HardcoverRebuildChangeKind[],
   sink: HardcoverRebuildApplyOutcome[],
+  onItem?: (item: HardcoverRecoveryRunItem) => void,
 ): ItemOutcomes {
   const results = new Map<HardcoverRebuildChangeKind, HardcoverRebuildApplyOutcome>();
   const set = (
@@ -109,6 +140,7 @@ export function itemOutcomes(
     reason: string,
   ) => {
     results.set(kind, { ...heading, change: kind, outcome, reason });
+    onItem?.(runItemOf(heading, kind, ITEM_STATE[outcome], reason));
   };
   return {
     set,
@@ -267,7 +299,11 @@ async function createMissingEntry(ctx: ApplyItemContext, statusId: number): Prom
   const positionKnockOn = (reason: string) => {
     if (ctx.positionChange) ctx.results.set("position", "skipped", reason);
   };
-  if (destinationRemoval(ctx.parsedCached, ctx.destinationAccountId) !== false) {
+  // A removal the reader has not approved back stays out (ADR 0026).
+  if (
+    !ctx.explicitApproval &&
+    destinationRemoval(ctx.parsedCached, ctx.destinationAccountId) !== false
+  ) {
     ctx.results.set("entry", "skipped", REMOVED_ON_PURPOSE);
     positionKnockOn(POSITION_NEEDS_ENTRY);
     return true;

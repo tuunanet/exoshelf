@@ -207,6 +207,8 @@ export interface HardcoverRebuildApplyResult {
   retryAvailable: boolean;
   /** The longest server Retry-After hint from this run's failures, if any. */
   retryAfterMs: number | null;
+  /** The stop reason when a run ended early; a stopped run is never finished. */
+  stopped: string | null;
 }
 
 export const HARDCOVER_REBUILD_LIMITATIONS = [

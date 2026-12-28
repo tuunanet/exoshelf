@@ -6,6 +6,7 @@ import type {
   HardcoverRebuildItem,
   HardcoverRebuildPreview,
 } from "../shared/hardcoverRebuild";
+import type { HardcoverRecoveryRunItem } from "../shared/hardcoverRecoveryRun";
 import {
   CHANGE_ORDER,
   DATE_CLEAR_FAILED,
@@ -18,12 +19,19 @@ import {
   hasChange,
   itemOutcomes,
   retryAfterOf,
+  runItemOf,
   stopReason,
   type ApplyItemContext,
   type HardcoverRebuildApplyDeps,
   type ItemOutcomes,
 } from "./hardcoverRebuildApplySteps";
-import { classifyEvidence, parseCachedEntry } from "./hardcoverRebuildProjection";
+import {
+  classifyEvidence,
+  parseCachedEntry,
+  planPosition,
+  positionFields,
+  statusProposalFor,
+} from "./hardcoverRebuildProjection";
 import { proposedStatusFor } from "./hardcoverRebuildSource";
 
 export type { HardcoverRebuildApplyDeps } from "./hardcoverRebuildApplySteps";
@@ -41,8 +49,12 @@ export interface HardcoverRebuildApplyOptions {
   dirtyReads: Map<number, number[]>;
   /** Retry passes address only the books whose changes failed. */
   onlyBooks?: ReadonlySet<number>;
+  /** The books the reader approved back by name; never a bulk resurrection. */
+  approvedBooks?: ReadonlySet<number>;
   /** Extra stop condition checked with every guard (recovery revoke). */
   guard?(): Promise<void>;
+  /** Live progress rows for the run view (exoshelf-8sfi.6.3). */
+  onItemChange?(item: HardcoverRecoveryRunItem): void;
   deps: HardcoverRebuildApplyDeps;
 }
 
@@ -120,6 +132,7 @@ export async function runApply(
     // Anything outstanding keeps a retry path without a new preview.
     retryAvailable: failed > 0 || run.stopped !== null,
     retryAfterMs: run.retryAfterMs,
+    stopped: run.stopped,
   };
 }
 
@@ -130,12 +143,14 @@ function noteRetryDelay(run: ApplyRun, error: unknown): void {
 }
 
 async function applyItem(run: ApplyRun, item: HardcoverRebuildItem): Promise<void> {
-  const kinds = CHANGE_ORDER.filter((kind) => hasChange(item, kind));
+  const effective = approvedAddition(run, item);
+  const kinds = CHANGE_ORDER.filter((kind) => hasChange(effective, kind));
   if (kinds.length === 0) return;
   const results = itemOutcomes(
-    { hardcoverBookId: item.hardcoverBookId, titles: item.titles },
+    { hardcoverBookId: effective.hardcoverBookId, titles: effective.titles },
     kinds,
     run.outcomes,
+    run.options.onItemChange,
   );
   if (run.stopped !== null) {
     results.skipAll(run.stopped);
@@ -150,7 +165,10 @@ async function applyItem(run: ApplyRun, item: HardcoverRebuildItem): Promise<voi
     results.flush();
     return;
   }
-  const ctx = await recheckItem(run, item, results);
+  for (const kind of kinds) {
+    run.options.onItemChange?.(runItemOf(effective, kind, "active", null));
+  }
+  const ctx = await recheckItem(run, effective, results, effective !== item);
   if (ctx === null) {
     results.flush();
     return;
@@ -162,11 +180,32 @@ async function applyItem(run: ApplyRun, item: HardcoverRebuildItem): Promise<voi
   results.flush();
 }
 
+/**
+ * The one explicit approval path (exoshelf-8sfi.6.3): a book the reader named
+ * by hand may leave the excluded set and gain the changes its evidence
+ * supports. Everything else keeps the exclusion untouched.
+ */
+function approvedAddition(run: ApplyRun, item: HardcoverRebuildItem): HardcoverRebuildItem {
+  const bookId = item.hardcoverBookId;
+  if (bookId === null || run.options.approvedBooks?.has(bookId) !== true) return item;
+  if (item.action !== "exclude" || item.proposedStatus === null) return item;
+  const uid = item.bookUids.length === 1 ? item.bookUids[0] : undefined;
+  const record = uid === undefined ? undefined : run.records.find((row) => row.bookUid === uid);
+  if (record === undefined) return item;
+  return {
+    ...item,
+    action: "add-entry",
+    statusProposal: statusProposalFor(null, item.proposedStatus),
+    ...positionFields(planPosition(record, null, item.proposedStatus)),
+  };
+}
+
 /** The recheck every change needs: fresh local evidence and a fresh lookup. */
 async function recheckItem(
   run: ApplyRun,
   item: HardcoverRebuildItem,
   results: ItemOutcomes,
+  explicitApproval: boolean,
 ): Promise<ApplyItemContext | null> {
   const { options } = run;
   const evidence = itemEvidence(run, item);
@@ -225,6 +264,7 @@ async function recheckItem(
     entryChange,
     statusChange,
     positionChange,
+    explicitApproval,
     preEntry,
     workingEntry: preEntry,
     resolvedEntryId: null,

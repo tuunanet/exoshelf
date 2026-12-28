@@ -2,14 +2,30 @@ import type {
   HardcoverRebuildApplyResult,
   HardcoverRebuildPreview,
 } from "../shared/hardcoverRebuild";
+import type {
+  HardcoverRecoveryAttentionItem,
+  HardcoverRecoveryRunItem,
+  HardcoverRecoveryRunPhase,
+  HardcoverRecoveryRunState,
+  HardcoverRecoveryRunTotals,
+} from "../shared/hardcoverRecoveryRun";
 import type { HardcoverRecoveryConsent, HardcoverStatus } from "../shared/hardcoverStatus";
 import { PROGRESS_RETRY_MS } from "./hardcoverProgress";
+import { CHANGE_ORDER, hasChange, runItemOf, stopReason } from "./hardcoverRebuildApplySteps";
 
 /** One apply pass's runner-side inputs. */
 export interface HardcoverRecoveryApplyOptions {
   dirtyReads: Map<number, number[]>;
   onlyBooks?: ReadonlySet<number>;
+  /** The books the reader approved back by name; never a bulk resurrection. */
+  approvedBooks?: ReadonlySet<number>;
   guard(): Promise<void>;
+  onItemChange?(item: HardcoverRecoveryRunItem): void;
+}
+
+interface LaunchRequest {
+  onlyBooks?: ReadonlySet<number>;
+  approvedBooks?: ReadonlySet<number>;
 }
 
 export interface HardcoverRecoveryDeps {
@@ -25,6 +41,8 @@ export interface HardcoverRecoveryDeps {
   ): Promise<HardcoverRebuildApplyResult>;
   setTimer(callback: () => void, delayMs: number): unknown;
   clearTimer(handle: unknown): void;
+  /** Every run-state change, forwarded to the renderer's run view. */
+  emit(update: HardcoverRecoveryRunState): void;
   /** Test seam for the in-session retry waits; defaults to the ladder. */
   retryLadder?: number[];
 }
@@ -42,6 +60,14 @@ export function liveRecoveryTarget(status: HardcoverStatus): number | null {
     ? consent.targetAccountId
     : null;
 }
+
+function stopMessageFor(status: HardcoverStatus): string {
+  if (!status.enabled) return "Hardcover is turned off.";
+  if (!status.signedIn) return "Hardcover is signed out.";
+  return "Recovery consent is no longer active for this account pair.";
+}
+
+const TERMINAL: readonly HardcoverRecoveryRunPhase[] = ["done", "stopped"];
 
 /** The write-then-clear debt map, persisted on every change as it happens. */
 class TrackedDirtyReads extends Map<number, number[]> {
@@ -70,22 +96,33 @@ class TrackedDirtyReads extends Map<number, number[]> {
 }
 
 /**
- * The hands-off recovery run (exoshelf-8sfi.6.1): one consent per recovery
- * event, then entries, statuses and date-free positions apply without any
- * per-book confirmation. Failed changes retry in-session on a backoff ladder;
- * a restart resumes only the outstanding gaps while the consent record is
- * live. Every pass re-derives its plan from local evidence and the apply
- * layer's readback dedupe, so a lost response never duplicates an entry or a
- * read. Sign-out, an account change, the switch going off or a revoke stop
- * the run at its next guard and cancel the retries.
+ * The hands-off recovery run (exoshelf-8sfi.6.1/.6.3): one consent per
+ * recovery event, then entries, statuses and date-free positions apply
+ * without any per-book confirmation. Failed changes retry in-session on a
+ * backoff ladder; a restart resumes only the outstanding gaps while the
+ * consent record is live. Every pass re-derives its plan from local evidence
+ * and the apply layer's readback dedupe, so a lost response never duplicates
+ * an entry or a read. Sign-out, an account change, the switch going off or a
+ * revoke stop the run at its next guard and cancel the retries; the run state
+ * then reads as stopped, never as finished. The run state itself (phase,
+ * every change's row, the books waiting for a per-item decision) lives here so
+ * a closed dialog can reattach to it.
  */
 export class HardcoverRecoveryEngine {
   private running: Promise<void> | null = null;
-  private kickPending = false;
+  private pending: LaunchRequest | null = null;
   private retryTimer: unknown = null;
   private attempt = 0;
   private dirtyAccountId: number | null = null;
   private readonly dirtyReads: TrackedDirtyReads;
+  private started = false;
+  private runId = 0;
+  private seq = 0;
+  private phase: HardcoverRecoveryRunPhase = "comparing";
+  private stopped: string | null = null;
+  private retryAfterMs: number | null = null;
+  private readonly items = new Map<string, HardcoverRecoveryRunItem>();
+  private attention: HardcoverRecoveryAttentionItem[] = [];
 
   constructor(private readonly deps: HardcoverRecoveryDeps) {
     this.dirtyReads = new TrackedDirtyReads(() => {
@@ -106,7 +143,7 @@ export class HardcoverRecoveryEngine {
 
   /** Revoke: the record goes, any run stops at its next guard, nothing resumes. */
   async revoke(): Promise<HardcoverStatus> {
-    this.cancelRetry();
+    this.markStopped("Recovery consent was revoked.");
     return this.deps.clearConsent();
   }
 
@@ -119,58 +156,93 @@ export class HardcoverRecoveryEngine {
     if (name === "hardcover-settings-changed") this.kick();
   }
 
+  /** The run so far, for a renderer reattaching after the dialog was closed. */
+  runStatus(): HardcoverRecoveryRunState | null {
+    if (!this.started) return null;
+    return this.snapshot([...this.items.values()]);
+  }
+
+  /** The reader's explicit approval to add one named book back. */
+  async approve(hardcoverBookId: number): Promise<HardcoverRecoveryRunState | null> {
+    this.request({
+      onlyBooks: new Set([hardcoverBookId]),
+      approvedBooks: new Set([hardcoverBookId]),
+    });
+    return this.runStatus();
+  }
+
+  /** Re-check and re-apply one named book, or every outstanding gap. */
+  async retry(hardcoverBookId?: number): Promise<HardcoverRecoveryRunState | null> {
+    this.request(hardcoverBookId === undefined ? {} : { onlyBooks: new Set([hardcoverBookId]) });
+    return this.runStatus();
+  }
+
   private kick(): void {
+    this.request({});
+  }
+
+  private request(pass: LaunchRequest): void {
     if (this.running !== null) {
-      // A change during a pass (the startup probe re-stamp invalidates the
-      // plan) settles as a re-run; the dedupe keeps finished writes single.
-      this.kickPending = true;
+      // A change during a pass settles as a re-run; the dedupe keeps
+      // finished writes single however often this stacks up.
+      this.pending = pass;
       return;
     }
     this.cancelRetry();
     this.attempt = 0;
-    this.launch();
+    this.launch(pass);
   }
 
-  private launch(onlyBooks?: ReadonlySet<number>): void {
-    this.running = this.runPass(onlyBooks)
+  private launch(pass: LaunchRequest): void {
+    this.running = this.runPass(pass)
       .catch(() => undefined)
       .finally(() => {
         this.running = null;
-        if (this.kickPending) {
-          this.kickPending = false;
-          this.kick();
+        if (this.pending !== null) {
+          const next = this.pending;
+          this.pending = null;
+          this.request(next);
         }
       });
   }
 
-  private async runPass(onlyBooks?: ReadonlySet<number>): Promise<void> {
+  private async runPass(pass: LaunchRequest): Promise<void> {
     const status = await this.deps.readStatus();
     const target = liveRecoveryTarget(status);
-    if (target === null) return;
+    if (target === null) {
+      if (this.started && !TERMINAL.includes(this.phase)) this.markStopped(stopMessageFor(status));
+      return;
+    }
+    this.started = true;
+    this.runId += 1;
+    this.stopped = null;
+    this.setPhase("comparing");
     this.dirtyAccountId = target;
     this.dirtyReads.replace(await this.deps.loadDirtyReads(target));
     let preview: HardcoverRebuildPreview;
     try {
       preview = await this.deps.preview();
-    } catch {
+    } catch (error) {
+      this.markStopped(stopReason(error));
       return;
     }
+    const planned = this.plan(preview, pass.onlyBooks);
+    this.setPhase("applying", planned);
     let result: HardcoverRebuildApplyResult;
     try {
       result = await this.deps.apply(preview.previewId, {
         dirtyReads: this.dirtyReads,
         guard: this.guard,
-        ...(onlyBooks === undefined ? {} : { onlyBooks }),
+        onItemChange: (item) => this.noteItem(item),
+        ...(pass.onlyBooks === undefined ? {} : { onlyBooks: pass.onlyBooks }),
+        ...(pass.approvedBooks === undefined ? {} : { approvedBooks: pass.approvedBooks }),
       });
-    } catch {
+    } catch (error) {
+      this.markStopped(stopReason(error));
       return;
     }
     await this.persistDirty();
-    if (result.failed > 0) {
-      this.scheduleRetry(result);
-    } else {
-      this.attempt = 0;
-    }
+    this.settle(result);
   }
 
   private readonly guard = async (): Promise<void> => {
@@ -180,6 +252,66 @@ export class HardcoverRecoveryEngine {
     }
   };
 
+  /** The planned changes this pass may touch, before any of them runs. */
+  private plan(
+    preview: HardcoverRebuildPreview,
+    onlyBooks: ReadonlySet<number> | undefined,
+  ): HardcoverRecoveryRunItem[] {
+    const changed: HardcoverRecoveryRunItem[] = [];
+    for (const item of preview.items) {
+      const bookId = item.hardcoverBookId;
+      if (onlyBooks !== undefined && (bookId === null || !onlyBooks.has(bookId))) continue;
+      for (const change of CHANGE_ORDER) {
+        if (!hasChange(item, change)) continue;
+        const row = runItemOf(item, change, "pending", null);
+        if (this.items.has(row.key)) continue;
+        this.items.set(row.key, row);
+        changed.push(row);
+      }
+    }
+    this.attention = preview.exceptions.map((issue) => {
+      const item = preview.items.find((row) => row.hardcoverBookId === issue.hardcoverBookId);
+      return {
+        hardcoverBookId: issue.hardcoverBookId,
+        titles: issue.titles,
+        kind: issue.kind,
+        message: issue.message,
+        addable:
+          issue.hardcoverBookId !== null &&
+          item !== undefined &&
+          item.action === "exclude" &&
+          item.proposedStatus !== null,
+        checkable: issue.kind === "lookup-failed",
+      };
+    });
+    return changed;
+  }
+
+  private noteItem(item: HardcoverRecoveryRunItem): void {
+    this.items.set(item.key, item);
+    this.push([item]);
+  }
+
+  private settle(result: HardcoverRebuildApplyResult): void {
+    if (result.retryAfterMs !== null) {
+      this.retryAfterMs = Math.max(this.retryAfterMs ?? 0, result.retryAfterMs);
+    }
+    if (result.stopped !== null) {
+      this.markStopped(result.stopped);
+      return;
+    }
+    if (this.phase === "stopped") {
+      this.push([]);
+      return;
+    }
+    if (result.failed > 0) {
+      this.scheduleRetry(result);
+      return;
+    }
+    this.attempt = 0;
+    this.setPhase("done");
+  }
+
   private scheduleRetry(result: HardcoverRebuildApplyResult): void {
     const gaps = new Set<number>();
     for (const outcome of result.outcomes) {
@@ -187,7 +319,10 @@ export class HardcoverRecoveryEngine {
         gaps.add(outcome.hardcoverBookId);
       }
     }
-    if (gaps.size === 0) return;
+    if (gaps.size === 0) {
+      this.setPhase("done");
+      return;
+    }
     const ladder = this.deps.retryLadder ?? PROGRESS_RETRY_MS;
     const hint = result.retryAfterMs;
     const delay = hint ?? ladder[Math.min(this.attempt, ladder.length - 1)] ?? 60_000;
@@ -195,10 +330,55 @@ export class HardcoverRecoveryEngine {
     this.cancelRetry();
     this.retryTimer = this.deps.setTimer(() => {
       this.retryTimer = null;
-      if (this.running === null) {
-        this.launch(gaps);
-      }
+      if (this.running === null) this.launch({ onlyBooks: gaps });
     }, delay);
+    this.setPhase("retrying");
+  }
+
+  private markStopped(message: string): void {
+    this.cancelRetry();
+    this.attempt = 0;
+    this.phase = "stopped";
+    this.stopped = message;
+    this.push([]);
+  }
+
+  private setPhase(
+    phase: HardcoverRecoveryRunPhase,
+    changed: HardcoverRecoveryRunItem[] = [],
+  ): void {
+    this.phase = phase;
+    this.push(changed);
+  }
+
+  private push(changed: HardcoverRecoveryRunItem[]): void {
+    this.seq += 1;
+    this.deps.emit(this.snapshot(changed));
+  }
+
+  private snapshot(items: HardcoverRecoveryRunItem[]): HardcoverRecoveryRunState {
+    return {
+      runId: this.runId,
+      seq: this.seq,
+      phase: this.phase,
+      items,
+      attention: this.attention,
+      totals: this.totals(),
+      stopped: this.stopped,
+    };
+  }
+
+  private totals(): HardcoverRecoveryRunTotals | null {
+    if (!this.started) return null;
+    let completed = 0;
+    let skipped = 0;
+    let failed = 0;
+    for (const item of this.items.values()) {
+      if (item.state === "done") completed += 1;
+      if (item.state === "skipped") skipped += 1;
+      if (item.state === "failed") failed += 1;
+    }
+    return { completed, skipped, failed, retryAfterMs: this.retryAfterMs };
   }
 
   private cancelRetry(): void {

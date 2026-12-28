@@ -41,10 +41,14 @@ function harness() {
       outcomes: [],
       retryAvailable: false,
       retryAfterMs: null,
+      stopped: null,
     })),
     recoveryConsent: vi.fn(async () => CONSENT),
     recoveryGrant: vi.fn(async () => ({ recoveryConsent: CONSENT }) as never),
     recoveryRevoke: vi.fn(async () => ({ recoveryConsent: null }) as never),
+    recoveryRun: vi.fn(async () => null),
+    recoveryApprove: vi.fn(async () => null),
+    recoveryRetry: vi.fn(async () => null),
   };
   registerIpcHandlers((channel, handler) => handlers.set(channel, handler), {
     sidecar: { call: vi.fn() },

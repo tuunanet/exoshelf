@@ -22,6 +22,7 @@ import type {
   HardcoverRebuildPreview,
   HardcoverRebuildPreviewRequest,
   HardcoverRecoveryConsent,
+  HardcoverRecoveryRunState,
   HardcoverSearchRequest,
   HardcoverStatus,
   HardcoverStatusRequest,
@@ -112,6 +113,39 @@ export function grantHardcoverRecoveryConsent(): Promise<HardcoverStatus> {
 export function revokeHardcoverRecoveryConsent(): Promise<HardcoverStatus> {
   const bridge = exoshelf();
   return bridge.hardcoverRecoveryConsentRevoke();
+}
+
+/**
+ * The recovery run so far (exoshelf-8sfi.6.3): phase, every change's row and
+ * the books waiting for a per-item decision. A closed dialog reattaches here.
+ */
+export function readHardcoverRecoveryRun(): Promise<HardcoverRecoveryRunState | null> {
+  const bridge = exoshelf();
+  return bridge.hardcoverRecoveryRun();
+}
+
+/** The reader's explicit approval to add one named book back ("Add anyway"). */
+export function approveHardcoverRecoveryBook(hardcoverBookId: number): Promise<unknown> {
+  const bridge = exoshelf();
+  return bridge.hardcoverRecoveryApprove({ hardcoverBookId });
+}
+
+/** Re-check and re-apply one named book, or every outstanding gap. */
+export function retryHardcoverRecovery(hardcoverBookId?: number): Promise<unknown> {
+  const bridge = exoshelf();
+  return hardcoverBookId === undefined
+    ? bridge.hardcoverRecoveryRetry()
+    : bridge.hardcoverRecoveryRetry({ hardcoverBookId });
+}
+
+/**
+ * Live run updates over the multiplexed event channel. Event rows carry only
+ * the changes of that update; merge them into the snapshot by `key`.
+ */
+export function onHardcoverRecoveryRun(
+  callback: (payload: HardcoverRecoveryRunState) => void,
+): () => void {
+  return onEvent("hardcover-recovery-run", callback);
 }
 
 export function hardcoverMatchBook(request: HardcoverMatchRequest): Promise<HardcoverMatchOutcome> {

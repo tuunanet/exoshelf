@@ -1,3 +1,10 @@
+import {
+  isHardcoverRecoveryBookRequest,
+  isHardcoverRecoveryRetryRequest,
+  type HardcoverRecoveryBookRequest,
+  type HardcoverRecoveryRetryRequest,
+  type HardcoverRecoveryRunState,
+} from "../shared/hardcoverRecoveryRun";
 import { IPC_CHANNELS } from "../shared/pathSchema";
 import type { HardcoverRecoveryConsent, HardcoverStatus } from "../shared/hardcoverStatus";
 import { SidecarError } from "./sidecar";
@@ -6,15 +13,22 @@ export interface RecoveryIpcEvent {
   readonly senderFrame?: { readonly url: string } | null;
 }
 
-/** The recovery consent surface: read, grant and revoke (exoshelf-8sfi.6.1). */
+/**
+ * The recovery surface: consent (exoshelf-8sfi.6.1) plus the run view and its
+ * per-item decisions (exoshelf-8sfi.6.3). Consent calls carry no body; the
+ * per-item approvals name exactly one book.
+ */
 export interface RecoveryIpcSurface {
   recoveryConsent(): Promise<HardcoverRecoveryConsent | null>;
   recoveryGrant(): Promise<HardcoverStatus>;
   recoveryRevoke(): Promise<HardcoverStatus>;
+  recoveryRun(): Promise<HardcoverRecoveryRunState | null>;
+  recoveryApprove(request: HardcoverRecoveryBookRequest): Promise<HardcoverRecoveryRunState | null>;
+  recoveryRetry(request: HardcoverRecoveryRetryRequest): Promise<HardcoverRecoveryRunState | null>;
 }
 
-/** Consent calls carry no request body: the pair is derived in the sidecar. */
-function isConsentRequest(value: unknown): boolean {
+/** Consent-style calls carry no request body: the pair is derived in the sidecar. */
+function isBodylessRequest(value: unknown): boolean {
   return (
     value === undefined ||
     value === null ||
@@ -30,14 +44,40 @@ export function registerRecoveryIpc(
   recovery: RecoveryIpcSurface,
   requireAppSender: (event: RecoveryIpcEvent) => void,
 ): void {
-  const handle = (channel: string, run: RecoveryIpcSurface[keyof RecoveryIpcSurface]): void => {
+  const handle = (channel: string, message: string, run: () => Promise<unknown>): void => {
     register(channel, async (event, request) => {
       requireAppSender(event);
-      if (!isConsentRequest(request)) throw new SidecarError("invalid recovery consent request");
+      if (!isBodylessRequest(request)) throw new SidecarError(message);
       return run();
     });
   };
-  handle(IPC_CHANNELS.hardcoverRecoveryConsent, recovery.recoveryConsent);
-  handle(IPC_CHANNELS.hardcoverRecoveryConsentGrant, recovery.recoveryGrant);
-  handle(IPC_CHANNELS.hardcoverRecoveryConsentRevoke, recovery.recoveryRevoke);
+  const handleWith = <T>(
+    channel: string,
+    accept: (value: unknown) => value is T,
+    message: string,
+    run: (request: T) => Promise<unknown>,
+  ): void => {
+    register(channel, async (event, request) => {
+      requireAppSender(event);
+      if (!accept(request)) throw new SidecarError(message);
+      return run(request);
+    });
+  };
+  const consent = "invalid recovery consent request";
+  handle(IPC_CHANNELS.hardcoverRecoveryConsent, consent, recovery.recoveryConsent);
+  handle(IPC_CHANNELS.hardcoverRecoveryConsentGrant, consent, recovery.recoveryGrant);
+  handle(IPC_CHANNELS.hardcoverRecoveryConsentRevoke, consent, recovery.recoveryRevoke);
+  handle(IPC_CHANNELS.hardcoverRecoveryRun, "invalid recovery run request", recovery.recoveryRun);
+  handleWith(
+    IPC_CHANNELS.hardcoverRecoveryApprove,
+    isHardcoverRecoveryBookRequest,
+    "invalid recovery approval request",
+    recovery.recoveryApprove,
+  );
+  handleWith(
+    IPC_CHANNELS.hardcoverRecoveryRetry,
+    isHardcoverRecoveryRetryRequest,
+    "invalid recovery retry request",
+    recovery.recoveryRetry,
+  );
 }
