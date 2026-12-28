@@ -151,6 +151,7 @@ export const twoAccountApplyScenario: HardcoverFixtureScenario = {
         },
       ],
     },
+    { id: 203, username: "Third", userBooks: [] },
   ],
 };
 

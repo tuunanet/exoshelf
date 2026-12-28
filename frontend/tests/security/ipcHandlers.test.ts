@@ -173,6 +173,7 @@ function harness(storageDirs: StorageDirs = STORAGE_DIRS) {
     recoveryRun: vi.fn(async () => null),
     recoveryApprove: vi.fn(async () => null),
     recoveryRetry: vi.fn(async () => null),
+    recoveryConfirmSource: vi.fn(async () => null),
   };
   registerIpcHandlers((channel, handler) => handlers.set(channel, handler), {
     sidecar,

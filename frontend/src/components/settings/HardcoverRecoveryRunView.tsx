@@ -2,7 +2,8 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { HardcoverRecoveryRunState } from "@/lib/bridge";
-import { EXCEPTION_LABEL } from "./hardcoverRebuildLabels";
+import { HardcoverBookRow } from "./HardcoverBookRow";
+import { canConfirmSource, EXCEPTION_LABEL } from "./hardcoverRebuildLabels";
 
 const PHASE_LABEL: Record<HardcoverRecoveryRunState["phase"], string> = {
   comparing: "Comparing with Hardcover…",
@@ -24,14 +25,15 @@ function AttentionRow({
   issue,
   onApprove,
   onCheck,
+  onConfirmSource,
 }: {
   issue: HardcoverRecoveryRunState["attention"][number];
   onApprove(bookId: number): void;
   onCheck(bookId: number): void;
+  onConfirmSource(sourceAccountId: number): void;
 }) {
   return (
-    <li className="rounded-md border border-amber-500/40 p-3 text-sm">
-      <p className="font-medium">{issue.titles.join(", ") || "Untitled"}</p>
+    <HardcoverBookRow as="li" titles={issue.titles} className="border-amber-500/40">
       <p>{issue.message}</p>
       <p className="text-xs text-muted-foreground">{EXCEPTION_LABEL[issue.kind]}</p>
       {issue.addable && issue.hardcoverBookId !== null ? (
@@ -48,6 +50,20 @@ function AttentionRow({
           Add anyway
         </Button>
       ) : null}
+      {canConfirmSource(issue) ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="mt-2"
+          data-testid="hardcover-recovery-confirm-source"
+          onClick={() => {
+            if (issue.sourceAccountId !== null) onConfirmSource(issue.sourceAccountId);
+          }}
+        >
+          Compare using statuses from account #{issue.sourceAccountId}
+        </Button>
+      ) : null}
       {issue.checkable && issue.hardcoverBookId !== null ? (
         <Button
           type="button"
@@ -62,7 +78,7 @@ function AttentionRow({
           Check again
         </Button>
       ) : null}
-    </li>
+    </HardcoverBookRow>
   );
 }
 
@@ -70,10 +86,12 @@ export function HardcoverRecoveryRunView({
   run,
   onApprove,
   onCheck,
+  onConfirmSource,
 }: {
   run: HardcoverRecoveryRunState;
   onApprove(bookId: number): void;
   onCheck(bookId: number): void;
+  onConfirmSource(sourceAccountId: number): void;
 }) {
   const outstanding = run.items.filter(
     (row) => row.state === "pending" || row.state === "active" || row.state === "failed",
@@ -108,8 +126,7 @@ export function HardcoverRecoveryRunView({
       ) : null}
 
       {outstanding.map((row) => (
-        <div key={row.key} className="rounded-md border p-3 text-sm">
-          <p className="font-medium">{row.titles.join(", ") || "Untitled"}</p>
+        <HardcoverBookRow key={row.key} titles={row.titles}>
           <p>
             {STATE_LABEL[row.state]}
             {row.reason ? `: ${row.reason}` : ""}
@@ -126,7 +143,7 @@ export function HardcoverRecoveryRunView({
               Retry this book
             </Button>
           ) : null}
-        </div>
+        </HardcoverBookRow>
       ))}
 
       {finished.length > 0 ? (
@@ -164,6 +181,7 @@ export function HardcoverRecoveryRunView({
                 issue={issue}
                 onApprove={onApprove}
                 onCheck={onCheck}
+                onConfirmSource={onConfirmSource}
               />
             ))}
           </ul>

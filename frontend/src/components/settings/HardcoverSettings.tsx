@@ -13,7 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useHardcover } from "@/state/hardcoverState";
-import { useHardcoverRecovery } from "@/state/hardcoverRecoveryState";
+import { consentMatchesPair, useHardcoverRecovery } from "@/state/hardcoverRecoveryState";
 import { HardcoverRebuildDialog } from "@/components/settings/HardcoverRebuildDialog";
 
 type BusyKind = "sign-in" | "other" | "prompt" | "choice";
@@ -81,8 +81,9 @@ function ComparisonSettings({ status }: { status: HardcoverStatus }) {
       {status.recoveryConsent !== null ? (
         <div data-testid="hardcover-recovery-consent" className="mt-3 border-t pt-3">
           <p className="text-xs text-muted-foreground">
-            Hands-off recovery for this account pair is allowed. Revoking stops a running recovery
-            and stops it from applying anything further.
+            {consentMatchesPair(status)
+              ? "Hands-off recovery for this account pair is allowed. Revoking stops a running recovery and stops it from applying anything further."
+              : `Recovery consent is saved for a different account pair (#${status.recoveryConsent.deviceAccountId} → #${status.recoveryConsent.targetAccountId}). It is not active for this account.`}
           </p>
           <Button
             type="button"

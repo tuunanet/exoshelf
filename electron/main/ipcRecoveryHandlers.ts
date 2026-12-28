@@ -1,9 +1,11 @@
 import {
   isHardcoverRecoveryBookRequest,
   isHardcoverRecoveryRetryRequest,
+  isHardcoverRecoverySourceRequest,
   type HardcoverRecoveryBookRequest,
   type HardcoverRecoveryRetryRequest,
   type HardcoverRecoveryRunState,
+  type HardcoverRecoverySourceRequest,
 } from "../shared/hardcoverRecoveryRun";
 import { IPC_CHANNELS } from "../shared/pathSchema";
 import type { HardcoverRecoveryConsent, HardcoverStatus } from "../shared/hardcoverStatus";
@@ -25,6 +27,9 @@ export interface RecoveryIpcSurface {
   recoveryRun(): Promise<HardcoverRecoveryRunState | null>;
   recoveryApprove(request: HardcoverRecoveryBookRequest): Promise<HardcoverRecoveryRunState | null>;
   recoveryRetry(request: HardcoverRecoveryRetryRequest): Promise<HardcoverRecoveryRunState | null>;
+  recoveryConfirmSource(
+    request: HardcoverRecoverySourceRequest,
+  ): Promise<HardcoverRecoveryRunState | null>;
 }
 
 /** Consent-style calls carry no request body: the pair is derived in the sidecar. */
@@ -79,5 +84,11 @@ export function registerRecoveryIpc(
     isHardcoverRecoveryRetryRequest,
     "invalid recovery retry request",
     recovery.recoveryRetry,
+  );
+  handleWith(
+    IPC_CHANNELS.hardcoverRecoveryConfirmSource,
+    isHardcoverRecoverySourceRequest,
+    "invalid recovery source request",
+    recovery.recoveryConfirmSource,
   );
 }

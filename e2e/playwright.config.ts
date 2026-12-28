@@ -51,6 +51,7 @@ const SEEDED_EXCLUDE = [
   "hardcover-rebuild.e2e.ts",
   "hardcover-recovery.e2e.ts",
   "hardcover-recovery-run.e2e.ts",
+  "hardcover-recovery-scale.e2e.ts",
   "z-hardcover-recovery-resume.e2e.ts",
   "z-hardcover-accounts.e2e.ts",
   "z-hardcover-future-sync.e2e.ts",

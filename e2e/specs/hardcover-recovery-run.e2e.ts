@@ -72,6 +72,9 @@ test.describe("Hardcover recovery run UX (exoshelf-8sfi.6.3)", () => {
       { timeout: 30000 },
     );
     await expect(page.getByTestId("hardcover-rebuild-totals")).toContainText("Suggested additions");
+    await expect(page.getByTestId("hardcover-recovery-consent-ask")).toContainText(
+      "Recover this library to the new account?",
+    );
     expect(await readRecoveryConsent(page)).toBeNull();
 
     await page.getByTestId("hardcover-rebuild-close").click();
@@ -82,6 +85,7 @@ test.describe("Hardcover recovery run UX (exoshelf-8sfi.6.3)", () => {
       "Hardcover account: Elsewhere (#202)",
       { timeout: 30000 },
     );
+    await expect(page.getByTestId("hardcover-recovery-consent-ask")).toHaveCount(0);
     await expect
       .poll(() => server.graphqlBodies("RebuildDestinations").length)
       .toBeGreaterThan(before);
@@ -266,11 +270,12 @@ test.describe("Hardcover recovery run UX (exoshelf-8sfi.6.3)", () => {
       "Hardcover account: Elsewhere (#202)",
       { timeout: 30000 },
     );
+    await expect(page.getByTestId("hardcover-recovery-consent-ask")).toContainText(
+      "Recover this library to the new account?",
+    );
     expect(await readRecoveryConsent(page)).toBeNull();
-    await page.getByTestId("hardcover-rebuild-close").click();
-    await expect(dialog).toHaveCount(0);
-
-    await page.getByTestId("hardcover-recovery-start").click();
+    await page.getByTestId("hardcover-recovery-consent-grant").click();
+    await expect(page.getByTestId("hardcover-recovery-view")).toBeVisible({ timeout: 30000 });
     await expect(page.getByTestId("hardcover-recovery-phase")).toHaveText("Recovery finished", {
       timeout: 30000,
     });
@@ -296,7 +301,31 @@ test.describe("Hardcover recovery run UX (exoshelf-8sfi.6.3)", () => {
     expect(mutationCount(server)).toBe(settled);
     const kept = (await readRecoveryConsent(page)) as { consentedAt: string };
     expect(kept.consentedAt).toBe(granted.consentedAt);
-    await expect(page.getByTestId("hardcover-recovery-consent")).toBeVisible();
+    await expect(page.getByTestId("hardcover-recovery-consent")).toContainText(
+      "Hands-off recovery for this account pair is allowed",
+    );
+
+    await signOutHardcover(page);
+    server.switchAccount(203);
+    await page.getByTestId("hardcover-sign-in").click();
+    await expect(page.getByTestId("hardcover-username")).toHaveText("Third", {
+      timeout: 30000,
+    });
+    await expect(dialog).toBeVisible({ timeout: 30000 });
+    await expect(page.getByTestId("hardcover-rebuild-destination")).toHaveText(
+      "Hardcover account: Third (#203)",
+      { timeout: 30000 },
+    );
+    await expect(page.getByTestId("hardcover-recovery-consent-ask")).toBeVisible();
+    expect(await readRecoveryConsent(page)).toMatchObject({
+      deviceAccountId: 101,
+      targetAccountId: 202,
+    });
+    await page.getByTestId("hardcover-rebuild-close").click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId("hardcover-recovery-consent")).toContainText(
+      "different account pair",
+    );
 
     await page.getByTestId("hardcover-recovery-revoke").click();
     await expect(page.getByTestId("hardcover-recovery-consent")).toHaveCount(0);

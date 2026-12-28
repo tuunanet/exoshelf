@@ -8,6 +8,7 @@ import type { HardcoverRecoveryEngine } from "./hardcoverRecovery";
 import type {
   HardcoverRecoveryBookRequest,
   HardcoverRecoveryRetryRequest,
+  HardcoverRecoverySourceRequest,
 } from "../shared/hardcoverRecoveryRun";
 
 /**
@@ -20,7 +21,7 @@ export function createHardcoverSurface(
   rebuild: Pick<HardcoverRebuildPlanner, "preview" | "cancel" | "apply">,
   recovery: Pick<
     HardcoverRecoveryEngine,
-    "readConsent" | "grant" | "revoke" | "runStatus" | "approve" | "retry"
+    "readConsent" | "grant" | "revoke" | "runStatus" | "approve" | "retry" | "confirmSource"
   >,
   sidecar: Pick<Sidecar, "call">,
   fetch: HardcoverFetch,
@@ -56,5 +57,7 @@ export function createHardcoverSurface(
       recovery.approve(request.hardcoverBookId),
     recoveryRetry: (request: HardcoverRecoveryRetryRequest) =>
       recovery.retry(request.hardcoverBookId),
+    recoveryConfirmSource: (request: HardcoverRecoverySourceRequest) =>
+      recovery.confirmSource(request.sourceAccountId),
   };
 }

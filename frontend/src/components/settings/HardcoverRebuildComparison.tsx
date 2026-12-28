@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { HardcoverBookRow } from "./HardcoverBookRow";
 import type {
   HardcoverRebuildApplyResult,
   HardcoverRebuildItem,
@@ -30,17 +31,17 @@ export function ApplyResults({ result }: { result: HardcoverRebuildApplyResult }
         <h3 className="font-medium">Changes on Hardcover</h3>
         <ul className="mt-2 flex flex-col gap-3">
           {result.outcomes.map((outcome, index) => (
-            <li
+            <HardcoverBookRow
               key={`${outcome.hardcoverBookId ?? "unknown"}-${index}`}
-              className="rounded-md border p-3 text-sm"
+              as="li"
+              titles={outcome.titles}
             >
-              <p className="font-medium">{outcome.titles.join(", ") || "Untitled"}</p>
               <p>{CHANGE_LABEL[outcome.change]}</p>
               <p>{OUTCOME_LABEL[outcome.outcome]}</p>
               {outcome.reason ? (
                 <p className="text-xs text-muted-foreground">{outcome.reason}</p>
               ) : null}
-            </li>
+            </HardcoverBookRow>
           ))}
         </ul>
       </section>
@@ -50,11 +51,11 @@ export function ApplyResults({ result }: { result: HardcoverRebuildApplyResult }
 
 function ItemCard({ item }: { item: HardcoverRebuildItem }) {
   return (
-    <li
+    <HardcoverBookRow
+      as="li"
       key={`${item.hardcoverBookId ?? "unknown"}-${item.bookUids.join("-")}`}
-      className="rounded-md border p-3 text-sm"
+      titles={item.titles}
     >
-      <p className="font-medium">{item.titles.join(", ") || "Untitled"}</p>
       <p>{RESULT_LABEL[item.action]}</p>
       {item.action === "exclude" ? <p>Hardcover: {DESTINATION_LABEL[item.destination]}</p> : null}
       {(item.action === "add-entry" || item.action === "fill-blank-status") &&
@@ -84,7 +85,7 @@ function ItemCard({ item }: { item: HardcoverRebuildItem }) {
       {item.positionSkipReason ? (
         <p className="text-xs text-muted-foreground">{item.positionSkipReason}</p>
       ) : null}
-    </li>
+    </HardcoverBookRow>
   );
 }
 
@@ -222,11 +223,12 @@ export function HardcoverRebuildComparison({
           <h3 className="font-medium">Things to check</h3>
           <ul className="mt-2 flex flex-col gap-3">
             {preview.exceptions.map((exception, index) => (
-              <li
+              <HardcoverBookRow
                 key={`${exception.kind}-${exception.hardcoverBookId ?? "unknown"}-${index}`}
-                className="rounded-md border border-amber-500/40 p-3 text-sm"
+                as="li"
+                titles={exception.titles}
+                className="border-amber-500/40"
               >
-                <p className="font-medium">{exception.titles.join(", ")}</p>
                 <p>{exception.message}</p>
                 <p className="text-xs text-muted-foreground">{EXCEPTION_LABEL[exception.kind]}</p>
                 {canConfirmSource(exception) ? (
@@ -245,7 +247,7 @@ export function HardcoverRebuildComparison({
                     Compare using statuses from account #{exception.sourceAccountId}
                   </Button>
                 ) : null}
-              </li>
+              </HardcoverBookRow>
             ))}
           </ul>
           {preview.exceptions.some(canConfirmSource) ? (

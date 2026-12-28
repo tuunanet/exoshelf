@@ -15,6 +15,7 @@ import { makeHardcoverStatus } from "./factories";
 import {
   emitBridgeEvent,
   hardcoverRecoveryApproveMock,
+  hardcoverRecoveryConfirmSourceMock,
   hardcoverRecoveryConsentGrantMock,
   hardcoverRecoveryRunMock,
   hardcoverRecoveryRetryMock,
@@ -237,6 +238,8 @@ describe("HardcoverRecoveryProvider", () => {
     expect(hardcoverRecoveryRetryMock).toHaveBeenCalledWith(undefined);
     await run!.retry(3);
     expect(hardcoverRecoveryRetryMock).toHaveBeenCalledWith({ hardcoverBookId: 3 });
+    await run!.confirmSource(101);
+    expect(hardcoverRecoveryConfirmSourceMock).toHaveBeenCalledWith({ sourceAccountId: 101 });
   });
 
   it("grants and revokes the recovery consent and adopts the returned status", async () => {
@@ -291,6 +294,23 @@ describe("HardcoverRecoveryProvider", () => {
     expect(run?.autoRequested).toBe(false);
   });
 
+  it("fires again when the stored consent names a different target account", async () => {
+    harness(
+      makeHardcoverStatus({
+        enabled: true,
+        signedIn: true,
+        verifiedAccountId: 202,
+        accountId: 101,
+        writeHold: "different_account",
+        recoveryConsent: { deviceAccountId: 101, targetAccountId: 101, consentedAt: "now" },
+      }),
+      (value) => {
+        run = value;
+      },
+    );
+    await waitFor(() => expect(run?.autoRequested).toBe(true));
+  });
+
   it("never fires when the consent pair is already live", async () => {
     harness(
       makeHardcoverStatus({
@@ -333,7 +353,7 @@ describe("HardcoverRecoveryProvider", () => {
         accountId: 101,
       }),
     );
-    expect(run?.autoRequested).toBe(false);
+    await waitFor(() => expect(run?.autoRequested).toBe(false));
     rerender(base);
     await waitFor(() => expect(run?.autoRequested).toBe(true));
   });

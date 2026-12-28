@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import { HardcoverRebuildPlanner } from "../../../electron/main/hardcoverRebuild";
 import type {
@@ -122,6 +122,28 @@ describe("HardcoverRebuildPlanner run options", () => {
       }),
     ]);
     expect(seen[1]?.titles).toEqual(["Mixed evidence"]);
+  });
+
+  it("scopes a single-book re-check to that book's destination read", async () => {
+    const records = [
+      record({ bookUid: "first", bookId: 1, title: "First", progressPercent: 60 }),
+      recordFor(202, { bookUid: "second", bookId: 2, title: "Second", progressPercent: 25 }),
+      recordFor(303, { bookUid: "third", bookId: 3, title: "Third", progressPercent: 50 }),
+    ];
+    const remote = new Map([
+      [101, []],
+      [202, []],
+      [303, []],
+    ]);
+    const { deps } = applyHarness(records, remote);
+    const readDestinations = vi.spyOn(deps, "readDestinations");
+    const planner = new HardcoverRebuildPlanner(deps);
+
+    const preview = await planner.preview({}, { onlyBooks: new Set([202]) });
+
+    expect(readDestinations).toHaveBeenCalledTimes(1);
+    expect(readDestinations).toHaveBeenCalledWith([202]);
+    expect(preview.items.map((item) => item.hardcoverBookId)).toEqual([202]);
   });
 
   it("adds one explicitly approved removal back and never its neighbours", async () => {

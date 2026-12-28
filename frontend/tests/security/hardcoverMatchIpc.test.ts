@@ -50,6 +50,7 @@ function matchingHandlers(): {
     recoveryRun: vi.fn(),
     recoveryApprove: vi.fn(),
     recoveryRetry: vi.fn(),
+    recoveryConfirmSource: vi.fn(),
   };
   registerIpcHandlers((channel, handler) => handlers.set(channel, handler), {
     sidecar: { call: vi.fn(async () => ({})) },

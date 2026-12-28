@@ -38,6 +38,7 @@ import type {
 import type {
   HardcoverRecoveryBookRequest,
   HardcoverRecoveryRunState,
+  HardcoverRecoverySourceRequest,
 } from "../../../electron/shared/hardcoverRecoveryRun";
 import type {
   HardcoverApplyMetadataRequest,
@@ -81,6 +82,7 @@ export type {
   HardcoverRecoveryRunPhase,
   HardcoverRecoveryRunState,
   HardcoverRecoveryRunTotals,
+  HardcoverRecoverySourceRequest,
 } from "../../../electron/shared/hardcoverRecoveryRun";
 export type {
   HardcoverApplyMetadataRequest,
@@ -305,6 +307,9 @@ export interface ExoShelfApi {
   ): Promise<HardcoverRecoveryRunState | null>;
   hardcoverRecoveryRetry(
     request?: HardcoverRecoveryBookRequest,
+  ): Promise<HardcoverRecoveryRunState | null>;
+  hardcoverRecoveryConfirmSource(
+    request: HardcoverRecoverySourceRequest,
   ): Promise<HardcoverRecoveryRunState | null>;
   hardcoverMatchBook(request: HardcoverMatchRequest): Promise<HardcoverMatchOutcome>;
   hardcoverSearchBooks(

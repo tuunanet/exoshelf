@@ -142,6 +142,14 @@ export function retryHardcoverRecovery(
     : bridge.hardcoverRecoveryRetry({ hardcoverBookId });
 }
 
+/** Confirm one source account for cached statuses and re-run the run's comparison. */
+export function confirmHardcoverRecoverySource(
+  sourceAccountId: number,
+): Promise<HardcoverRecoveryRunState | null> {
+  const bridge = exoshelf();
+  return bridge.hardcoverRecoveryConfirmSource({ sourceAccountId });
+}
+
 /**
  * Live run updates over the multiplexed event channel. Event rows carry only
  * the changes of that update; merge them into the snapshot by `key`.

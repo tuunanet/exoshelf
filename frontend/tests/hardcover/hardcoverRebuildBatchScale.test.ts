@@ -58,4 +58,27 @@ describe("batched destination reads at scale", () => {
     expect(preview.items).toHaveLength(SCALE_BOOKS);
     expect(preview.totals).toMatchObject({ addEntry: SCALE_BOOKS, exceptions: 0 });
   });
+
+  it("re-checks one book in one aliased request at 1000+ book scale", async () => {
+    const { deps } = harness(scaledEvidence());
+    const requests: number[][] = [];
+    const batchReader = new HardcoverRebuildBatchReader({
+      graphqlPartial: async (_query, variables) => {
+        requests.push(Object.values(variables ?? {}).map(Number));
+        return {
+          data: {
+            me: [Object.fromEntries(Object.keys(variables ?? {}).map((alias) => [alias, []]))],
+          },
+        } as never;
+      },
+    });
+    deps.readDestinations = (bookIds) => batchReader.readDestinations(bookIds);
+    const planner = new HardcoverRebuildPlanner(deps);
+
+    const preview = await planner.preview({}, { onlyBooks: new Set([10_042]) });
+
+    expect(requests).toEqual([[10_042]]);
+    expect(preview.items).toHaveLength(1);
+    expect(preview.items[0]).toMatchObject({ hardcoverBookId: 10_042, action: "add-entry" });
+  });
 });

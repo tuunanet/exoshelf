@@ -28,13 +28,18 @@ interface LaunchRequest {
   approvedBooks?: ReadonlySet<number>;
 }
 
+export interface HardcoverRecoveryPreviewOptions {
+  onlyBooks?: ReadonlySet<number>;
+  confirmedSourceAccountId?: number;
+}
+
 export interface HardcoverRecoveryDeps {
   readStatus(): Promise<HardcoverStatus>;
   recordConsent(): Promise<HardcoverStatus>;
   clearConsent(): Promise<HardcoverStatus>;
   loadDirtyReads(accountId: number): Promise<Record<number, number[]>>;
   saveDirtyReads(accountId: number, reads: Record<number, number[]>): Promise<void>;
-  preview(): Promise<HardcoverRebuildPreview>;
+  preview(options?: HardcoverRecoveryPreviewOptions): Promise<HardcoverRebuildPreview>;
   apply(
     previewId: string,
     options: HardcoverRecoveryApplyOptions,
@@ -121,6 +126,7 @@ export class HardcoverRecoveryEngine {
   private phase: HardcoverRecoveryRunPhase = "comparing";
   private stopped: string | null = null;
   private retryAfterMs: number | null = null;
+  private confirmedSourceAccountId: number | null = null;
   private readonly items = new Map<string, HardcoverRecoveryRunItem>();
   private attention: HardcoverRecoveryAttentionItem[] = [];
 
@@ -177,6 +183,13 @@ export class HardcoverRecoveryEngine {
     return this.runStatus();
   }
 
+  /** Confirm one source account for cached statuses and re-run the comparison. */
+  async confirmSource(sourceAccountId: number): Promise<HardcoverRecoveryRunState | null> {
+    this.confirmedSourceAccountId = sourceAccountId;
+    this.request({});
+    return this.runStatus();
+  }
+
   private kick(): void {
     this.request({});
   }
@@ -217,11 +230,17 @@ export class HardcoverRecoveryEngine {
     this.runId += 1;
     this.stopped = null;
     this.setPhase("comparing");
+    if (this.dirtyAccountId !== target) this.confirmedSourceAccountId = null;
     this.dirtyAccountId = target;
     this.dirtyReads.replace(await this.deps.loadDirtyReads(target));
     let preview: HardcoverRebuildPreview;
     try {
-      preview = await this.deps.preview();
+      preview = await this.deps.preview({
+        ...(pass.onlyBooks === undefined ? {} : { onlyBooks: pass.onlyBooks }),
+        ...(this.confirmedSourceAccountId === null
+          ? {}
+          : { confirmedSourceAccountId: this.confirmedSourceAccountId }),
+      });
     } catch (error) {
       this.markStopped(stopReason(error));
       return;
@@ -269,23 +288,38 @@ export class HardcoverRecoveryEngine {
         changed.push(row);
       }
     }
-    this.attention = preview.exceptions.map((issue) => {
+    const nextAttention = preview.exceptions.map((issue) => {
       const item = preview.items.find((row) => row.hardcoverBookId === issue.hardcoverBookId);
+      const addable =
+        issue.hardcoverBookId !== null &&
+        item !== undefined &&
+        item.action === "exclude" &&
+        item.proposedStatus !== null &&
+        issue.kind !== "lookup-failed" &&
+        item.destination !== "lookup-failed";
+      const confirmable =
+        issue.kind === "source-confirmation-required" &&
+        issue.sourceAccountId !== null &&
+        issue.sourceAccountId > 0;
       return {
         hardcoverBookId: issue.hardcoverBookId,
         titles: issue.titles,
         kind: issue.kind,
         message: issue.message,
-        addable:
-          issue.hardcoverBookId !== null &&
-          item !== undefined &&
-          item.action === "exclude" &&
-          item.proposedStatus !== null &&
-          issue.kind !== "lookup-failed" &&
-          item.destination !== "lookup-failed",
-        checkable: issue.kind === "lookup-failed",
+        sourceAccountId: issue.sourceAccountId,
+        addable,
+        checkable:
+          issue.hardcoverBookId !== null && issue.kind !== "deliberate-removal" && !confirmable,
       };
     });
+    if (onlyBooks === undefined) {
+      this.attention = nextAttention;
+    } else {
+      const kept = this.attention.filter(
+        (issue) => issue.hardcoverBookId === null || !onlyBooks.has(issue.hardcoverBookId),
+      );
+      this.attention = [...kept, ...nextAttention];
+    }
     return changed;
   }
 
