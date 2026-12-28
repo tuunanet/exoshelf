@@ -125,13 +125,17 @@ export function readHardcoverRecoveryRun(): Promise<HardcoverRecoveryRunState | 
 }
 
 /** The reader's explicit approval to add one named book back ("Add anyway"). */
-export function approveHardcoverRecoveryBook(hardcoverBookId: number): Promise<unknown> {
+export function approveHardcoverRecoveryBook(
+  hardcoverBookId: number,
+): Promise<HardcoverRecoveryRunState | null> {
   const bridge = exoshelf();
   return bridge.hardcoverRecoveryApprove({ hardcoverBookId });
 }
 
 /** Re-check and re-apply one named book, or every outstanding gap. */
-export function retryHardcoverRecovery(hardcoverBookId?: number): Promise<unknown> {
+export function retryHardcoverRecovery(
+  hardcoverBookId?: number,
+): Promise<HardcoverRecoveryRunState | null> {
   const bridge = exoshelf();
   return hardcoverBookId === undefined
     ? bridge.hardcoverRecoveryRetry()

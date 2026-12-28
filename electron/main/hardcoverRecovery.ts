@@ -280,7 +280,9 @@ export class HardcoverRecoveryEngine {
           issue.hardcoverBookId !== null &&
           item !== undefined &&
           item.action === "exclude" &&
-          item.proposedStatus !== null,
+          item.proposedStatus !== null &&
+          issue.kind !== "lookup-failed" &&
+          item.destination !== "lookup-failed",
         checkable: issue.kind === "lookup-failed",
       };
     });
@@ -303,6 +305,21 @@ export class HardcoverRecoveryEngine {
     if (this.phase === "stopped") {
       this.push([]);
       return;
+    }
+    const added = new Set<number>();
+    for (const outcome of result.outcomes) {
+      if (
+        outcome.change === "entry" &&
+        outcome.outcome === "completed" &&
+        outcome.hardcoverBookId !== null
+      ) {
+        added.add(outcome.hardcoverBookId);
+      }
+    }
+    if (added.size > 0) {
+      this.attention = this.attention.filter(
+        (issue) => issue.hardcoverBookId === null || !added.has(issue.hardcoverBookId),
+      );
     }
     if (result.failed > 0) {
       this.scheduleRetry(result);

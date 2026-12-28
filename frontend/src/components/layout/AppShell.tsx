@@ -11,6 +11,7 @@ import { useShortcut } from "@/lib/shortcuts";
 import { useAppDispatch, useAppState, type AppState } from "@/state/appState";
 import { AppStateProvider } from "@/state/AppStateProvider";
 import { HardcoverProvider } from "@/state/HardcoverProvider";
+import { HardcoverRecoveryProvider } from "@/state/HardcoverRecoveryProvider";
 import { ImportProvider } from "@/state/ImportProvider";
 import { LibraryDataProvider } from "@/state/LibraryDataProvider";
 import { ReaderProvider } from "@/state/ReaderProvider";
@@ -120,19 +121,21 @@ export function AppShell({ initialState }: AppShellProps) {
       <ThemeStateProvider>
         <AppStateProvider initialState={initialState}>
           <HardcoverProvider>
-            <SyncAttentionProvider>
-              <ShortcutProvider>
-                <GlobalSearchShortcut />
-                <PdfEnginePrewarm />
-                <LibraryDataProvider>
-                  <ImportProvider>
-                    <Shell />
-                    <SettingsWindow />
-                  </ImportProvider>
-                </LibraryDataProvider>
-              </ShortcutProvider>
-              <SyncAttentionToast />
-            </SyncAttentionProvider>
+            <HardcoverRecoveryProvider>
+              <SyncAttentionProvider>
+                <ShortcutProvider>
+                  <GlobalSearchShortcut />
+                  <PdfEnginePrewarm />
+                  <LibraryDataProvider>
+                    <ImportProvider>
+                      <Shell />
+                      <SettingsWindow />
+                    </ImportProvider>
+                  </LibraryDataProvider>
+                </ShortcutProvider>
+                <SyncAttentionToast />
+              </SyncAttentionProvider>
+            </HardcoverRecoveryProvider>
           </HardcoverProvider>
         </AppStateProvider>
       </ThemeStateProvider>

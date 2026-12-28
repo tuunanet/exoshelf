@@ -343,6 +343,102 @@ describe("HardcoverRecoveryEngine run state", () => {
     ]);
   });
 
+  it("never marks a failed lookup as addable even with a status proposal", async () => {
+    const failed = itemOf({
+      hardcoverBookId: 404,
+      titles: ["Fourth"],
+      action: "exclude",
+      destination: "lookup-failed",
+      proposedStatus: "Currently Reading",
+      statusProposal: null,
+      exclusionReason: "Hardcover didn’t return a result we could use.",
+    });
+    const preview = previewOf(
+      [failed],
+      [
+        {
+          kind: "lookup-failed",
+          hardcoverBookId: 404,
+          bookUids: failed.bookUids,
+          titles: ["Fourth"],
+          message: "Couldn’t check this book on Hardcover. Try comparing again later.",
+          sourceAccountId: null,
+        },
+      ],
+    );
+    const { engine } = harness({ preview, apply: async () => resultOf() });
+
+    await engine.grant();
+    await flush();
+
+    const attention = (engine.runStatus() as HardcoverRecoveryRunState).attention;
+    expect(attention).toEqual([
+      expect.objectContaining({ hardcoverBookId: 404, addable: false, checkable: true }),
+    ]);
+  });
+
+  it("drops an approved attention row once its entry is added", async () => {
+    const removal = itemOf({
+      hardcoverBookId: 303,
+      titles: ["Third"],
+      action: "exclude",
+      destination: "missing",
+      statusProposal: null,
+      exclusionReason: "You may have removed this book from Hardcover on purpose.",
+    });
+    const preview = previewOf(
+      [removal],
+      [
+        {
+          kind: "deliberate-removal",
+          hardcoverBookId: 303,
+          bookUids: removal.bookUids,
+          titles: ["Third"],
+          message: "You may have removed this book from Hardcover on purpose.",
+          sourceAccountId: null,
+        },
+      ],
+    );
+    let calls = 0;
+    const { engine } = harness({
+      preview,
+      apply: async (_previewId, applyOptions) => {
+        calls += 1;
+        if (calls === 1) return resultOf();
+        applyOptions.onItemChange?.({
+          key: "303:entry",
+          hardcoverBookId: 303,
+          titles: ["Third"],
+          change: "entry",
+          state: "done",
+          reason: "The entry was added to Hardcover.",
+        });
+        return resultOf({
+          completed: 1,
+          outcomes: [
+            {
+              hardcoverBookId: 303,
+              titles: ["Third"],
+              change: "entry",
+              outcome: "completed",
+              reason: "The entry was added to Hardcover.",
+            },
+          ],
+        });
+      },
+    });
+
+    await engine.grant();
+    await flush();
+    expect((engine.runStatus() as HardcoverRecoveryRunState).attention).toHaveLength(1);
+
+    await engine.approve(303);
+    await flush();
+    const state = engine.runStatus() as HardcoverRecoveryRunState;
+    expect(state.attention).toEqual([]);
+    expect(state.items).toEqual([expect.objectContaining({ key: "303:entry", state: "done" })]);
+  });
+
   it("approves one named book and retries one named check", async () => {
     const { engine, deps } = harness({ preview: previewOf([]), apply: async () => resultOf() });
     await engine.grant();
