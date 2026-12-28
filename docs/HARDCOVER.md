@@ -202,6 +202,10 @@ Renderer-to-main IPC channels (`electron/shared/pathSchema.ts`,
 | `exoshelf:hardcover-recovery-consent`        | `recovery.recoveryConsent()` | Read the recorded recovery consent                      |
 | `exoshelf:hardcover-recovery-consent-grant`  | `recovery.recoveryGrant()`   | Record consent and start the hands-off run              |
 | `exoshelf:hardcover-recovery-consent-revoke` | `recovery.recoveryRevoke()`  | Revoke consent and stop the run                         |
+| `exoshelf:hardcover-recovery-run`            | `recovery.recoveryRun()`     | Read the run snapshot for a reattaching dialog          |
+| `exoshelf:hardcover-recovery-approve`        | `recovery.recoveryApprove()` | Explicit per-book approval to add one book back         |
+| `exoshelf:hardcover-recovery-retry`          | `recovery.recoveryRetry()`   | Re-check one book, or every outstanding gap             |
+| `hardcover-recovery-run` event               | `emitRun` -> `forward`       | Live run updates; changed rows only, merged by key      |
 
 Renderer-to-sidecar methods allowed through the generic sidecar channel and
 used by the Hardcover surfaces: `hardcover_set_enabled`,
@@ -290,7 +294,7 @@ match its `accountId` to the verified identity before trusting it.
 | Part                | Contract                                                                                                                                                                                                                                                                                                                                                                                                               |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Consent record      | Pair-keyed (device-held account, signed-in account), device-local and single-slot like the sync decision. The same pair reuses it unchanged; a different target account always asks again; revoke removes it. No recovery path touches the sync decision keys, and grant derives the pair in the sidecar so the renderer can never submit one.                                                                         |
-| Read, grant, revoke | The three channels above; the record also rides `HardcoverStatus.recoveryConsent` and callers match both ids against the live pair before trusting it. The Settings controls land with exoshelf-8sfi.6.3.                                                                                                                                                                                                              |
+| Read, grant, revoke | The channels above; the record also rides `HardcoverStatus.recoveryConsent` and callers match both ids against the live pair before trusting it. Settings offers Recover this library (manual same-account included) and a separate revoke control; the run channels and event above drive the live progress and completion report.                                                                                    |
 | Hands-off apply     | Grant runs the safe subset (entries, statuses, date-free positions) through the rebuild apply path with no per-book confirmation. Failures retry in-session on the progress ladder, honoring a server Retry-After without consuming an attempt and touching only the failed books. Sign-out, an account change, the switch going off or a revoke stop the run at its next guard; runs serialize with manual approvals. |
 | Resume              | While the record is live, app start and repeat switches to the pair resume. Each pass re-derives its plan from local evidence, and the apply recheck marks anything already in the approved state as done, so a lost response never duplicates an entry or a read. The per-account write-then-clear debt of a crashed run is persisted and cleared first.                                                              |
 
@@ -477,9 +481,10 @@ credentials.
   `hardcover-rebuild-apply-recovery.e2e.ts`: the approved apply flow and the
   interrupted-execution journeys (journey lists live in
   [TESTING.md](TESTING.md)).
-- `e2e/specs/hardcover-recovery.e2e.ts`, `z-hardcover-recovery-resume.e2e.ts`
-  (`hardcover-recovery` project): consent grant/reuse/non-inheritance, revoke,
-  in-session retry, restart resume of outstanding gaps.
+- `e2e/specs/hardcover-recovery.e2e.ts`, `hardcover-recovery-run.e2e.ts`,
+  `z-hardcover-recovery-resume.e2e.ts` (`hardcover-recovery` project): consent
+  grant/reuse/non-inheritance, revoke, in-session retry, restart resume of
+  outstanding gaps, auto-trigger on switch, live progress and per-item actions.
 - No default test suite connects to the real Hardcover API.
 
 ### Local endpoint

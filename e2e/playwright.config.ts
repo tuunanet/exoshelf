@@ -50,6 +50,7 @@ const SEEDED_EXCLUDE = [
   "hardcover-rebuild-apply-recovery.e2e.ts",
   "hardcover-rebuild.e2e.ts",
   "hardcover-recovery.e2e.ts",
+  "hardcover-recovery-run.e2e.ts",
   "z-hardcover-recovery-resume.e2e.ts",
   "z-hardcover-accounts.e2e.ts",
   "z-hardcover-future-sync.e2e.ts",
@@ -136,7 +137,11 @@ export default defineConfig({
     // restart journey that closes it, so it runs last.
     {
       name: "hardcover-recovery",
-      ...project(["hardcover-recovery.e2e.ts", "z-hardcover-recovery-resume.e2e.ts"]),
+      ...project([
+        "hardcover-recovery.e2e.ts",
+        "hardcover-recovery-run.e2e.ts",
+        "z-hardcover-recovery-resume.e2e.ts",
+      ]),
     },
     { name: "hardcover-future-sync", ...project(["z-hardcover-future-sync.e2e.ts"]) },
     { name: "shell", ...project(["desktop-shell.e2e.ts"]) },

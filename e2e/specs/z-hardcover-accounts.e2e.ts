@@ -18,6 +18,7 @@ import {
   minimalBookFixture,
   twoAccountScenario,
 } from "../../tests/support/hardcover/fixtureScenarios.js";
+import { closeRecoveryComparison } from "../setup/hardcoverRecovery.js";
 
 interface LibraryBook {
   id: number;
@@ -157,6 +158,7 @@ test.describe("Hardcover account isolation", () => {
     await expect(page.getByTestId("hardcover-username")).toHaveText("Elsewhere", {
       timeout: 30000,
     });
+    await closeRecoveryComparison(page);
 
     const choice = page.getByTestId("hardcover-sync-choice");
     await expect(choice).toContainText("Automatic syncing is paused until you choose");
@@ -238,6 +240,7 @@ test.describe("Hardcover account isolation", () => {
     await expect(page.getByTestId("hardcover-username")).toHaveText("Elsewhere", {
       timeout: 30000,
     });
+    await closeRecoveryComparison(page);
     await expect(page.getByTestId("hardcover-sync-choice")).toBeVisible();
     await queueProgress(page, bookId, 60);
     await ensureLibrary(page);
@@ -292,6 +295,7 @@ test.describe("Hardcover account isolation", () => {
     await expect(page.getByTestId("hardcover-username")).toHaveText("Elsewhere", {
       timeout: 30000,
     });
+    await closeRecoveryComparison(page);
     await closeHardcoverSettings(page);
 
     // B sees their own (empty) library, never A's cached rating or status.

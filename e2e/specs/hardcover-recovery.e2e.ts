@@ -19,6 +19,7 @@ import {
   twoAccountApplyScenario,
 } from "../setup/hardcoverRebuildApply.js";
 import {
+  closeRecoveryComparison,
   grantRecovery,
   localSnapshotWithoutRecovery,
   readRecoveryConsent,
@@ -113,6 +114,7 @@ test.describe("Hardcover recovery consent (exoshelf-8sfi.6.1)", () => {
     expect(kept).toMatchObject({ deviceAccountId: 101, targetAccountId: 101 });
     expect(JSON.stringify(server.state.userBooksOf(202))).toBe(remoteBefore);
 
+    await closeRecoveryComparison(page);
     await closeHardcoverSettings(page);
     const replaced = await grantRecovery(page);
     expect(replaced).toMatchObject({

@@ -8,7 +8,6 @@ import {
   closeHardcoverSettings,
   enableHardcover,
   installFakeHardcoverBrowser,
-  openHardcoverSettings,
   prepareHardcoverTest,
   signInHardcover,
   signOutHardcover,
@@ -18,6 +17,7 @@ import {
   minimalBookFixture,
   twoAccountScenario,
 } from "../../tests/support/hardcover/fixtureScenarios.js";
+import { closeRecoveryComparison } from "../setup/hardcoverRecovery.js";
 import type { FixtureHardcoverServer } from "../../tests/support/hardcover/fixtureServer.js";
 
 const minimalBookCard = `${seededBookTitles.epub} (EPUB)`;
@@ -106,6 +106,7 @@ async function holdTurnAsAThenSignInB(page: Page, server: FixtureHardcoverServer
   await expect(page.getByTestId("hardcover-username")).toHaveText("Elsewhere", {
     timeout: 30000,
   });
+  await closeRecoveryComparison(page);
   return bookId;
 }
 
@@ -190,6 +191,7 @@ test.describe("Hardcover future-only sync (exoshelf-8sfi.2)", () => {
     await expect(page.getByTestId("hardcover-username")).toHaveText("Elsewhere", {
       timeout: 30000,
     });
+    await closeRecoveryComparison(page);
     await expect(page.getByTestId("hardcover-sync-state")).toHaveText("Future-only sync is on.");
     await expect(page.getByTestId("hardcover-legacy-prompt")).toHaveCount(0);
     await closeHardcoverSettings(page);
@@ -219,6 +221,7 @@ test.describe("Hardcover future-only sync (exoshelf-8sfi.2)", () => {
     await expect(page.getByTestId("hardcover-username")).toHaveText("Third", {
       timeout: 30000,
     });
+    await closeRecoveryComparison(page);
 
     // The decision stayed with 202: C is asked from scratch.
     const section = page.getByTestId("hardcover-sync-choice");
@@ -259,7 +262,11 @@ test.describe("Hardcover future-only sync (exoshelf-8sfi.2)", () => {
       await expect(restarted.getByTestId("app-shell")).toBeVisible({ timeout: 30000 });
       await waitForLibraryView(restarted);
 
-      await openHardcoverSettings(restarted);
+      await expect(restarted.getByTestId("hardcover-rebuild-dialog")).toBeVisible({
+        timeout: 30000,
+      });
+      await closeRecoveryComparison(restarted);
+      await expect(restarted.getByTestId("hardcover-settings")).toBeVisible();
       if ((await restarted.getByTestId("hardcover-enabled").isChecked()) === false) {
         await enableHardcover(restarted);
       }
