@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { HardcoverRebuildPlanner } from "../../../electron/main/hardcoverRebuild";
+import type { HardcoverRebuildDestinationResult } from "../../../electron/main/hardcoverRebuildBatch";
 import { NOW, evidence, harness } from "./rebuildFixtures";
 
 function withBook(bookUid: string, bookId: number, overrides: Record<string, unknown> = {}) {
@@ -64,62 +65,69 @@ describe("HardcoverRebuildPlanner final review regressions", () => {
   });
 
   it("stops later lookups when binding changes during an earlier lookup", async () => {
-    const records = [withBook("first", 901), withBook("second", 902)];
+    const records = Array.from({ length: 26 }, (_, index) =>
+      withBook(`book-${index}`, 901 + index),
+    );
     const { deps } = harness(records);
     let binding = 101;
     deps.destinationActive = vi.fn(async (_accountId, deviceAccountId) => {
       return deviceAccountId === binding;
     });
-    let release!: (value: []) => void;
-    deps.readDestination = vi.fn((bookId: number) => {
-      if (bookId === 901) {
-        return new Promise<[]>((resolve) => {
+    let release!: (value: Map<number, HardcoverRebuildDestinationResult>) => void;
+    const readDestinations = vi.fn(
+      () =>
+        new Promise<Map<number, HardcoverRebuildDestinationResult>>((resolve) => {
           release = resolve;
-        });
-      }
-      return Promise.resolve([]);
-    });
+        }),
+    );
+    deps.readDestinations = readDestinations;
     const planner = new HardcoverRebuildPlanner(deps);
     const pending = planner.preview({});
-    await vi.waitFor(() => expect(deps.readDestination).toHaveBeenCalledWith(901));
+    await vi.waitFor(() => expect(readDestinations).toHaveBeenCalledTimes(1));
 
     binding = 202;
-    release([]);
+    release(new Map());
 
     await expect(pending).rejects.toThrow(/account changed/i);
-    expect(deps.readDestination).toHaveBeenCalledTimes(1);
+    expect(readDestinations).toHaveBeenCalledTimes(1);
   });
 
   it("stops later lookups when the identity epoch advances during an earlier lookup", async () => {
-    const records = [withBook("first", 911), withBook("second", 912)];
+    const records = Array.from({ length: 26 }, (_, index) =>
+      withBook(`book-${index}`, 911 + index),
+    );
     const { deps } = harness(records);
     let epoch = 7;
     deps.identityEpoch = () => epoch;
-    deps.readDestination = vi.fn(async (bookId: number) => {
-      if (bookId === 911) epoch = 8;
-      return [];
+    const readDestinations = vi.fn(async () => {
+      epoch = 8;
+      return new Map<number, HardcoverRebuildDestinationResult>();
     });
+    deps.readDestinations = readDestinations;
     const planner = new HardcoverRebuildPlanner(deps);
     const pending = planner.preview({});
 
     await expect(pending).rejects.toThrow(/account changed/i);
-    expect(deps.readDestination).toHaveBeenCalledTimes(1);
+    expect(readDestinations).toHaveBeenCalledTimes(1);
   });
 
   it("stops later lookups when the switch turns off during an earlier lookup", async () => {
-    const records = [withBook("first", 921), withBook("second", 922)];
+    const records = Array.from({ length: 26 }, (_, index) =>
+      withBook(`book-${index}`, 921 + index),
+    );
     const { deps } = harness(records);
     let active = true;
     deps.destinationActive = vi.fn(async () => active);
-    deps.readDestination = vi.fn(async (bookId: number) => {
-      if (bookId === 921) active = false;
-      return [];
+    const readDestinations = vi.fn(async () => {
+      active = false;
+      return new Map<number, HardcoverRebuildDestinationResult>();
     });
+    deps.readDestinations = readDestinations;
     const planner = new HardcoverRebuildPlanner(deps);
     const pending = planner.preview({});
 
     await expect(pending).rejects.toThrow(/account changed/i);
-    expect(deps.readDestination).toHaveBeenCalledTimes(1);
+    expect(readDestinations).toHaveBeenCalledTimes(1);
   });
 
   it("rejects malformed link ids even when the match id is valid", async () => {

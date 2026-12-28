@@ -6,6 +6,7 @@ import {
   INSERT_USER_BOOK_READ_MUTATION,
   REBUILD_DESTINATION_QUERY,
   UPDATE_USER_BOOK_STATUS_MUTATION,
+  buildRebuildDestinationsQuery,
 } from "../../../electron/main/hardcoverConstants";
 import { HardcoverMatcher } from "../../../electron/main/hardcoverMatching";
 import type { HardcoverStatus } from "../../../electron/main/hardcover";
@@ -130,6 +131,57 @@ describe("fixture-backed Hardcover server", () => {
     await expect(
       current.adapter.graphql(REBUILD_DESTINATION_QUERY, { bookId: 999 }),
     ).resolves.toBeDefined();
+  });
+
+  it("answers a batched destination lookup with one alias per book", async () => {
+    const current = await harness(matchedLibraryScenario);
+
+    const response = await current.adapter.graphqlReadOnlyPartial(
+      buildRebuildDestinationsQuery(2),
+      {
+        b0: minimalBookFixture.id,
+        b1: 999,
+      },
+    );
+
+    const me = (response.data as { me: Array<Record<string, unknown>> }).me[0]!;
+    expect(me.b0).toHaveLength(1);
+    expect(me.b1).toEqual([]);
+  });
+
+  it("fails one alias of a batched lookup without hiding the other books", async () => {
+    const current = await harness(matchedLibraryScenario);
+    current.server.failNextOperation("RebuildDestinations", 999);
+
+    const response = await current.adapter.graphqlReadOnlyPartial(
+      buildRebuildDestinationsQuery(2),
+      {
+        b0: minimalBookFixture.id,
+        b1: 999,
+      },
+    );
+
+    const me = (response.data as { me: Array<Record<string, unknown>> }).me[0]!;
+    expect(me.b0).toHaveLength(1);
+    expect(me.b1).toBeNull();
+    expect(response.errors).toEqual([
+      expect.objectContaining({
+        message: expect.stringContaining("fixture"),
+        path: ["me", "b1"],
+      }),
+    ]);
+  });
+
+  it("fails a whole batched lookup when the failure targets no book", async () => {
+    const current = await harness(matchedLibraryScenario);
+    current.server.failNextOperation("RebuildDestinations");
+
+    await expect(
+      current.adapter.graphqlReadOnlyPartial(buildRebuildDestinationsQuery(2), {
+        b0: minimalBookFixture.id,
+        b1: 999,
+      }),
+    ).rejects.toThrow(/503/);
   });
 
   it("matches by ISBN and accepts the linked book", async () => {

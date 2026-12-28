@@ -2,6 +2,7 @@ import type {
   HardcoverRebuildDestinationEntry,
   HardcoverRebuildEvidenceRecord,
 } from "../shared/hardcoverRebuild";
+import type { HardcoverRebuildDestinationResult } from "./hardcoverRebuildBatch";
 
 /**
  * One apply run's runner-side options: recovery runs carry their durable
@@ -26,6 +27,9 @@ export interface HardcoverRebuildDeps {
   identityEpoch(): number;
   destinationActive(accountId: number, deviceAccountId: number | null): Promise<boolean>;
   readDestination(bookId: number): Promise<HardcoverRebuildDestinationEntry[]>;
+  readDestinations(
+    bookIds: readonly number[],
+  ): Promise<Map<number, HardcoverRebuildDestinationResult>>;
   createEntry(input: {
     bookId: number;
     statusId: number;

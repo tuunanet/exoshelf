@@ -15,6 +15,7 @@ import { createHardcoverSurface } from "./hardcoverSurface";
 import { HardcoverRebuildPlanner } from "./hardcoverRebuild";
 import { HardcoverRebuildDestination } from "./hardcoverRebuildDestination";
 import { HardcoverRecoveryEngine } from "./hardcoverRecovery";
+import { HardcoverRebuildBatchReader } from "./hardcoverRebuildBatch";
 import {
   clearReadDates,
   createEntry,
@@ -98,6 +99,9 @@ export function createHardcoverWiring(
   const destination = new HardcoverRebuildDestination({
     graphql: (query, variables) => hardcover.graphqlReadOnly(query, variables),
   });
+  const batchReader = new HardcoverRebuildBatchReader({
+    graphqlPartial: (query, variables) => hardcover.graphqlReadOnlyPartial(query, variables),
+  });
   const writeGraphql = <T>(query: string, variables?: Record<string, unknown>): Promise<T> =>
     hardcover.graphql<T>(query, variables);
   const rebuild = new HardcoverRebuildPlanner({
@@ -116,6 +120,7 @@ export function createHardcoverWiring(
       );
     },
     readDestination: (bookId) => destination.readDestination(bookId),
+    readDestinations: (bookIds) => batchReader.readDestinations(bookIds),
     createEntry: (input) => createEntry(writeGraphql, input),
     updateEntryStatus: (userBookId, statusId) =>
       updateEntryStatus(writeGraphql, userBookId, statusId),
