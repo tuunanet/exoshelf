@@ -97,4 +97,21 @@ describe("HardcoverSettings recovery controls", () => {
     expect(await screen.findByTestId("hardcover-recovery-start")).toBeInTheDocument();
     expect(screen.queryByTestId("hardcover-recovery-revoke")).not.toBeInTheDocument();
   });
+
+  it("labels a consent for another pair as not active for this one", async () => {
+    renderSettings(
+      statusOf({
+        writeHold: "different_account",
+        recoveryConsent: { deviceAccountId: 101, targetAccountId: 303, consentedAt: "now" },
+      }),
+    );
+    expect(await screen.findByTestId("hardcover-recovery-start")).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Hands-off recovery for this account pair is allowed/),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("hardcover-recovery-consent")).toHaveTextContent(
+      /different account pair/,
+    );
+    expect(screen.getByTestId("hardcover-recovery-revoke")).toBeEnabled();
+  });
 });

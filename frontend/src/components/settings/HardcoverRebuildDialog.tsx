@@ -17,7 +17,7 @@ import {
   type HardcoverRebuildPreview,
   type HardcoverStatus,
 } from "@/lib/bridge";
-import { useHardcoverRecovery } from "@/state/hardcoverRecoveryState";
+import { consentMatchesPair, useHardcoverRecovery } from "@/state/hardcoverRecoveryState";
 import { HardcoverRebuildComparison, ApplyResults } from "./HardcoverRebuildComparison";
 import { HardcoverRecoveryRunView } from "./HardcoverRecoveryRunView";
 
@@ -45,9 +45,11 @@ function cancelId(previewId: string | null): void {
 }
 
 function AccountRebuildDialog({
+  status,
   openRunSignal,
   onRunSignalConsumed,
 }: {
+  status: HardcoverStatus;
   openRunSignal: number;
   onRunSignalConsumed(): void;
 }) {
@@ -56,6 +58,9 @@ function AccountRebuildDialog({
   const runActive = recovery?.running === true;
   const [state, setState] = useState<DialogState | null>(null);
   const [view, setView] = useState<DialogView>("comparison");
+  const [consentAsk, setConsentAsk] = useState(false);
+  const [consentBusy, setConsentBusy] = useState(false);
+  const [consentError, setConsentError] = useState<string | null>(null);
   const requestSeq = useRef(0);
   const latestPreviewId = useRef<string | null>(null);
   useEffect(
@@ -68,8 +73,10 @@ function AccountRebuildDialog({
     [],
   );
 
-  const open = (nextView: DialogView) => {
+  const open = (nextView: DialogView, askConsent = false) => {
     setView(nextView);
+    setConsentAsk(askConsent);
+    setConsentError(null);
     if (state !== null) return;
     setState({ ...BLANK_STATE });
     if (nextView === "comparison") void startPreview(null);
@@ -128,7 +135,24 @@ function AccountRebuildDialog({
     const previewId = latestPreviewId.current;
     latestPreviewId.current = null;
     cancelId(previewId);
+    setConsentAsk(false);
+    setConsentError(null);
     setState(null);
+  };
+
+  const consent = async () => {
+    if (recovery === null) return;
+    setConsentBusy(true);
+    setConsentError(null);
+    try {
+      await recovery.grant();
+      setConsentAsk(false);
+      setView("run");
+    } catch (cause) {
+      setConsentError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setConsentBusy(false);
+    }
   };
 
   useEffect(() => {
@@ -142,22 +166,28 @@ function AccountRebuildDialog({
   useEffect(() => {
     if (recovery?.autoRequested === true && !runActive) {
       recovery.clearAutoRequest();
-      open("comparison");
+      open("comparison", true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recovery?.autoRequested, runActive]);
 
   const preview = state?.preview ?? null;
+  const showRun = view === "run";
+  const showConsentAsk =
+    !showRun &&
+    consentAsk &&
+    status.writeHold === "different_account" &&
+    !consentMatchesPair(status);
   const canApply =
     preview !== null &&
     state !== null &&
+    !showConsentAsk &&
     !state.applying &&
     state.result === null &&
     preview.totals.addEntry + preview.totals.fillBlankStatus + preview.totals.positions > 0;
   const canRetry =
     preview !== null && state !== null && !state.applying && state.result?.retryAvailable === true;
   const canRetryRun = view === "run" && run !== null && (run.totals?.failed ?? 0) > 0;
-  const showRun = view === "run" && run !== null;
   return (
     <>
       <Button
@@ -203,12 +233,46 @@ function AccountRebuildDialog({
                 {state.error}
               </p>
             ) : null}
-            {showRun && run !== null ? (
-              <HardcoverRecoveryRunView
-                run={run}
-                onApprove={(bookId) => void recovery?.approve(bookId)}
-                onCheck={(bookId) => void recovery?.retry(bookId)}
-              />
+            {showConsentAsk ? (
+              <section
+                data-testid="hardcover-recovery-consent-ask"
+                className="mb-4 rounded-md border border-amber-500/40 p-3 text-sm"
+              >
+                <p className="font-medium">Recover this library to the new account?</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  ExoShelf adds the missing entries, restores statuses and fills date-free positions
+                  hands-off. You can revoke recovery consent in Settings.
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="mt-2"
+                  data-testid="hardcover-recovery-consent-grant"
+                  disabled={consentBusy}
+                  onClick={() => void consent()}
+                >
+                  {consentBusy ? "Working…" : "Recover this library"}
+                </Button>
+                {consentError ? (
+                  <p role="alert" className="mt-2 text-sm text-destructive">
+                    {consentError}
+                  </p>
+                ) : null}
+              </section>
+            ) : null}
+            {showRun ? (
+              run !== null ? (
+                <HardcoverRecoveryRunView
+                  run={run}
+                  onApprove={(bookId) => void recovery?.approve(bookId)}
+                  onCheck={(bookId) => void recovery?.retry(bookId)}
+                  onConfirmSource={(sourceAccountId) =>
+                    void recovery?.confirmSource(sourceAccountId)
+                  }
+                />
+              ) : (
+                <p role="status">Starting recovery…</p>
+              )
             ) : null}
             {preview && !showRun ? (
               state?.result ? (
@@ -283,6 +347,7 @@ export function HardcoverRebuildDialog({
   return (
     <AccountRebuildDialog
       key={[status.accountId ?? "unbound", status.verifiedAccountId].join(":")}
+      status={status}
       openRunSignal={openRunSignal}
       onRunSignalConsumed={onRunSignalConsumed}
     />

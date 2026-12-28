@@ -8,6 +8,18 @@ import type { HardcoverRebuildChangeKind, HardcoverRebuildExceptionKind } from "
  */
 export type HardcoverRecoveryRunPhase = "comparing" | "applying" | "retrying" | "done" | "stopped";
 
+const PHASE_ACTIVE: Record<HardcoverRecoveryRunPhase, boolean> = {
+  comparing: true,
+  applying: true,
+  retrying: true,
+  done: false,
+  stopped: false,
+};
+
+export function isRecoveryRunActive(run: Pick<HardcoverRecoveryRunState, "phase"> | null): boolean {
+  return run !== null && PHASE_ACTIVE[run.phase];
+}
+
 export type HardcoverRecoveryItemState = "pending" | "active" | "done" | "skipped" | "failed";
 
 export interface HardcoverRecoveryRunItem {
@@ -29,6 +41,7 @@ export interface HardcoverRecoveryAttentionItem {
   titles: string[];
   kind: HardcoverRebuildExceptionKind;
   message: string;
+  sourceAccountId: number | null;
   /** An "Add anyway" approval may add this book back. */
   addable: boolean;
   /** A retry may re-check this book. */
@@ -76,6 +89,10 @@ export interface HardcoverRecoveryRetryRequest {
   hardcoverBookId?: number;
 }
 
+export interface HardcoverRecoverySourceRequest {
+  sourceAccountId: number;
+}
+
 export function isHardcoverRecoveryBookRequest(
   value: unknown,
 ): value is HardcoverRecoveryBookRequest {
@@ -93,4 +110,14 @@ export function isHardcoverRecoveryRetryRequest(
 ): value is HardcoverRecoveryRetryRequest {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
   return Object.keys(value).length === 0 || isHardcoverRecoveryBookRequest(value);
+}
+
+export function isHardcoverRecoverySourceRequest(
+  value: unknown,
+): value is HardcoverRecoverySourceRequest {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  if (Object.keys(record).length !== 1 || !("sourceAccountId" in record)) return false;
+  const id = record.sourceAccountId;
+  return typeof id === "number" && Number.isSafeInteger(id) && id > 0;
 }

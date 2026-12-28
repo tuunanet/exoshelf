@@ -63,7 +63,10 @@ export const CHANGE_LABEL: Record<
   position: "Position",
 };
 
-export function canConfirmSource(issue: HardcoverRebuildPreview["exceptions"][number]) {
+export function canConfirmSource(issue: {
+  kind: HardcoverRebuildExceptionKind;
+  sourceAccountId: number | null;
+}): boolean {
   return (
     issue.kind === "source-confirmation-required" &&
     issue.sourceAccountId !== null &&

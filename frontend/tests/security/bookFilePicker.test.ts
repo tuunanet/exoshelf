@@ -64,6 +64,7 @@ function harness(): {
       recoveryRun: vi.fn(),
       recoveryApprove: vi.fn(),
       recoveryRetry: vi.fn(),
+      recoveryConfirmSource: vi.fn(),
     },
     storageDirs: { dataDir: "/data", configDir: "/config" },
     debugIpc: false,

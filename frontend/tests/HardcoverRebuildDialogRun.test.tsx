@@ -12,6 +12,8 @@ import { makeHardcoverStatus } from "./factories";
 import {
   emitBridgeEvent,
   hardcoverRecoveryApproveMock,
+  hardcoverRecoveryConfirmSourceMock,
+  hardcoverRecoveryConsentGrantMock,
   hardcoverRecoveryRetryMock,
   hardcoverRecoveryRunMock,
   hardcoverRebuildPreviewMock,
@@ -160,6 +162,7 @@ describe("HardcoverRebuildDialog run view", () => {
             titles: ["Removed on purpose?"],
             kind: "deliberate-removal",
             message: "This book is not on Hardcover.",
+            sourceAccountId: null,
             addable: true,
             checkable: false,
           },
@@ -168,6 +171,7 @@ describe("HardcoverRebuildDialog run view", () => {
             titles: ["Book 9"],
             kind: "lookup-failed",
             message: "Hardcover did not answer.",
+            sourceAccountId: null,
             addable: false,
             checkable: true,
           },
@@ -190,6 +194,49 @@ describe("HardcoverRebuildDialog run view", () => {
     expect(hardcoverRecoveryRetryMock).toHaveBeenCalledWith({ hardcoverBookId: 9 });
     await user.click(screen.getByTestId("hardcover-recovery-retry"));
     expect(hardcoverRecoveryRetryMock).toHaveBeenCalledWith(undefined);
+  });
+
+  it("offers confirm-source and re-check actions on uncertain attention rows", async () => {
+    const user = userEvent.setup();
+    hardcoverRecoveryRunMock.mockResolvedValue(
+      runState({
+        seq: 3,
+        phase: "done",
+        attention: [
+          {
+            hardcoverBookId: 11,
+            titles: ["Cached only"],
+            kind: "source-confirmation-required",
+            message: "Use this account only if you recognize it.",
+            sourceAccountId: 101,
+            addable: false,
+            checkable: false,
+          },
+          {
+            hardcoverBookId: 12,
+            titles: ["Uncertain match"],
+            kind: "ambiguous-evidence",
+            message: "Hardcover returned multiple entries.",
+            sourceAccountId: null,
+            addable: false,
+            checkable: true,
+          },
+        ],
+      }),
+    );
+    harness(
+      makeHardcoverStatus({
+        enabled: true,
+        signedIn: true,
+        verifiedAccountId: 202,
+        accountId: 101,
+      }),
+    );
+    await user.click(await screen.findByTestId("hardcover-recovery-open"));
+    await user.click(screen.getByTestId("hardcover-recovery-confirm-source"));
+    expect(hardcoverRecoveryConfirmSourceMock).toHaveBeenCalledWith({ sourceAccountId: 101 });
+    await user.click(screen.getByTestId("hardcover-recovery-check"));
+    expect(hardcoverRecoveryRetryMock).toHaveBeenCalledWith({ hardcoverBookId: 12 });
   });
 
   it("collapses finished changes and never calls a failed check a missing book", async () => {
@@ -242,7 +289,44 @@ describe("HardcoverRebuildDialog run view", () => {
     );
   });
 
-  it("auto-opens the comparison when the auto-trigger fires", async () => {
+  it("asks consent in the auto-triggered results and starts the hands-off run", async () => {
+    const user = userEvent.setup();
+    hardcoverRecoveryRunMock
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(runState({ seq: 1, phase: "comparing" }));
+    hardcoverRecoveryConsentGrantMock.mockResolvedValue(
+      makeHardcoverStatus({
+        enabled: true,
+        signedIn: true,
+        verifiedAccountId: 202,
+        accountId: 101,
+        writeHold: "different_account",
+        recoveryConsent: { deviceAccountId: 101, targetAccountId: 202, consentedAt: "now" },
+      }),
+    );
+    harness(
+      makeHardcoverStatus({
+        enabled: true,
+        signedIn: true,
+        verifiedAccountId: 202,
+        accountId: 101,
+        writeHold: "different_account",
+      }),
+    );
+    await waitFor(() => expect(hardcoverRebuildPreviewMock).toHaveBeenCalled());
+    expect(await screen.findByTestId("hardcover-rebuild-dialog")).toBeInTheDocument();
+    const ask = await screen.findByTestId("hardcover-recovery-consent-ask");
+    expect(ask).toHaveTextContent("Recover this library to the new account?");
+    expect(screen.queryByTestId("hardcover-rebuild-apply")).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId("hardcover-recovery-consent-grant"));
+    expect(hardcoverRecoveryConsentGrantMock).toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByTestId("hardcover-recovery-view")).toBeInTheDocument());
+    expect(screen.getByTestId("hardcover-recovery-phase")).toHaveTextContent("Comparing");
+  });
+
+  it("keeps manual Compare on the manual approval flow without the consent ask", async () => {
+    const user = userEvent.setup();
     hardcoverRebuildPreviewMock.mockResolvedValue({
       previewId: PREVIEW_ID,
       destination: { accountId: 202, username: "Elsewhere" },
@@ -265,10 +349,10 @@ describe("HardcoverRebuildDialog run view", () => {
         signedIn: true,
         verifiedAccountId: 202,
         accountId: 101,
-        writeHold: "different_account",
       }),
     );
-    await waitFor(() => expect(hardcoverRebuildPreviewMock).toHaveBeenCalled());
-    expect(screen.getByTestId("hardcover-rebuild-dialog")).toBeInTheDocument();
+    await user.click(await screen.findByTestId("hardcover-rebuild-open"));
+    await screen.findByTestId("hardcover-rebuild-destination");
+    expect(screen.queryByTestId("hardcover-recovery-consent-ask")).not.toBeInTheDocument();
   });
 });

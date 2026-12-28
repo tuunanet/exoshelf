@@ -85,6 +85,7 @@ function harness(storageDirs: StorageDirs = STORAGE_DIRS) {
     recoveryRun: vi.fn(),
     recoveryApprove: vi.fn(),
     recoveryRetry: vi.fn(),
+    recoveryConfirmSource: vi.fn(),
   };
   registerIpcHandlers((channel, handler) => handlers.set(channel, handler), {
     sidecar,
@@ -201,6 +202,7 @@ describe("open sync folder channel (data-management spec)", () => {
         recoveryRun: vi.fn(),
         recoveryApprove: vi.fn(),
         recoveryRetry: vi.fn(),
+        recoveryConfirmSource: vi.fn(),
       },
       storageDirs: STORAGE_DIRS,
       debugIpc: false,

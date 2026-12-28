@@ -44,8 +44,10 @@ import {
 import {
   isHardcoverRecoveryBookRequest,
   isHardcoverRecoveryRetryRequest,
+  isHardcoverRecoverySourceRequest,
   type HardcoverRecoveryBookRequest,
   type HardcoverRecoveryRunState,
+  type HardcoverRecoverySourceRequest,
 } from "../shared/hardcoverRecoveryRun";
 
 /**
@@ -289,6 +291,19 @@ const api = {
     return ipcRenderer.invoke(
       IPC_CHANNELS.hardcoverRecoveryRetry,
       body,
+    ) as Promise<HardcoverRecoveryRunState | null>;
+  },
+
+  /** Confirm the source account for cached statuses and re-run the comparison. */
+  hardcoverRecoveryConfirmSource(
+    request: HardcoverRecoverySourceRequest,
+  ): Promise<HardcoverRecoveryRunState | null> {
+    if (!isHardcoverRecoverySourceRequest(request)) {
+      return Promise.reject(new TypeError("invalid recovery source request"));
+    }
+    return ipcRenderer.invoke(
+      IPC_CHANNELS.hardcoverRecoveryConfirmSource,
+      request,
     ) as Promise<HardcoverRecoveryRunState | null>;
   },
 

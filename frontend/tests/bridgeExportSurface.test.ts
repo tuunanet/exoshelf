@@ -18,6 +18,7 @@ const EXPORT_SURFACE = [
   "clearBookCoverOverride",
   "clearCache",
   "confirmHardcoverAccount",
+  "confirmHardcoverRecoverySource",
   "connectSync",
   "copyDataPath",
   "copyLibraryLocationPath",

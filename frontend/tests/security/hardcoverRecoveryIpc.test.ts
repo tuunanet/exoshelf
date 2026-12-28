@@ -49,6 +49,7 @@ function harness() {
     recoveryRun: vi.fn(async () => null),
     recoveryApprove: vi.fn(async () => null),
     recoveryRetry: vi.fn(async () => null),
+    recoveryConfirmSource: vi.fn(async () => null),
   };
   registerIpcHandlers((channel, handler) => handlers.set(channel, handler), {
     sidecar: { call: vi.fn() },
@@ -106,6 +107,29 @@ describe("Hardcover recovery consent IPC", () => {
     expect(hardcover.recoveryConsent).not.toHaveBeenCalled();
     expect(hardcover.recoveryGrant).not.toHaveBeenCalled();
     expect(hardcover.recoveryRevoke).not.toHaveBeenCalled();
+  });
+
+  it("accepts a positive confirm-source account id and rejects other payloads", async () => {
+    const { handlers, hardcover } = harness();
+    const channel = IPC_CHANNELS.hardcoverRecoveryConfirmSource;
+    await expect(
+      handlers.get(channel)!(senderEvent(), { sourceAccountId: 101 }),
+    ).resolves.toBeNull();
+    expect(hardcover.recoveryConfirmSource).toHaveBeenCalledWith({ sourceAccountId: 101 });
+    for (const request of [
+      undefined,
+      {},
+      { sourceAccountId: 0 },
+      { sourceAccountId: -1 },
+      { sourceAccountId: 1.5 },
+      { sourceAccountId: "101" },
+      { sourceAccountId: 101, extra: true },
+      [],
+    ]) {
+      await expect(handlers.get(channel)!(senderEvent(), request)).rejects.toThrow(
+        /recovery source request/i,
+      );
+    }
   });
 
   it("gates the sender and keeps the consent store out of renderer reach", async () => {

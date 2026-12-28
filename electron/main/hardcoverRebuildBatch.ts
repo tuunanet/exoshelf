@@ -4,6 +4,7 @@ import {
   REBUILD_DESTINATION_BATCH_SIZE,
   buildRebuildDestinationsQuery,
 } from "./hardcoverConstants";
+import type { GraphqlPartialResult } from "./hardcoverGraphqlPartial";
 import { parseDestinationEntryRows } from "./hardcoverRebuildDestination";
 
 /**
@@ -14,16 +15,11 @@ export type HardcoverRebuildDestinationResult =
   | { ok: true; entries: HardcoverRebuildDestinationEntry[] }
   | { ok: false; error: unknown };
 
-interface GraphqlPartialResult {
-  data?: unknown;
-  errors?: Array<{ message?: unknown; path?: unknown }>;
-}
-
 interface RebuildBatchDeps {
   graphqlPartial<T>(
     query: string,
     variables?: Record<string, unknown>,
-  ): Promise<{ data?: T; errors?: Array<{ message?: unknown; path?: unknown }> }>;
+  ): Promise<GraphqlPartialResult<T>>;
 }
 
 function aliasError(
@@ -101,7 +97,7 @@ export class HardcoverRebuildBatchReader {
     chunk.forEach((bookId, index) => {
       variables[`b${index}`] = bookId;
     });
-    let response: GraphqlPartialResult;
+    let response: GraphqlPartialResult<unknown>;
     try {
       response = await this.deps.graphqlPartial<unknown>(
         buildRebuildDestinationsQuery(chunk.length),

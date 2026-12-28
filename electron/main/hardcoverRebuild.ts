@@ -68,7 +68,11 @@ export class HardcoverRebuildPlanner {
     if (name === "hardcover-settings-changed") this.invalidate();
   }
 
-  async preview(request: HardcoverRebuildPreviewRequest): Promise<HardcoverRebuildPreview> {
+  async preview(
+    request: HardcoverRebuildPreviewRequest,
+    scope?: { onlyBooks?: ReadonlySet<number> },
+  ): Promise<HardcoverRebuildPreview> {
+    const onlyBooks = scope?.onlyBooks;
     const generation = this.generation;
     const identityEpoch = this.deps.identityEpoch();
     const destination = await this.deps.verifyDestination();
@@ -98,6 +102,7 @@ export class HardcoverRebuildPlanner {
     const { groups, unusable, editionConflicts } = classifyEvidence(records);
     for (const { record, identity } of unusable) {
       const { bookId, mismatched, malformed } = identity;
+      if (onlyBooks !== undefined && (bookId === null || !onlyBooks.has(bookId))) continue;
       const message = malformed
         ? "The Hardcover link is invalid. Check the book match."
         : mismatched
@@ -115,6 +120,7 @@ export class HardcoverRebuildPlanner {
 
     const contributions: GroupContribution[] = [];
     for (const [bookId, group] of groups) {
+      if (onlyBooks !== undefined && !onlyBooks.has(bookId)) continue;
       contributions.push(
         planGroup(
           bookId,

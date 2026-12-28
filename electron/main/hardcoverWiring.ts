@@ -146,7 +146,13 @@ export function createHardcoverWiring(
     saveDirtyReads: async (accountId, reads) => {
       await sidecar.call("hardcover_set_recovery_dirty_reads", { accountId, reads });
     },
-    preview: () => rebuild.preview({}),
+    preview: (options) =>
+      rebuild.preview(
+        options?.confirmedSourceAccountId === undefined
+          ? {}
+          : { confirmedSourceAccountId: options.confirmedSourceAccountId },
+        options?.onlyBooks === undefined ? undefined : { onlyBooks: options.onlyBooks },
+      ),
     apply: (previewId, applyOptions) => rebuild.apply(previewId, applyOptions),
     setTimer: (callback, delayMs) => setTimeout(callback, delayMs),
     clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
