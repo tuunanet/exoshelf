@@ -2,12 +2,13 @@ import type {
   HardcoverRebuildApplyResult,
   HardcoverRebuildPreview,
 } from "../shared/hardcoverRebuild";
-import type {
-  HardcoverRecoveryAttentionItem,
-  HardcoverRecoveryRunItem,
-  HardcoverRecoveryRunPhase,
-  HardcoverRecoveryRunState,
-  HardcoverRecoveryRunTotals,
+import {
+  canConfirmSource,
+  type HardcoverRecoveryAttentionItem,
+  type HardcoverRecoveryRunItem,
+  type HardcoverRecoveryRunPhase,
+  type HardcoverRecoveryRunState,
+  type HardcoverRecoveryRunTotals,
 } from "../shared/hardcoverRecoveryRun";
 import type { HardcoverRecoveryConsent, HardcoverStatus } from "../shared/hardcoverStatus";
 import { PROGRESS_RETRY_MS } from "./hardcoverProgress";
@@ -297,10 +298,7 @@ export class HardcoverRecoveryEngine {
         item.proposedStatus !== null &&
         issue.kind !== "lookup-failed" &&
         item.destination !== "lookup-failed";
-      const confirmable =
-        issue.kind === "source-confirmation-required" &&
-        issue.sourceAccountId !== null &&
-        issue.sourceAccountId > 0;
+      const confirmable = canConfirmSource(issue);
       return {
         hardcoverBookId: issue.hardcoverBookId,
         titles: issue.titles,

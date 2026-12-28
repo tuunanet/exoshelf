@@ -63,16 +63,7 @@ export const CHANGE_LABEL: Record<
   position: "Position",
 };
 
-export function canConfirmSource(issue: {
-  kind: HardcoverRebuildExceptionKind;
-  sourceAccountId: number | null;
-}): boolean {
-  return (
-    issue.kind === "source-confirmation-required" &&
-    issue.sourceAccountId !== null &&
-    issue.sourceAccountId > 0
-  );
-}
+export { canConfirmSource } from "../../../../electron/shared/hardcoverRecoveryRun";
 
 export function summarySentence(totals: HardcoverRebuildPreview["totals"]): string {
   const parts: string[] = [];
