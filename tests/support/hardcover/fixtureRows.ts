@@ -96,20 +96,21 @@ export function readerRows(
   books: NormalizedBook[],
   userBooks: NormalizedUserBook[],
   bookId: number,
+  includeFinished = false,
 ): Record<string, unknown>[] {
   const book = books.find((candidate) => candidate.id === bookId);
   return userBooks
     .filter((userBook) => userBook.bookId === bookId)
     .map((userBook) => {
-      const openRead = [...userBook.reads]
-        .filter((read) => read.finishedAt === null)
+      const selected = [...userBook.reads]
+        .filter((read) => includeFinished || read.finishedAt === null)
         .sort((left, right) => right.id - left.id)[0];
       return {
         id: userBook.id,
-        edition_id: userBook.editionId ?? openRead?.editionId ?? null,
+        edition_id: userBook.editionId ?? selected?.editionId ?? null,
         rating: userBook.rating,
         user_book_status: statusFields(userBook.statusId),
-        user_book_reads: openRead ? [readRow(book, openRead)] : [],
+        user_book_reads: selected ? [readRow(book, selected)] : [],
       };
     });
 }

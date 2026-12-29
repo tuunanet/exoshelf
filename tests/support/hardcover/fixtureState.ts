@@ -404,13 +404,14 @@ export class HardcoverFixtureState {
       case "ReaderUserBook":
       case "ReaderProgress": {
         const bookId = numberOrNull(variables.bookId);
+        const includeFinished = operation === "ReaderProgress" && !query.includes("finished_at:");
         return ok({
           me: [
             {
               user_books:
                 bookId === null
                   ? []
-                  : readerRows(this.books, this.activeAccount().userBooks, bookId),
+                  : readerRows(this.books, this.activeAccount().userBooks, bookId, includeFinished),
             },
           ],
         });

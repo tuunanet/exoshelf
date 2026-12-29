@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import { HardcoverAdapter } from "../../../electron/main/hardcover";
 import type { HardcoverStatus } from "../../../electron/main/hardcover";
+import { UPDATE_USER_BOOK_STATUS_MUTATION } from "../../../electron/main/hardcoverConstants";
 import { HardcoverProgressSync } from "../../../electron/main/hardcoverProgress";
 import { FixtureHardcoverServer } from "../../../tests/support/hardcover/fixtureServer";
 import type { HardcoverFixtureScenario } from "../../../tests/support/hardcover/fixtureState";
@@ -57,7 +58,10 @@ describe("finish pushes against the fixture's live-like read model", () => {
     server = null;
   });
 
-  async function runFinish(scenario: HardcoverFixtureScenario) {
+  async function runFinish(
+    scenario: HardcoverFixtureScenario,
+    beforeSync?: (server: FixtureHardcoverServer, adapter: HardcoverAdapter) => Promise<void>,
+  ) {
     server = new FixtureHardcoverServer({ scenario });
     await server.listen();
     const state: HardcoverStatus = makeHardcoverStatus({ enabled: true });
@@ -117,6 +121,7 @@ describe("finish pushes against the fixture's live-like read model", () => {
       },
     });
     await adapter.signIn();
+    await beforeSync?.(server, adapter);
 
     const sidecar = fakeSidecar({
       match: { editionId: 1001, facts: FACTS },
@@ -130,6 +135,7 @@ describe("finish pushes against the fixture's live-like read model", () => {
       ],
     });
     const clock = new Clock();
+    clock.now = Date.now();
     sync = new HardcoverProgressSync({
       graphql: (query, variables) => adapter.graphql(query, variables),
       sidecar,
@@ -204,6 +210,79 @@ describe("finish pushes against the fixture's live-like read model", () => {
       startedAt: "2026-12-01",
       finishedAt: today,
       progress: 100,
+      progressPages: 120,
+    });
+  });
+
+  it("updates an already-Read book's finished read on explicit finish instead of adding a second", async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const scenario: HardcoverFixtureScenario = {
+      books: [minimalBookFixture],
+      userBooks: [
+        {
+          id: 5010,
+          bookId: minimalBookFixture.id,
+          editionId: 1001,
+          status: "read",
+          reads: [
+            {
+              id: 7201,
+              editionId: 1001,
+              progress: 100,
+              progressPages: 90,
+              startedAt: "2026-12-01",
+              finishedAt: "2026-12-10",
+            },
+          ],
+        },
+      ],
+    };
+    const entry = await runFinish(scenario);
+
+    expect(entry?.statusId).toBe(3);
+    expect(entry?.reads).toHaveLength(1);
+    expect(entry?.reads[0]).toMatchObject({
+      id: 7201,
+      startedAt: "2026-12-01",
+      finishedAt: today,
+      progressPages: 120,
+    });
+  });
+
+  it("targets the read closed by a concurrent picker write instead of inserting a new read", async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const scenario: HardcoverFixtureScenario = {
+      books: [minimalBookFixture],
+      userBooks: [
+        {
+          id: 5011,
+          bookId: minimalBookFixture.id,
+          editionId: 1001,
+          status: "paused",
+          reads: [
+            {
+              id: 7301,
+              editionId: 1001,
+              progressPages: 25,
+              startedAt: "2026-12-02",
+            },
+          ],
+        },
+      ],
+    };
+    const entry = await runFinish(scenario, async (_server, adapter) => {
+      await adapter.graphql(UPDATE_USER_BOOK_STATUS_MUTATION, {
+        id: 5011,
+        object: { status_id: 3 },
+      });
+    });
+
+    expect(entry?.statusId).toBe(3);
+    expect(entry?.reads).toHaveLength(1);
+    expect(entry?.reads[0]).toMatchObject({
+      id: 7301,
+      startedAt: "2026-12-02",
+      finishedAt: today,
       progressPages: 120,
     });
   });
