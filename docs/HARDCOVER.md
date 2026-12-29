@@ -301,8 +301,8 @@ renderer/main both match its `accountId` to the verified identity before trustin
 ## Hardcover comparison (exoshelf-8sfi.3/.4)
 
 In Settings > Hardcover, open **Advanced** and choose **Compare with Hardcover**.
-After an account switch the comparison appears directly; ExoShelf remembers the
-switch locally with a boolean.
+Opens automatically only on an account switch made while the app is running;
+launching or restarting already in that state stays on the library with Compare/Recover in Settings.
 
 Electron main reads `me.id` through `RebuildIdentity`, loads a main-only sidecar
 evidence projection, and keeps plans in main. Preview reads never refresh

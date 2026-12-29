@@ -32,7 +32,8 @@ export function HardcoverRecoveryProvider({ children }: { children: ReactNode })
   const [loaded, setLoaded] = useState(false);
   const seq = useRef(0);
   const items = useRef(new Map<string, HardcoverRecoveryRunState["items"][number]>());
-  const firedPair = useRef<string | null>(null);
+  const firedPairs = useRef(new Set<string>());
+  const baseline = useRef<{ situation: boolean; pairKey: string } | null>(null);
 
   const adopt = useCallback((snapshot: HardcoverRecoveryRunState) => {
     if (snapshot.seq < seq.current) return;
@@ -68,32 +69,45 @@ export function HardcoverRecoveryProvider({ children }: { children: ReactNode })
   /* oxlint-enable react/set-state-in-effect */
 
   // The two-account situation (device holds work bound to a previous account,
-  // a different verified account is signed in) runs the comparison once per
-  // pair per session and lands the reader in Settings. A live consent record
-  // or a live run means recovery already handled this pair.
+  // a different verified account is signed in) auto-opens the comparison only
+  // when entered inside this session, never on the first status of a mount.
+  // Each pair fires at most once per session while consent and run guards hold.
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       await Promise.resolve();
       if (cancelled) return;
       const status = hardcover?.status;
-      const pairKey = status ? `${status.accountId ?? "unbound"}->${status.verifiedAccountId}` : "";
-      const situation =
-        status !== undefined &&
-        status !== null &&
-        status.enabled &&
-        status.signedIn &&
-        status.verifiedAccountId !== null &&
-        status.writeHold === "different_account" &&
-        !consentMatchesPair(status) &&
-        !isRunning(run);
-      if (!situation) {
-        firedPair.current = null;
+      if (status === undefined || status === null) {
         setAutoRequested(false);
         return;
       }
-      if (!loaded || firedPair.current === pairKey || pairKey === "") return;
-      firedPair.current = pairKey;
+      const pairKey = `${status.accountId ?? "unbound"}->${status.verifiedAccountId}`;
+      const situation =
+        status.enabled &&
+        status.signedIn &&
+        status.verifiedAccountId !== null &&
+        status.writeHold === "different_account";
+      const previous = baseline.current;
+      if (previous === null) {
+        baseline.current = { situation, pairKey };
+        setAutoRequested(false);
+        return;
+      }
+      if (!loaded) return;
+      baseline.current = { situation, pairKey };
+      if (!situation) {
+        setAutoRequested(false);
+        return;
+      }
+      const entered = !previous.situation || previous.pairKey !== pairKey;
+      const eligible = !consentMatchesPair(status) && !isRunning(run);
+      if (!entered || !eligible) {
+        if (!eligible) setAutoRequested(false);
+        return;
+      }
+      if (firedPairs.current.has(pairKey)) return;
+      firedPairs.current.add(pairKey);
       setAutoRequested(true);
       dispatch({ type: "open-settings", section: "accounts" });
     })();

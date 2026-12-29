@@ -8,6 +8,7 @@ import {
   closeHardcoverSettings,
   enableHardcover,
   installFakeHardcoverBrowser,
+  openHardcoverSettings,
   prepareHardcoverTest,
   signInHardcover,
   signOutHardcover,
@@ -191,7 +192,7 @@ test.describe("Hardcover future-only sync (exoshelf-8sfi.2)", () => {
     await expect(page.getByTestId("hardcover-username")).toHaveText("Elsewhere", {
       timeout: 30000,
     });
-    await closeRecoveryComparison(page);
+    await expect(page.getByTestId("hardcover-rebuild-dialog")).toHaveCount(0);
     await expect(page.getByTestId("hardcover-sync-state")).toHaveText("Future-only sync is on.");
     await expect(page.getByTestId("hardcover-legacy-prompt")).toHaveCount(0);
     await closeHardcoverSettings(page);
@@ -262,10 +263,9 @@ test.describe("Hardcover future-only sync (exoshelf-8sfi.2)", () => {
       await expect(restarted.getByTestId("app-shell")).toBeVisible({ timeout: 30000 });
       await waitForLibraryView(restarted);
 
-      await expect(restarted.getByTestId("hardcover-rebuild-dialog")).toBeVisible({
-        timeout: 30000,
-      });
-      await closeRecoveryComparison(restarted);
+      await expect(restarted.getByTestId("hardcover-rebuild-dialog")).toHaveCount(0);
+      await expect(restarted.getByTestId("settings-window")).toHaveCount(0);
+      await openHardcoverSettings(restarted);
       await expect(restarted.getByTestId("hardcover-settings")).toBeVisible();
       if ((await restarted.getByTestId("hardcover-enabled").isChecked()) === false) {
         await enableHardcover(restarted);

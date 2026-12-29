@@ -85,7 +85,9 @@ decision stays the reader's separate choice (exoshelf-8sfi.2).
 A reader rebuilding their own signed-in account reuses the same recovery
 event and run pipeline from Settings, but there is no automatic trigger for
 the same account. The automatic comparison opens only when the device's held
-work belongs to a different account than the verified one.
+work belongs to a different account than the verified one and that switch
+happens while the app is running; a launch already in that state stays on the
+library with Compare and Recover in Settings.
 
 ### D7. Batched reads stay in main
 
