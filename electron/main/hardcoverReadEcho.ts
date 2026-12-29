@@ -44,13 +44,14 @@ export async function writePosition(
     assertEcho(data.update_user_book_read, page);
     return;
   }
-  const userBookRead = { ...object, started_at: readState.startedAt ?? isoDate(now()) };
+  const startedAt = readState.startedAt ?? (finished ? null : isoDate(now()));
+  const userBookRead = startedAt === null ? { ...object } : { ...object, started_at: startedAt };
   const data = await graphql<Record<string, ReadEcho | null>>(INSERT_USER_BOOK_READ_MUTATION, {
     userBookId,
     userBookRead,
   });
   readState.readId = assertEcho(data.insert_user_book_read, page).id;
-  readState.startedAt ??= userBookRead.started_at;
+  readState.startedAt ??= startedAt;
 }
 
 /** Throw on a mutation error, and when the echo does not carry the sent page back. */
