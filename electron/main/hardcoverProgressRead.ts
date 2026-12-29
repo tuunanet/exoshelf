@@ -2,6 +2,7 @@ import { firstMe, numberOrNull } from "./hardcoverFacts";
 import {
   HARDCOVER_PROVIDER,
   INSERT_PROGRESS_USER_BOOK_MUTATION,
+  READER_LATEST_READ_QUERY,
   READER_PROGRESS_QUERY,
   READING_STATUS_ID,
   READ_STATUS_ID,
@@ -28,25 +29,6 @@ import { findEdition, pageForPercent } from "../shared/hardcoverPosition";
 import type { HardcoverFacts } from "../shared/hardcoverMatch";
 import { progressStatusLabel } from "../shared/hardcoverStatus";
 
-const LATEST_READ_PROGRESS_QUERY = `query ReaderProgress($bookId: Int!) {
-  me {
-    user_books(where: { book_id: { _eq: $bookId } }, limit: 1) {
-      id
-      edition_id
-      rating
-      user_book_status { status slug }
-      user_book_reads(order_by: { id: desc }, limit: 1) {
-        id
-        progress
-        progress_pages
-        edition_id
-        started_at
-        edition { id pages edition_format reading_format_id audio_seconds }
-      }
-    }
-  }
-}`;
-
 export interface ProgressReadDeps {
   graphql: <T>(query: string, variables?: Record<string, unknown>) => Promise<T>;
   sidecar: { call(method: string, params?: Record<string, unknown>): Promise<unknown> };
@@ -63,12 +45,13 @@ export interface ProgressReadDeps {
 export class ProgressReadState {
   constructor(private readonly deps: ProgressReadDeps) {}
 
-  async ensureReadState(
-    facts: HardcoverFacts,
-    state: BookState,
-    includeFinished = false,
-  ): Promise<ReadState> {
+  async ensureReadState(facts: HardcoverFacts, state: BookState): Promise<ReadState> {
     if (state.readState !== null) return state.readState;
+    state.readState = await this.loadReadState(facts, false);
+    return state.readState;
+  }
+
+  private async loadReadState(facts: HardcoverFacts, includeFinished: boolean): Promise<ReadState> {
     const row = await this.readProgress(facts.hardcoverBookId, includeFinished);
     const read = row?.user_book_reads?.[0] ?? null;
     const editionId =
@@ -80,7 +63,7 @@ export class ProgressReadState {
         findEdition(facts, editionId)?.pages ??
         facts.edition?.pages ??
         null);
-    const readState: ReadState = {
+    return {
       readId: numberOrNull(read?.id),
       userBookId: numberOrNull(row?.id),
       statusLabel: statusLabelOf(row),
@@ -88,17 +71,11 @@ export class ProgressReadState {
       pages,
       startedAt: typeof read?.started_at === "string" ? read.started_at : null,
     };
-    state.readState = readState;
-    return readState;
   }
 
-  async reloadReadState(
-    facts: HardcoverFacts,
-    state: BookState,
-    includeFinished = false,
-  ): Promise<ReadState> {
+  async reloadReadState(facts: HardcoverFacts, state: BookState): Promise<ReadState> {
     state.readState = null;
-    return this.ensureReadState(facts, state, includeFinished);
+    return this.ensureReadState(facts, state);
   }
 
   async push(
@@ -184,9 +161,18 @@ export class ProgressReadState {
       readState = await this.reloadReadState(facts, state);
     }
 
+    let positionOnlyOnFinished = false;
     if (finished && userBookId !== null && readState.readId === null) {
-      readState = await this.reloadReadState(facts, state, true);
-      userBookId = readState.userBookId ?? userBookId;
+      const latest = await this.loadReadState(facts, true);
+      if (
+        await this.holdIfRemovedOnSite(bookUid, bookId, state, latest, rememberedUserBookId, guard)
+      ) {
+        return suppressedPush();
+      }
+      if (latest.readId !== null) {
+        readState = latest;
+        positionOnlyOnFinished = true;
+      }
     }
 
     const statusCompletedRead = finished && statusChanged;
@@ -200,7 +186,7 @@ export class ProgressReadState {
           userBookId,
           readState,
           page,
-          finished,
+          finished && !positionOnlyOnFinished,
         );
       } catch (error) {
         if (!(error instanceof PositionEchoError)) throw error;
@@ -230,7 +216,7 @@ export class ProgressReadState {
           userBookId,
           readState,
           page,
-          finished,
+          finished && !positionOnlyOnFinished,
         );
       }
     }
@@ -264,7 +250,7 @@ export class ProgressReadState {
   }
 
   async readProgress(bookId: number, includeFinished = false): Promise<UserBookRow | null> {
-    const query = includeFinished ? LATEST_READ_PROGRESS_QUERY : READER_PROGRESS_QUERY;
+    const query = includeFinished ? READER_LATEST_READ_QUERY : READER_PROGRESS_QUERY;
     const data = await this.deps.graphql<{ me?: Me | Me[] | null }>(query, { bookId });
     const me = firstMe(data);
     return me?.user_books?.[0] ?? null;
