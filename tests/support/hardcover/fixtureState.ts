@@ -209,7 +209,8 @@ export class HardcoverFixtureState {
       reads: [],
     };
     this.activeAccount().userBooks.push(userBook);
-    if (userBook.statusId !== null) this.dateNewRead(userBook);
+    if (userBook.statusId === 2) this.startNewRead(userBook);
+    else if (userBook.statusId === 3) this.finishOpenRead(userBook);
     return { error: null, id: userBook.id, user_book: mutationUserBook(userBook) };
   }
 
@@ -222,35 +223,57 @@ export class HardcoverFixtureState {
         ? undefined
         : this.activeAccount().userBooks.find((candidate) => candidate.id === id);
     if (userBook === undefined) return { error: "user book not found", id: null, user_book: null };
+    if (hasOwn(object, "edition_id")) userBook.editionId = numberOrNull(object.edition_id);
     if (hasOwn(object, "status_id")) {
       userBook.statusId = numberOrNull(object.status_id);
-      if (userBook.statusId !== null) this.dateNewRead(userBook);
+      if (userBook.statusId === 3) this.finishOpenRead(userBook);
+      else if (userBook.statusId === 2) this.startNewRead(userBook);
     }
     if (hasOwn(object, "rating")) userBook.rating = numberOrNull(object.rating);
-    if (hasOwn(object, "edition_id")) userBook.editionId = numberOrNull(object.edition_id);
     return { error: null, id: userBook.id, user_book: mutationUserBook(userBook) };
   }
 
-  /**
-   * The live server dates a read whenever a status write lands (probed
-   * 2026-12-26): it always creates a new read — started today, or finished
-   * today with the edition page count stamped for Read — and never adopts an
-   * existing read. ExoShelf's approved status recovery clears these dates
-   * right after the write.
-   */
-  private dateNewRead(userBook: NormalizedUserBook): void {
+  private openReads(userBook: NormalizedUserBook): NormalizedRead[] {
+    return userBook.reads.filter((read) => read.finishedAt === null);
+  }
+
+  private editionPages(userBook: NormalizedUserBook): number | null {
     const book = this.books.find((candidate) => candidate.id === userBook.bookId);
     const edition = book?.editions.find((candidate) => candidate.id === userBook.editionId);
-    const today = new Date().toISOString().slice(0, 10);
-    const finished = userBook.statusId === 3;
+    return edition?.pages ?? null;
+  }
+
+  // Live API (probed 2026-12-29): status 2 starts an undated-position open read,
+  // status 3 closes the latest open read in place, 1/4/5 touch no read rows.
+  private startNewRead(userBook: NormalizedUserBook): void {
     userBook.reads.push({
       id: this.nextReadId++,
       editionId: userBook.editionId,
       progress: null,
-      progressPages: finished ? (edition?.pages ?? null) : null,
-      startedAt: finished ? null : today,
-      finishedAt: finished ? today : null,
+      progressPages: null,
+      startedAt: new Date().toISOString().slice(0, 10),
+      finishedAt: null,
     });
+  }
+
+  private finishOpenRead(userBook: NormalizedUserBook): void {
+    const open = this.openReads(userBook);
+    const pages = this.editionPages(userBook);
+    const target = open[open.length - 1];
+    if (target === undefined) {
+      userBook.reads.push({
+        id: this.nextReadId++,
+        editionId: userBook.editionId,
+        progress: 100,
+        progressPages: pages,
+        startedAt: null,
+        finishedAt: new Date().toISOString().slice(0, 10),
+      });
+      return;
+    }
+    target.progress = 100;
+    target.progressPages = pages;
+    target.finishedAt = new Date().toISOString().slice(0, 10);
   }
 
   private insertRead(
@@ -264,13 +287,21 @@ export class HardcoverFixtureState {
     if (userBook === undefined) {
       return { error: "user book not found", id: null, user_book_read: null };
     }
+    const editionId = numberOrNull(input.edition_id) ?? userBook.editionId;
+    const finishedAt = stringOrNull(input.finished_at);
     const read: NormalizedRead = {
       id: this.nextReadId++,
-      editionId: numberOrNull(input.edition_id) ?? userBook.editionId,
-      progress: numberOrNull(input.progress),
-      progressPages: numberOrNull(input.progress_pages),
+      editionId,
+      progress: finishedAt !== null ? 100 : numberOrNull(input.progress),
+      progressPages:
+        finishedAt !== null
+          ? (this.books
+              .find((book) => book.id === userBook.bookId)
+              ?.editions.find((edition) => edition.id === editionId)?.pages ??
+            numberOrNull(input.progress_pages))
+          : numberOrNull(input.progress_pages),
       startedAt: stringOrNull(input.started_at),
-      finishedAt: stringOrNull(input.finished_at),
+      finishedAt,
     };
     userBook.reads.push(read);
     return {

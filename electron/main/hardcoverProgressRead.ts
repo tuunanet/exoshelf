@@ -157,8 +157,9 @@ export class ProgressReadState {
       readState = await this.reloadReadState(facts, state);
     }
 
+    const statusCompletedRead = finished && statusChanged;
     let page = pageForPercent(percent, readState.pages, finished);
-    if (page !== null) {
+    if (page !== null && !statusCompletedRead) {
       try {
         guard();
         await writePosition(

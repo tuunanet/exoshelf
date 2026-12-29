@@ -321,6 +321,7 @@ test.describe("Hardcover integration", () => {
     await expect(page.getByTestId("hardcover-section-status-select")).toHaveValue("read");
     const entry = () => server.state.userBookFor(minimalBookFixture.id);
     await expect.poll(() => entry()?.statusId, { timeout: 30000 }).toBe(3);
+    await expect.poll(() => entry()?.reads.length, { timeout: 30000 }).toBe(1);
     await expect.poll(() => entry()?.reads[0]?.progressPages, { timeout: 30000 }).toBe(120);
     expect(entry()?.reads[0]?.finishedAt).not.toBeNull();
     const progress = (await page.evaluate(
