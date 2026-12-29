@@ -15,6 +15,7 @@ import {
   coreHardcoverScenario,
   matchedLibraryScenario,
   minimalBookFixture,
+  minimalManualFixture,
 } from "../../../tests/support/hardcover/fixtureScenarios";
 import { fakeSidecar } from "./fakeSidecar";
 import { makeHardcoverStatus } from "../factories";
@@ -250,7 +251,7 @@ describe("fixture-backed Hardcover server", () => {
     expect(current.server.state.snapshot().userBooks).toHaveLength(1);
   });
 
-  it("models the server's dated read behind every status write", async () => {
+  it("closes the newest open read on Read and starts a fresh dated read on Reading", async () => {
     const current = await harness(matchedLibraryScenario);
     const today = new Date().toISOString().slice(0, 10);
 
@@ -259,25 +260,33 @@ describe("fixture-backed Hardcover server", () => {
       object: { status_id: 3 },
     });
     let entry = current.server.state.userBookFor(minimalBookFixture.id);
-    expect(entry?.reads).toHaveLength(2);
-    expect(entry?.reads[1]).toMatchObject({
-      startedAt: null,
+    expect(entry?.reads).toHaveLength(1);
+    expect(entry?.reads[0]).toMatchObject({
+      id: 7001,
+      startedAt: "2026-01-01",
       finishedAt: today,
       progressPages: 120,
+      progress: 100,
     });
+
+    await current.adapter.graphql(UPDATE_USER_BOOK_STATUS_MUTATION, {
+      id: 5001,
+      object: { status_id: 1 },
+    });
+    entry = current.server.state.userBookFor(minimalBookFixture.id);
+    expect(entry?.reads).toHaveLength(1);
 
     await current.adapter.graphql(UPDATE_USER_BOOK_STATUS_MUTATION, {
       id: 5001,
       object: { status_id: 2 },
     });
     entry = current.server.state.userBookFor(minimalBookFixture.id);
-    expect(entry?.reads).toHaveLength(3);
-    expect(entry?.reads[2]).toMatchObject({ startedAt: today, finishedAt: null });
-    // The dated read is new: an existing read is never adopted or re-dated.
-    expect(entry?.reads[0]).toMatchObject({ id: 7001, startedAt: "2026-01-01" });
+    expect(entry?.reads).toHaveLength(2);
+    expect(entry?.reads[1]).toMatchObject({ startedAt: today, finishedAt: null });
+    expect(entry?.reads[0]).toMatchObject({ id: 7001, startedAt: "2026-01-01", finishedAt: today });
   });
 
-  it("creates entries with the status's dated read and undated read echoes", async () => {
+  it("dates only Reading and Read inserts and keeps read echoes honest", async () => {
     const current = await harness();
     const today = new Date().toISOString().slice(0, 10);
 
@@ -287,13 +296,16 @@ describe("fixture-backed Hardcover server", () => {
       object: { book_id: minimalBookFixture.id, status_id: 2, edition_id: 1001 },
     });
     const userBookId = inserted.insert_user_book.id;
-    expect(current.server.state.userBookFor(minimalBookFixture.id)?.reads).toEqual([
-      expect.objectContaining({
-        editionId: 1001,
-        startedAt: today,
-        finishedAt: null,
-      }),
-    ]);
+    expect(current.server.state.userBookFor(minimalBookFixture.id)?.reads).toHaveLength(1);
+    expect(current.server.state.userBookFor(minimalBookFixture.id)?.reads[0]).toMatchObject({
+      startedAt: today,
+      finishedAt: null,
+    });
+
+    await current.adapter.graphql(INSERT_STATUS_USER_BOOK_MUTATION, {
+      object: { book_id: minimalManualFixture.id, status_id: 1, edition_id: 2001 },
+    });
+    expect(current.server.state.userBookFor(minimalManualFixture.id)?.reads).toEqual([]);
 
     const echo = await current.adapter.graphql<{
       insert_user_book_read: { user_book_read: Record<string, unknown> };

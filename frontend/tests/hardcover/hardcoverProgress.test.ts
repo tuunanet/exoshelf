@@ -72,15 +72,16 @@ describe("Hardcover progress sync", () => {
     current.sidecar.pending.set(UID_A, {
       bookUid: UID_A,
       provider: "hardcover",
-      progressPercent: 100,
+      progressPercent: 80,
       queuedAt: "2026-01-01T00:01:00.000Z",
     });
     sync.handleEvent("provider-progress-queued", {
       bookUid: UID_A,
       provider: "hardcover",
-      progressPercent: 100,
-      finished: true,
+      progressPercent: 80,
+      finished: false,
     });
+    sync.handleEvent("reader-closed", { bookUid: UID_A });
     await settle();
     expect(clock.nextDelay()).toBe(15_000);
     await clock.advance(14_999);
@@ -200,12 +201,11 @@ describe("Hardcover progress sync", () => {
 
     expect(clock.nextDelay()).toBe(0);
     await clock.advance(0);
-    expect(graphqlVariables(current, "UpdateUserBookRead")[0]?.object).toMatchObject({
-      progress_pages: 400,
-    });
     expect(graphqlVariables(current, "UpdateUserBookStatus")[0]?.object).toMatchObject({
       status_id: 3,
     });
+    expect(graphqlRequests(current, "UpdateUserBookRead")).toHaveLength(0);
+    expect(graphqlRequests(current, "InsertUserBookRead")).toHaveLength(0);
   });
 
   it("returns to the quiet period once the close window expires", async () => {
@@ -251,7 +251,7 @@ describe("Hardcover progress sync", () => {
     expect(current.sidecar.pending.has(UID_A)).toBe(false);
   });
 
-  it("sends the last page and Read on Mark as finished, at once", async () => {
+  it("sends Read on Mark as finished at once without a duplicate read write", async () => {
     current.sidecar.pending.set(UID_A, {
       bookUid: UID_A,
       provider: "hardcover",
@@ -268,12 +268,11 @@ describe("Hardcover progress sync", () => {
     expect(clock.nextDelay()).toBe(0);
 
     await clock.advance(0);
-    const reads = graphqlVariables(current, "UpdateUserBookRead");
-    expect(reads).toHaveLength(1);
-    expect(reads[0]?.object).toMatchObject({ progress_pages: 400 });
     const statuses = graphqlVariables(current, "UpdateUserBookStatus");
     expect(statuses).toHaveLength(1);
     expect(statuses[0]?.object).toMatchObject({ status_id: 3, edition_id: EDITION.id });
+    expect(graphqlRequests(current, "UpdateUserBookRead")).toHaveLength(0);
+    expect(graphqlRequests(current, "InsertUserBookRead")).toHaveLength(0);
     expect(current.sidecar.pending.has(UID_A)).toBe(false);
   });
 

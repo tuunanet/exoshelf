@@ -186,6 +186,7 @@ function operationOf(query: string): string {
     "HardcoverComparison",
     "ReaderUserBook",
     "ReaderProgress",
+    "ReaderLatestRead",
     "InsertRatedUserBook",
     "UpdateUserBookRating",
     "InsertStatusUserBook",
@@ -262,7 +263,8 @@ async function answerCatalog(
     case "HardcoverComparison":
       return { body: { data: { books: catalog.filter((book) => book.id === variables?.id) } } };
     case "ReaderUserBook":
-    case "ReaderProgress": {
+    case "ReaderProgress":
+    case "ReaderLatestRead": {
       const bookId = Number(variables?.bookId);
       const seed = options.reads?.[bookId] ?? null;
       const fetchIndex = progressFetches.get(bookId) ?? 0;

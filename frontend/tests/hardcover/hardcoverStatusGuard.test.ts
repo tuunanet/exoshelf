@@ -88,34 +88,31 @@ describe("Hardcover status guard", () => {
     expect(current.sidecar.pending.has(UID_A)).toBe(false);
   });
 
-  it("writes Read with the finish date over Paused on an explicit finish", async () => {
+  it("sets Read over Paused on an explicit finish without a second read write", async () => {
     await seedStatus("Paused");
     await queuePercent(100);
     expect(clock.nextDelay()).toBe(0);
     await clock.advance(0);
 
-    const reads = graphqlVariables(current, "UpdateUserBookRead");
-    expect(reads).toHaveLength(1);
-    expect(reads[0]?.object).toMatchObject({ progress_pages: 400, finished_at: "1970-01-01" });
     const statuses = graphqlVariables(current, "UpdateUserBookStatus");
     expect(statuses).toHaveLength(1);
     expect(statuses[0]?.object).toMatchObject({ status_id: 3, edition_id: EDITION.id });
+    expect(graphqlRequests(current, "UpdateUserBookRead")).toHaveLength(0);
+    expect(graphqlRequests(current, "InsertUserBookRead")).toHaveLength(0);
     expect(current.sidecar.pending.has(UID_A)).toBe(false);
   });
 
-  it("writes Read with the finish date over Did Not Finish on an explicit finish", async () => {
+  it("sets Read over Did Not Finish on an explicit finish without a second read write", async () => {
     await seedStatus("Did Not Finish");
     await queuePercent(100);
     expect(clock.nextDelay()).toBe(0);
     await clock.advance(0);
 
-    expect(graphqlVariables(current, "UpdateUserBookRead")[0]?.object).toMatchObject({
-      progress_pages: 400,
-      finished_at: "1970-01-01",
-    });
     expect(graphqlVariables(current, "UpdateUserBookStatus")[0]?.object).toMatchObject({
       status_id: 3,
     });
+    expect(graphqlRequests(current, "UpdateUserBookRead")).toHaveLength(0);
+    expect(graphqlRequests(current, "InsertUserBookRead")).toHaveLength(0);
     expect(current.sidecar.pending.has(UID_A)).toBe(false);
   });
 

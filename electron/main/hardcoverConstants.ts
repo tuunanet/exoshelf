@@ -211,6 +211,26 @@ export const READER_PROGRESS_QUERY = `query ReaderProgress($bookId: Int!) {
   }
 }`;
 
+export const READER_LATEST_READ_QUERY = `query ReaderLatestRead($bookId: Int!) {
+  me {
+    user_books(where: { book_id: { _eq: $bookId } }, limit: 1) {
+      id
+      edition_id
+      rating
+      user_book_status { status slug }
+      user_book_reads(order_by: { id: desc }, limit: 1) {
+        id
+        progress
+        progress_pages
+        edition_id
+        started_at
+        finished_at
+        edition { id pages edition_format reading_format_id audio_seconds }
+      }
+    }
+  }
+}`;
+
 export const INSERT_PROGRESS_USER_BOOK_MUTATION = `mutation InsertProgressUserBook($object: UserBookCreateInput!) {
   insert_user_book(object: $object) { error id }
 }`;
