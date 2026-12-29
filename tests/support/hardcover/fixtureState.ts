@@ -224,9 +224,10 @@ export class HardcoverFixtureState {
         : this.activeAccount().userBooks.find((candidate) => candidate.id === id);
     if (userBook === undefined) return { error: "user book not found", id: null, user_book: null };
     if (hasOwn(object, "edition_id")) userBook.editionId = numberOrNull(object.edition_id);
+    const previousStatusId = userBook.statusId;
     if (hasOwn(object, "status_id")) {
       userBook.statusId = numberOrNull(object.status_id);
-      if (userBook.statusId === 3) this.finishOpenRead(userBook);
+      if (userBook.statusId === 3 && previousStatusId !== 3) this.finishOpenRead(userBook);
       else if (userBook.statusId === 2) this.startNewRead(userBook);
     }
     if (hasOwn(object, "rating")) userBook.rating = numberOrNull(object.rating);
@@ -259,7 +260,7 @@ export class HardcoverFixtureState {
   private finishOpenRead(userBook: NormalizedUserBook): void {
     const open = this.openReads(userBook);
     const pages = this.editionPages(userBook);
-    const target = open[open.length - 1];
+    const target = open.sort((left, right) => left.id - right.id).at(-1);
     if (target === undefined) {
       userBook.reads.push({
         id: this.nextReadId++,
@@ -401,10 +402,11 @@ export class HardcoverFixtureState {
         const slug = String(variables.slug ?? "");
         return ok({ books: this.books.filter((book) => book.slug === slug).map(bookRow) });
       }
+      case "ReaderLatestRead":
       case "ReaderUserBook":
       case "ReaderProgress": {
         const bookId = numberOrNull(variables.bookId);
-        const includeFinished = operation === "ReaderProgress" && !query.includes("finished_at:");
+        const includeFinished = operation === "ReaderLatestRead";
         return ok({
           me: [
             {

@@ -214,8 +214,7 @@ describe("finish pushes against the fixture's live-like read model", () => {
     });
   });
 
-  it("updates an already-Read book's finished read on explicit finish instead of adding a second", async () => {
-    const today = new Date().toISOString().slice(0, 10);
+  it("keeps an already-Read book's finish date and one read row on explicit finish", async () => {
     const scenario: HardcoverFixtureScenario = {
       books: [minimalBookFixture],
       userBooks: [
@@ -244,7 +243,7 @@ describe("finish pushes against the fixture's live-like read model", () => {
     expect(entry?.reads[0]).toMatchObject({
       id: 7201,
       startedAt: "2026-12-01",
-      finishedAt: today,
+      finishedAt: "2026-12-10",
       progressPages: 120,
     });
   });
