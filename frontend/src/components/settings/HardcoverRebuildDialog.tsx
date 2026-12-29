@@ -243,6 +243,9 @@ function AccountRebuildDialog({
                   ExoShelf adds the missing entries, restores statuses and fills date-free positions
                   hands-off. You can revoke recovery consent in Settings.
                 </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Recovering your library won’t change your automatic sync settings.
+                </p>
                 <Button
                   type="button"
                   size="sm"
@@ -325,7 +328,7 @@ function AccountRebuildDialog({
               data-testid="hardcover-rebuild-close"
               onClick={cancel}
             >
-              Close
+              {showConsentAsk && !consentBusy ? "Not now" : "Close"}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -7,7 +7,8 @@ import type {
   HardcoverEditionFacts,
   HardcoverMatchState,
 } from "../../electron/shared/hardcoverMatch";
-import { makeBook } from "./factories";
+import { HardcoverContext } from "@/state/hardcoverState";
+import { makeBook, makeHardcoverStatus } from "./factories";
 import { coverUrlFor, invokeMock, mockInvoke } from "./mocks/bridge";
 
 const BOOK_UID = "0123456789abcdef0123456789abcdef";
@@ -59,14 +60,27 @@ function makeState(overrides: Partial<HardcoverMatchState> = {}): HardcoverMatch
   };
 }
 
-function renderSection(state: HardcoverMatchState = makeState(), onChangeMatch = vi.fn()) {
+const signedIn = makeHardcoverStatus({
+  enabled: true,
+  signedIn: true,
+  accountId: 101,
+  verifiedAccountId: 101,
+});
+
+function renderSection(
+  state: HardcoverMatchState = makeState(),
+  onChangeMatch = vi.fn(),
+  status = signedIn,
+) {
   return render(
-    <HardcoverSection
-      book={makeBook()}
-      state={state}
-      onChangeMatch={onChangeMatch}
-      onFinish={vi.fn()}
-    />,
+    <HardcoverContext.Provider value={{ status, setStatus: vi.fn(), refresh: vi.fn() }}>
+      <HardcoverSection
+        book={makeBook()}
+        state={state}
+        onChangeMatch={onChangeMatch}
+        onFinish={vi.fn()}
+      />
+    </HardcoverContext.Provider>,
   );
 }
 
@@ -76,6 +90,21 @@ beforeEach(() => {
 });
 
 describe("HardcoverSection", () => {
+  it.each([
+    [null, "Syncing is paused until you choose your sync preferences."],
+    ["paused", "Automatic syncing is off by your choice."],
+    ["future_only", "New reading progress syncs to this account."],
+  ] as const)("explains the current account’s sync choice: %s", async (choice, message) => {
+    renderSection(makeState(), vi.fn(), {
+      ...signedIn,
+      verifiedAccountId: 202,
+      writeHold: "different_account",
+      syncChoice: choice && { accountId: 202, choice, consentedAt: "2026-01-01T00:00:00Z" },
+    });
+    await userEvent.click(screen.getByTestId("hardcover-section-sync-toggle"));
+    expect(screen.getByTestId("hardcover-section-sync")).toHaveTextContent(message);
+  });
+
   it("renders the matched book's rows from the cached facts", async () => {
     const user = userEvent.setup();
     renderSection();
