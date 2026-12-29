@@ -209,6 +209,7 @@ export class HardcoverFixtureState {
       reads: [],
     };
     this.activeAccount().userBooks.push(userBook);
+    if (userBook.statusId !== null) this.dateNewRead(userBook);
     return { error: null, id: userBook.id, user_book: mutationUserBook(userBook) };
   }
 
