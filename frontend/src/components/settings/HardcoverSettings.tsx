@@ -13,12 +13,43 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useHardcover } from "@/state/hardcoverState";
+import { consentMatchesPair, useHardcoverRecovery } from "@/state/hardcoverRecoveryState";
 import { HardcoverRebuildDialog } from "@/components/settings/HardcoverRebuildDialog";
 
 type BusyKind = "sign-in" | "other" | "prompt" | "choice";
 
 function ComparisonSettings({ status }: { status: HardcoverStatus }) {
   const switched = useHardcover()?.hasSwitchedAccounts;
+  const recovery = useHardcoverRecovery();
+  const [openRunSignal, setOpenRunSignal] = useState(0);
+  const [busy, setBusy] = useState<"start" | "revoke" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const recover = async () => {
+    setBusy("start");
+    setError(null);
+    try {
+      await recovery?.grant();
+      setOpenRunSignal((signal) => signal + 1);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const revoke = async () => {
+    setBusy("revoke");
+    setError(null);
+    try {
+      await recovery?.revoke();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const comparison = (
     <>
       <h3 className="text-sm font-medium">Missing books on Hardcover?</h3>
@@ -26,7 +57,47 @@ function ComparisonSettings({ status }: { status: HardcoverStatus }) {
         Check which books you’ve started or finished on this device are missing from your Hardcover
         library.
       </p>
-      <HardcoverRebuildDialog status={status} />
+      <div className="flex flex-wrap items-center gap-2">
+        <HardcoverRebuildDialog
+          status={status}
+          openRunSignal={openRunSignal}
+          onRunSignalConsumed={() => setOpenRunSignal(0)}
+        />
+        <Button
+          type="button"
+          variant="outline"
+          data-testid="hardcover-recovery-start"
+          disabled={busy !== null || recovery?.running === true}
+          onClick={() => void recover()}
+        >
+          {busy === "start" ? "Working…" : "Recover this library"}
+        </Button>
+      </div>
+      {error ? (
+        <p role="alert" className="mt-2 text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+      {status.recoveryConsent !== null ? (
+        <div data-testid="hardcover-recovery-consent" className="mt-3 border-t pt-3">
+          <p className="text-xs text-muted-foreground">
+            {consentMatchesPair(status)
+              ? "Hands-off recovery for this account pair is allowed. Revoking stops a running recovery and stops it from applying anything further."
+              : `Recovery consent is saved for a different account pair (#${status.recoveryConsent.deviceAccountId} → #${status.recoveryConsent.targetAccountId}). It is not active for this account.`}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="mt-2"
+            data-testid="hardcover-recovery-revoke"
+            disabled={busy !== null}
+            onClick={() => void revoke()}
+          >
+            {busy === "revoke" ? "Working…" : "Revoke recovery consent"}
+          </Button>
+        </div>
+      ) : null}
     </>
   );
   return switched ? (

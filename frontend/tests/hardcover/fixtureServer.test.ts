@@ -6,6 +6,7 @@ import {
   INSERT_USER_BOOK_READ_MUTATION,
   REBUILD_DESTINATION_QUERY,
   UPDATE_USER_BOOK_STATUS_MUTATION,
+  buildRebuildDestinationsQuery,
 } from "../../../electron/main/hardcoverConstants";
 import { HardcoverMatcher } from "../../../electron/main/hardcoverMatching";
 import type { HardcoverStatus } from "../../../electron/main/hardcover";
@@ -132,6 +133,57 @@ describe("fixture-backed Hardcover server", () => {
     ).resolves.toBeDefined();
   });
 
+  it("answers a batched destination lookup with one alias per book", async () => {
+    const current = await harness(matchedLibraryScenario);
+
+    const response = await current.adapter.graphqlReadOnlyPartial(
+      buildRebuildDestinationsQuery(2),
+      {
+        b0: minimalBookFixture.id,
+        b1: 999,
+      },
+    );
+
+    const me = (response.data as { me: Array<Record<string, unknown>> }).me[0]!;
+    expect(me.b0).toHaveLength(1);
+    expect(me.b1).toEqual([]);
+  });
+
+  it("fails one alias of a batched lookup without hiding the other books", async () => {
+    const current = await harness(matchedLibraryScenario);
+    current.server.failNextOperation("RebuildDestinations", 999);
+
+    const response = await current.adapter.graphqlReadOnlyPartial(
+      buildRebuildDestinationsQuery(2),
+      {
+        b0: minimalBookFixture.id,
+        b1: 999,
+      },
+    );
+
+    const me = (response.data as { me: Array<Record<string, unknown>> }).me[0]!;
+    expect(me.b0).toHaveLength(1);
+    expect(me.b1).toBeNull();
+    expect(response.errors).toEqual([
+      expect.objectContaining({
+        message: expect.stringContaining("fixture"),
+        path: ["me", "b1"],
+      }),
+    ]);
+  });
+
+  it("fails a whole batched lookup when the failure targets no book", async () => {
+    const current = await harness(matchedLibraryScenario);
+    current.server.failNextOperation("RebuildDestinations");
+
+    await expect(
+      current.adapter.graphqlReadOnlyPartial(buildRebuildDestinationsQuery(2), {
+        b0: minimalBookFixture.id,
+        b1: 999,
+      }),
+    ).rejects.toThrow(/503/);
+  });
+
   it("matches by ISBN and accepts the linked book", async () => {
     const current = await harness();
     const outcome = await current.matcher.matchBook({
@@ -225,8 +277,9 @@ describe("fixture-backed Hardcover server", () => {
     expect(entry?.reads[0]).toMatchObject({ id: 7001, startedAt: "2026-01-01" });
   });
 
-  it("creates entries and read echoes without inventing dates", async () => {
+  it("creates entries with the status's dated read and undated read echoes", async () => {
     const current = await harness();
+    const today = new Date().toISOString().slice(0, 10);
 
     const inserted = await current.adapter.graphql<{
       insert_user_book: { id: number };
@@ -234,7 +287,13 @@ describe("fixture-backed Hardcover server", () => {
       object: { book_id: minimalBookFixture.id, status_id: 2, edition_id: 1001 },
     });
     const userBookId = inserted.insert_user_book.id;
-    expect(current.server.state.userBookFor(minimalBookFixture.id)?.reads).toEqual([]);
+    expect(current.server.state.userBookFor(minimalBookFixture.id)?.reads).toEqual([
+      expect.objectContaining({
+        editionId: 1001,
+        startedAt: today,
+        finishedAt: null,
+      }),
+    ]);
 
     const echo = await current.adapter.graphql<{
       insert_user_book_read: { user_book_read: Record<string, unknown> };

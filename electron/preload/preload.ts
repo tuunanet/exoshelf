@@ -22,7 +22,7 @@ import type {
   HardcoverMatchOutcome,
   HardcoverUserBook,
 } from "../shared/hardcoverMatch";
-import type { HardcoverStatus } from "../shared/hardcoverStatus";
+import type { HardcoverRecoveryConsent, HardcoverStatus } from "../shared/hardcoverStatus";
 import type {
   HardcoverApplyMetadataRequest,
   HardcoverBookMetadata,
@@ -41,6 +41,14 @@ import {
   type HardcoverRebuildPreview,
   type HardcoverRebuildPreviewRequest,
 } from "../shared/hardcoverRebuild";
+import {
+  isHardcoverRecoveryBookRequest,
+  isHardcoverRecoveryRetryRequest,
+  isHardcoverRecoverySourceRequest,
+  type HardcoverRecoveryBookRequest,
+  type HardcoverRecoveryRunState,
+  type HardcoverRecoverySourceRequest,
+} from "../shared/hardcoverRecoveryRun";
 
 /**
  * The preload bridge (docs/ARCHITECTURE.md): the renderer's entire view of
@@ -229,6 +237,74 @@ const api = {
     return ipcRenderer.invoke(IPC_CHANNELS.hardcoverRebuildApply, {
       previewId: request.previewId,
     }) as Promise<HardcoverRebuildApplyResult>;
+  },
+
+  /** The recorded recovery consent, whoever pair it names (exoshelf-8sfi.6.1). */
+  hardcoverRecoveryConsent(): Promise<HardcoverRecoveryConsent | null> {
+    return ipcRenderer.invoke(
+      IPC_CHANNELS.hardcoverRecoveryConsent,
+    ) as Promise<HardcoverRecoveryConsent | null>;
+  },
+
+  /** Grant recovery consent for the live pair and start the hands-off run. */
+  hardcoverRecoveryConsentGrant(): Promise<HardcoverStatus> {
+    return ipcRenderer.invoke(
+      IPC_CHANNELS.hardcoverRecoveryConsentGrant,
+    ) as Promise<HardcoverStatus>;
+  },
+
+  /** Revoke recovery consent: any run stops and nothing applies again. */
+  hardcoverRecoveryConsentRevoke(): Promise<HardcoverStatus> {
+    return ipcRenderer.invoke(
+      IPC_CHANNELS.hardcoverRecoveryConsentRevoke,
+    ) as Promise<HardcoverStatus>;
+  },
+
+  /** The recovery run so far, for a reattaching run view. */
+  hardcoverRecoveryRun(): Promise<HardcoverRecoveryRunState | null> {
+    return ipcRenderer.invoke(
+      IPC_CHANNELS.hardcoverRecoveryRun,
+    ) as Promise<HardcoverRecoveryRunState | null>;
+  },
+
+  /** The reader's explicit approval to add one named book back. */
+  hardcoverRecoveryApprove(
+    request: HardcoverRecoveryBookRequest,
+  ): Promise<HardcoverRecoveryRunState | null> {
+    if (!isHardcoverRecoveryBookRequest(request)) {
+      return Promise.reject(new TypeError("invalid recovery approval request"));
+    }
+    return ipcRenderer.invoke(
+      IPC_CHANNELS.hardcoverRecoveryApprove,
+      request,
+    ) as Promise<HardcoverRecoveryRunState | null>;
+  },
+
+  /** Re-check and re-apply one named book, or every outstanding gap. */
+  hardcoverRecoveryRetry(
+    request?: HardcoverRecoveryBookRequest,
+  ): Promise<HardcoverRecoveryRunState | null> {
+    const body = request ?? {};
+    if (!isHardcoverRecoveryRetryRequest(body)) {
+      return Promise.reject(new TypeError("invalid recovery retry request"));
+    }
+    return ipcRenderer.invoke(
+      IPC_CHANNELS.hardcoverRecoveryRetry,
+      body,
+    ) as Promise<HardcoverRecoveryRunState | null>;
+  },
+
+  /** Confirm the source account for cached statuses and re-run the comparison. */
+  hardcoverRecoveryConfirmSource(
+    request: HardcoverRecoverySourceRequest,
+  ): Promise<HardcoverRecoveryRunState | null> {
+    if (!isHardcoverRecoverySourceRequest(request)) {
+      return Promise.reject(new TypeError("invalid recovery source request"));
+    }
+    return ipcRenderer.invoke(
+      IPC_CHANNELS.hardcoverRecoveryConfirmSource,
+      request,
+    ) as Promise<HardcoverRecoveryRunState | null>;
   },
 
   /** One match attempt against the Hardcover catalog; network stays in main. */

@@ -67,7 +67,8 @@ flowchart LR
 Responsibilities by module:
 
 - `electron/main/hardcoverClient.ts`: device status, restartable OAuth sign-in
-  and sign-out, single-flight token refresh, bearer GraphQL and status probes.
+  and sign-out, single-flight token refresh, bearer GraphQL
+  (`graphqlReadOnlyPartial`) and status probes.
 - `electron/main/hardcoverAuth.ts`: stateless Authorization Code + PKCE,
   one-shot loopback callback, form token posts and error detail parsing.
 - `electron/main/hardcoverSecrets.ts`: `safeStorage`-encrypted token file with
@@ -85,8 +86,10 @@ Responsibilities by module:
 - `electron/main/hardcoverSurface.ts`: assembles the renderer surface from the
   adapter, matcher, comparison engine and rebuild planner.
 - `electron/main/hardcoverRebuild.ts`, `hardcoverRebuildSource.ts`,
-  `hardcoverRebuildProjection.ts`, and `hardcoverRebuildDestination.ts`:
-  main-owned read-only preview planning, source validation, and destination lookups.
+  `hardcoverRebuildProjection.ts`, `hardcoverRebuildCompare.ts`,
+  `hardcoverRebuildBatch.ts` (`readDestinations`, 25-book batches), and
+  `hardcoverRebuildDestination.ts` (per-book apply read): main-owned read-only
+  preview planning, source validation, and destination lookups.
 - `electron/shared/hardcover*.ts`: wire types, request shapes, position helpers
   and status type.
 - `sidecar/src/commands/hardcover.rs`, `commands/provider_match.rs`,
@@ -158,7 +161,7 @@ stores the API's status label or slug (for example `Currently Reading` or
 
 | Location                                     | Contents                                                                                                                                                                                                                                                                                                                                                                                                               | Owner / lifetime                                                                              |
 | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `sync_meta` keys in the sidecar database     | `hardcover_enabled`, `hardcover_signed_in`, `hardcover_username`, `hardcover_error`, plus the device account binding (`hardcover_account_id`, `hardcover_verified_account_id`, `hardcover_legacy_prompt`) and the reader's sync decision (`hardcover_sync_choice_account`, `hardcover_sync_choice`, `hardcover_sync_choice_at`)                                                                                        | Sidecar; per-device, never in the sync folder                                                 |
+| `sync_meta` keys in the sidecar database     | `hardcover_enabled`, `hardcover_signed_in`, `hardcover_username`, `hardcover_error`, plus the device account binding (`hardcover_account_id`, `hardcover_verified_account_id`, `hardcover_legacy_prompt`) and the reader's sync decision (`hardcover_sync_choice_account`, `hardcover_sync_choice`, `hardcover_sync_choice_at`) and pair-keyed recovery consent + debt (`hardcover_recovery_*` keys)                   | Sidecar; per-device, never in the sync folder                                                 |
 | `book_provider_links`                        | One row per `(book_uid, provider)`: `remote_id`, cached provider status and timestamps                                                                                                                                                                                                                                                                                                                                 | Sidecar; cascades with the durable book; unique `(provider, remote_id)`                       |
 | `book_provider_pending_progress`             | At most one coalesced page turn per linked book: `progress_percent`, `queued_at` version token                                                                                                                                                                                                                                                                                                                         | Sidecar; deleted when the link is deleted                                                     |
 | `provider_match_cache`                       | One row per `(book_uid, provider)`: matched `edition_id`, `facts` JSON, `cover_path`                                                                                                                                                                                                                                                                                                                                   | Sidecar; cascades with the durable book                                                       |
@@ -183,23 +186,25 @@ Renderer-to-main IPC channels (`electron/shared/pathSchema.ts`,
 `electron/main/ipcHandlers.ts`, `electron/preload/preload.ts`), all with
 `requireAppSender` and per-request validation:
 
-| Channel                              | Main handler               | Purpose                                                 |
-| ------------------------------------ | -------------------------- | ------------------------------------------------------- |
-| `exoshelf:hardcover-status`          | `hardcover.status()`       | Status + throttled probe                                |
-| `exoshelf:hardcover-sign-in`         | `hardcover.signIn()`       | Browser sign-in                                         |
-| `exoshelf:hardcover-sign-out`        | `hardcover.signOut()`      | Forget token and account cache                          |
-| `exoshelf:hardcover-match-book`      | `matcher.matchBook()`      | Automatic match attempt                                 |
-| `exoshelf:hardcover-search-books`    | `matcher.searchBooks()`    | Manual title/author search                              |
-| `exoshelf:hardcover-accept-match`    | `matcher.acceptMatch()`    | Link a picked candidate                                 |
-| `exoshelf:hardcover-paste-link`      | `matcher.pasteLink()`      | Resolve and link a pasted URL                           |
-| `exoshelf:hardcover-read-user-book`  | `matcher.readUserBook()`   | Display read of the remote library entry                |
-| `exoshelf:hardcover-set-rating`      | `matcher.setRating()`      | Write or clear the rating                               |
-| `exoshelf:hardcover-set-status`      | `matcher.setStatus()`      | Write the picked Hardcover status                       |
-| `exoshelf:hardcover-read-comparison` | `compare.readComparison()` | Read comparison fields                                  |
-| `exoshelf:hardcover-apply-metadata`  | `compare.applyMetadata()`  | Apply picked metadata overrides and optional cover      |
-| `exoshelf:hardcover-rebuild-preview` | `rebuild.preview()`        | Build a main-owned read-only recovery preview           |
-| `exoshelf:hardcover-rebuild-cancel`  | `rebuild.cancel()`         | Drop one in-memory preview without writes               |
-| `exoshelf:hardcover-rebuild-apply`   | `rebuild.apply()`          | Approve one preview's summary; main rechecks and writes |
+| Channel                                                                                                                     | Main handler                                                              | Purpose                                                                                   |
+| --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `exoshelf:hardcover-status`                                                                                                 | `hardcover.status()`                                                      | Status + throttled probe                                                                  |
+| `exoshelf:hardcover-sign-in`                                                                                                | `hardcover.signIn()`                                                      | Browser sign-in                                                                           |
+| `exoshelf:hardcover-sign-out`                                                                                               | `hardcover.signOut()`                                                     | Forget token and account cache                                                            |
+| `exoshelf:hardcover-match-book`                                                                                             | `matcher.matchBook()`                                                     | Automatic match attempt                                                                   |
+| `exoshelf:hardcover-search-books`                                                                                           | `matcher.searchBooks()`                                                   | Manual title/author search                                                                |
+| `exoshelf:hardcover-accept-match`                                                                                           | `matcher.acceptMatch()`                                                   | Link a picked candidate                                                                   |
+| `exoshelf:hardcover-paste-link`                                                                                             | `matcher.pasteLink()`                                                     | Resolve and link a pasted URL                                                             |
+| `exoshelf:hardcover-read-user-book`                                                                                         | `matcher.readUserBook()`                                                  | Display read of the remote library entry                                                  |
+| `exoshelf:hardcover-set-rating`                                                                                             | `matcher.setRating()`                                                     | Write or clear the rating                                                                 |
+| `exoshelf:hardcover-set-status`                                                                                             | `matcher.setStatus()`                                                     | Write the picked Hardcover status                                                         |
+| `exoshelf:hardcover-read-comparison`                                                                                        | `compare.readComparison()`                                                | Read comparison fields                                                                    |
+| `exoshelf:hardcover-apply-metadata`                                                                                         | `compare.applyMetadata()`                                                 | Apply picked metadata overrides and optional cover                                        |
+| `exoshelf:hardcover-rebuild-preview`                                                                                        | `rebuild.preview()`                                                       | Build a main-owned read-only recovery preview                                             |
+| `exoshelf:hardcover-rebuild-cancel`                                                                                         | `rebuild.cancel()`                                                        | Drop one in-memory preview without writes                                                 |
+| `exoshelf:hardcover-rebuild-apply`                                                                                          | `rebuild.apply()`                                                         | Approve one preview's summary; main rechecks and writes                                   |
+| `exoshelf:hardcover-recovery-consent`, `-consent-grant`, `-consent-revoke`, `-run`, `-approve`, `-retry`, `-confirm-source` | `recovery.recoveryConsent/Grant/Revoke/Run/Approve/Retry/ConfirmSource()` | Read or grant/revoke consent; run snapshot, per-book approval, retry, source confirmation |
+| `hardcover-recovery-run` event                                                                                              | `emitRun` -> `forward`                                                    | Live run updates; changed rows only, merged by key                                        |
 
 Renderer-to-sidecar methods allowed through the generic sidecar channel and
 used by the Hardcover surfaces: `hardcover_set_enabled`,
@@ -215,9 +220,11 @@ Main's sidecar-backed state and the adapter/matcher/sync use:
 `record_provider_match_miss`, `cache_provider_cover`,
 `clear_provider_match_account_cache`, `get_pending_provider_progress`,
 `list_pending_provider_progress`, `ack_provider_progress`, and the main-only
-`hardcover_rebuild_evidence` read projection. `set_provider_match_edition` is
-renderer-only; `HardcoverCompare` also calls `apply_book_metadata`,
-`set_book_cover_bytes` and `get_book_metadata`.
+`hardcover_rebuild_evidence` read projection plus the recovery store
+(`hardcover_set_recovery_consent`, `hardcover_clear_recovery_consent`,
+`hardcover_get_recovery_dirty_reads`, `hardcover_set_recovery_dirty_reads`).
+`set_provider_match_edition` is renderer-only; `HardcoverCompare` also calls
+`apply_book_metadata`, `set_book_cover_bytes` and `get_book_metadata`.
 
 Sidecar events forwarded to the renderer through `exoshelf:event`:
 
@@ -247,7 +254,7 @@ non-2xx into `HardcoverRequestError(status, retryAfterMs)`.
 | `HardcoverComparison`                                           | `hardcoverCompare.ts`                                                      | Comparison dialog values                                           |
 | `ReaderUserBook`                                                | `hardcoverLibrary.ts`                                                      | Current library entry, rating/status writes                        |
 | `ReaderProgress`                                                | `hardcoverProgress.ts`                                                     | Open read/user book, edition pages, current status                 |
-| `RebuildDestination`                                            | `hardcoverRebuildDestination.ts`                                           | Every destination entry/read for the read-only preview             |
+| `RebuildDestination` / `RebuildDestinations`                    | `hardcoverRebuildDestination.ts`, `hardcoverRebuildBatch.ts`               | Per-book apply read; preview aliased batches of 25 books           |
 | `InsertProgressUserBook`                                        | `hardcoverProgress.ts`                                                     | First automatic shelf insert                                       |
 | `UpdateUserBookStatus`                                          | `hardcoverProgress.ts`, `hardcoverLibrary.ts`, `hardcoverRebuildWrites.ts` | Status writes (automatic, picked, rebuild recovery)                |
 | `InsertStatusUserBook`                                          | `hardcoverLibrary.ts`, `hardcoverRebuildWrites.ts`                         | Picked status on an unshelved book; rebuild entry creation         |
@@ -260,6 +267,8 @@ The catalog queries apply the dedupe filter
 `me` is accepted as either a list or an object (`readMeProfile` / `readMeUsername`). A sign-in
 whose `me` profile reports `onboarded: false` is rejected before tokens are stored, with a
 message to finish setup on hardcover.app and sign in again.
+`RebuildDestinations` batches up to 25 aliased lookups per request, isolates
+per-alias failures, and on a 429 fails one chunk and continues (no pacing policy yet).
 
 ## The sync decision (future-only or paused, exoshelf-8sfi.2)
 
@@ -281,6 +290,13 @@ verified account on a device bound to a different one, and
 `HardcoverProgressSync.drain` skips pre-cutoff rows without acknowledging them.
 The renderer uses `hardcover_set_sync_choice`; status carries `syncChoice`, and
 renderer/main both match its `accountId` to the verified identity before trusting it.
+
+## The recovery consent and hands-off apply (exoshelf-8sfi.6.1)
+
+| Part                      | Contract                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Consent record & channels | Pair-keyed (device-held account, signed-in account), device-local and single-slot like the sync decision; the same pair reuses it unchanged, a different target account asks again, revoke removes it, and no recovery path touches the sync decision keys. The channels above return it; the record also rides `HardcoverStatus.recoveryConsent` and callers match both ids against the live pair before trusting it. Auto-triggered switch results ask consent once and move to the live run; Settings offers Recover this library (manual same-account included) and revoke; the run channels drive progress, per-item decisions and the completion report.                                                          |
+| Hands-off apply & resume  | Grant runs the safe subset (entries, statuses, date-free positions) through the rebuild apply path with no per-book confirmation. Failures retry in-session on the progress ladder, honoring a server Retry-After without consuming an attempt; per-item re-checks read only that book. Sign-out, an account change, the switch going off or a revoke stop the run at its next guard; runs serialize with manual approvals. While the record is live, app start and repeat switches to the pair resume; each pass re-derives its plan from local evidence, the apply recheck marks approved state as done so a lost response never duplicates an entry or read, and the per-account write-then-clear debt clears first. |
 
 ## Hardcover comparison (exoshelf-8sfi.3/.4)
 
@@ -426,6 +442,7 @@ sequenceDiagram
 | Removed from Hardcover shelf           | `removedOnSite` set; Overview shows removed state; automatic pushes hold the queued position and never re-insert; user action or a later found entry clears it     |
 | Remote status changed on site          | Only position is pushed for Paused/Did Not Finish/Read; Read is written on an explicit local finish                                                                |
 | Future-only consent active             | Turns queued before the consent cutoff stay held without being sent or acknowledged; turns queued after it drain to the verified account under the usual whitelist |
+| Recovery consent revoked               | The active run stops at its next guard and the pending retry is cancelled; nothing resumes until the reader grants again                                           |
 | Reset reading data                     | Deletes local reading progress, annotations, collections, metadata overrides, provider links, match cache/miss; queued turns cascade; book and file stay           |
 | Forget book                            | Local provider link is unlinked before the old record moves to trash; remote history stays; file rebinds to a fresh durable id                                     |
 
@@ -446,7 +463,7 @@ credentials.
   serves `/oauth2/authorize`, `/oauth2/token` (rotating refresh tokens),
   `/v1/graphql` and `/covers/`; `FixtureHardcoverServer` adds the stateful
   fixture model (including the dated read behind every status write), scenario
-  data and GraphQL operation dispatch.
+  data and GraphQL operation dispatch (aliased `RebuildDestinations` batches, per-alias failures).
 - `tests/support/hardcover/upstreamContract.ts`: the scopes and operations
   ExoShelf requires from `hardcoverapp/hardcover-sdk`'s pinned `api-snapshot`.
   `frontend/tests/hardcover/upstreamContract.test.ts` checks every operation
@@ -461,40 +478,22 @@ credentials.
 - `sidecar/src/rpc/tests/hardcover.rs`, `sidecar/tests/hardcover_metadata.rs`
   and the provider service/repository tests cover local state, events, queue
   semantics, reset, forget and link moves without a network.
-- `e2e/specs/settings-hardcover.e2e.ts` checks the signed-out switch surface;
-  `hardcover.e2e.ts` runs the core journeys against the fixture-backed endpoint.
-- `e2e/specs/z-hardcover-accounts.e2e.ts` and `z-hardcover-future-sync.e2e.ts`
-  run the two-account isolation and sync-decision journeys (paused hold,
-  future-only opt-in, restart keeping the decision, first post-consent write
-  with the backlog held).
-- `e2e/specs/hardcover-rebuild.e2e.ts` runs the read-only preview with mixed
-  evidence, failed lookups, cancellation, account invalidation and a
-  delayed-restart owned queue, asserting zero mutations.
-- `e2e/specs/hardcover-rebuild-apply.e2e.ts` runs the approved apply flow:
-  one approval covering entries, statuses and positions with no fabricated
-  history (reads end undated and only the clear step's explicit nulls carry
-  date keys), preserved zeros, dates and removals, a concurrent edit skipped,
-  a partial failure retried only for the remaining gap, and a quiet second
-  run — the pending queue and sync consent stay untouched.
-- `e2e/specs/hardcover-rebuild-apply-recovery.e2e.ts` runs the interrupted
-  execution journeys: a lost insert response recovers without a second
-  entry, a lost status write is found on retry and its dated read cleared,
-  and a second account's rows stay byte-identical.
+- `e2e/specs/settings-hardcover.e2e.ts`, `hardcover.e2e.ts`,
+  `z-hardcover-accounts.e2e.ts`, `z-hardcover-future-sync.e2e.ts`: signed-out
+  switch, core journeys, two-account isolation and sync decisions.
+- `e2e/specs/hardcover-rebuild.e2e.ts`, `hardcover-rebuild-apply.e2e.ts`,
+  `hardcover-rebuild-apply-recovery.e2e.ts`: read-only preview, approved apply
+  and interruption journeys (journey lists in [TESTING.md](TESTING.md)).
+- `e2e/specs/hardcover-recovery*.e2e.ts`, `z-hardcover-recovery-resume.e2e.ts`:
+  consent, in-session retry, resume, per-item actions and 1000+ book batches.
 - No default test suite connects to the real Hardcover API.
 
 ### Local endpoint
 
-The Hardcover API server is not public: the public repositories contain the
-documentation site and the official SDK, not a runnable API. The offline E2E
-phase therefore starts a worker-scoped `FixtureHardcoverServer`, seeds a
-scenario per test through its in-memory state, resets app/sidecar state before
-each test, points the unpackaged app at it with `EXOSHELF_HARDCOVER_BASE_URL`,
-and drives the OAuth browser handoff by replacing `shell.openExternal` in the
-test's Electron main process. The E2E spec covers sign-in/sign-out, switch-off
-no-traffic, matching, rating/status/Go there, removal-on-site, progress queue
-and finish, Update from Hardcover, and token refresh/revocation.
-
-There is no live staging check, and one cannot be added from here: the SDK's
-`api-staging.hardcover.app` host has no public DNS, and its
-`spec/06-open-questions.md` still lists dedicated staging test accounts as
-work it needs.
+The Hardcover API server is not public, so the offline E2E phase runs a
+worker-scoped `FixtureHardcoverServer` with per-test scenario state, resets
+app/sidecar state before each test, points the unpackaged app at it with
+`EXOSHELF_HARDCOVER_BASE_URL`, and drives the OAuth handoff by replacing
+`shell.openExternal` in the test's Electron main process. No default suite
+connects to the real API, and no live staging check can be added from here:
+the SDK's `api-staging.hardcover.app` host has no public DNS.

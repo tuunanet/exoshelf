@@ -36,6 +36,21 @@ export function operationOf(query: string): string {
   return "unknown";
 }
 
+/**
+ * The alias and variable each RebuildDestinations lookup carries: `b0` is
+ * the response key, its variable holds the book id.
+ */
+export function rebuildDestinationAliases(
+  query: string,
+): Array<{ alias: string; variable: string }> {
+  const aliases: Array<{ alias: string; variable: string }> = [];
+  const pattern = /(\w+): user_books\(where: \{ book_id: \{ _eq: \$(\w+) \} \}\)/g;
+  for (const match of query.matchAll(pattern)) {
+    aliases.push({ alias: match[1]!, variable: match[2]! });
+  }
+  return aliases;
+}
+
 function ok(data: unknown): GraphqlReply {
   return { status: 200, body: { data } };
 }
@@ -194,6 +209,7 @@ export class HardcoverFixtureState {
       reads: [],
     };
     this.activeAccount().userBooks.push(userBook);
+    if (userBook.statusId !== null) this.dateNewRead(userBook);
     return { error: null, id: userBook.id, user_book: mutationUserBook(userBook) };
   }
 
@@ -380,6 +396,15 @@ export class HardcoverFixtureState {
             },
           ],
         });
+      }
+      case "RebuildDestinations": {
+        const me: Record<string, unknown> = {};
+        for (const { alias, variable } of rebuildDestinationAliases(query)) {
+          const bookId = numberOrNull(variables[variable]);
+          me[alias] =
+            bookId === null ? [] : rebuildRows(this.books, this.activeAccount().userBooks, bookId);
+        }
+        return ok({ me: [me] });
       }
       case "InsertProgressUserBook":
       case "InsertStatusUserBook":

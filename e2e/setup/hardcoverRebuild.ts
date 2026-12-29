@@ -27,7 +27,7 @@ export function clearLocalEvidence(): void {
     db.prepare(`DELETE FROM ${table}`).run();
   }
   db.prepare(
-    "DELETE FROM sync_meta WHERE key IN ('hardcover_account_id', 'hardcover_verified_account_id', 'hardcover_legacy_prompt', 'hardcover_sync_choice_account', 'hardcover_sync_choice', 'hardcover_sync_choice_at')",
+    "DELETE FROM sync_meta WHERE key IN ('hardcover_account_id', 'hardcover_verified_account_id', 'hardcover_legacy_prompt', 'hardcover_sync_choice_account', 'hardcover_sync_choice', 'hardcover_sync_choice_at', 'hardcover_recovery_device_account', 'hardcover_recovery_target_account', 'hardcover_recovery_consented_at', 'hardcover_recovery_dirty_reads')",
   ).run();
   db.close();
 }

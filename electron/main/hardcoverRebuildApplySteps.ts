@@ -7,6 +7,11 @@ import type {
   HardcoverRebuildItem,
   HardcoverRebuildStatus,
 } from "../shared/hardcoverRebuild";
+import {
+  recoveryItemKey,
+  type HardcoverRecoveryItemState,
+  type HardcoverRecoveryRunItem,
+} from "../shared/hardcoverRecoveryRun";
 import { normalizeHardcoverStatus } from "../shared/hardcoverStatus";
 import { HardcoverRequestError } from "./hardcoverClient";
 import {
@@ -28,11 +33,11 @@ export interface HardcoverRebuildApplyDeps {
   fillReadPosition(readId: number, page: number): Promise<void>;
 }
 
-/** One preview item under apply, with everything its changes recheck against. */
 export interface ApplyItemContext {
   deps: HardcoverRebuildApplyDeps;
   ensureCurrent(): Promise<void>;
   stop(reason: string): void;
+  noteRetryDelay(error: unknown): void;
   dirtyReads: Map<number, number[]>;
   destinationAccountId: number;
   item: HardcoverRebuildItem;
@@ -44,13 +49,13 @@ export interface ApplyItemContext {
   entryChange: boolean;
   statusChange: boolean;
   positionChange: boolean;
+  explicitApproval: boolean;
   preEntry: HardcoverRebuildDestinationEntry | null;
   workingEntry: HardcoverRebuildDestinationEntry | null;
   resolvedEntryId: number | null;
   results: ItemOutcomes;
 }
 
-/** Per-change outcome accounting for one item, flushed in the canonical order. */
 export interface ItemOutcomes {
   set(
     kind: HardcoverRebuildChangeKind,
@@ -64,7 +69,33 @@ export interface ItemOutcomes {
 
 export const CHANGE_ORDER: HardcoverRebuildChangeKind[] = ["entry", "status", "position"];
 
+const ITEM_STATE: Record<HardcoverRebuildApplyOutcomeKind, HardcoverRecoveryItemState> = {
+  completed: "done",
+  skipped: "skipped",
+  failed: "failed",
+};
+
+export function runItemOf(
+  heading: Pick<HardcoverRebuildItem, "hardcoverBookId" | "titles">,
+  change: HardcoverRebuildChangeKind,
+  state: HardcoverRecoveryItemState,
+  reason: string | null,
+): HardcoverRecoveryRunItem {
+  return {
+    key: recoveryItemKey(heading.hardcoverBookId, change),
+    hardcoverBookId: heading.hardcoverBookId,
+    titles: heading.titles,
+    change,
+    state,
+    reason,
+  };
+}
+
 export const ACCOUNT_CHANGED = "Your Hardcover account changed. Compare again.";
+
+export function stopReason(error: unknown): string {
+  return error instanceof Error && error.message !== "" ? error.message : ACCOUNT_CHANGED;
+}
 export const UNCHANGED_SINCE = "This book changed since the comparison.";
 export const LOOKUP_FAILED = "Couldn’t check this book on Hardcover. Try again later.";
 export const DATE_CLEAR_FAILED =
@@ -95,6 +126,7 @@ export function itemOutcomes(
   heading: Pick<HardcoverRebuildItem, "hardcoverBookId" | "titles">,
   kinds: HardcoverRebuildChangeKind[],
   sink: HardcoverRebuildApplyOutcome[],
+  onItem?: (item: HardcoverRecoveryRunItem) => void,
 ): ItemOutcomes {
   const results = new Map<HardcoverRebuildChangeKind, HardcoverRebuildApplyOutcome>();
   const set = (
@@ -103,6 +135,7 @@ export function itemOutcomes(
     reason: string,
   ) => {
     results.set(kind, { ...heading, change: kind, outcome, reason });
+    onItem?.(runItemOf(heading, kind, ITEM_STATE[outcome], reason));
   };
   return {
     set,
@@ -121,6 +154,12 @@ function isAuthLoss(error: unknown): boolean {
   return error instanceof HardcoverRequestError && (error.status === 401 || error.status === 403);
 }
 
+export function retryAfterOf(error: unknown): number | null {
+  return error instanceof HardcoverRequestError && error.retryAfterMs !== null
+    ? Math.max(error.retryAfterMs, 0)
+    : null;
+}
+
 function isDated(read: { startedAt: string | null; finishedAt: string | null }): boolean {
   return read.startedAt !== null || read.finishedAt !== null;
 }
@@ -130,7 +169,6 @@ function normalizedStatus(status: string | null): string | null {
   return normalizeHardcoverStatus(status);
 }
 
-/** The readback that confirms one entry after a write or on a retry. */
 function confirmEntry(
   rows: HardcoverRebuildDestinationEntry[],
   entryId: number | null,
@@ -141,7 +179,6 @@ function confirmEntry(
   );
 }
 
-/** Dated reads outside the approved history: never ExoShelf's to keep. */
 function unapprovedDates(
   entry: HardcoverRebuildDestinationEntry | null,
   approvedDated: Set<number>,
@@ -154,13 +191,11 @@ function unapprovedDates(
   return ids;
 }
 
-/** True when every clear a previous run left behind has now finished. */
 export async function clearPendingDirtyReads(
   deps: HardcoverRebuildApplyDeps,
   dirtyReads: Map<number, number[]>,
   bookId: number,
 ): Promise<boolean> {
-  // A clear a previous run could not finish is ours by construction.
   const dirty = dirtyReads.get(bookId) ?? [];
   if (dirty.length === 0) return true;
   let clearFailed = false;
@@ -176,11 +211,6 @@ export async function clearPendingDirtyReads(
   return true;
 }
 
-/**
- * Clear every dated read outside the approved history: the reads a status
- * write of ours just dated, never the dates the comparison already saw.
- * Returns false when a clear could not finish.
- */
 export async function clearUnapprovedDates(
   ctx: ApplyItemContext,
   entry: HardcoverRebuildDestinationEntry | null,
@@ -189,6 +219,12 @@ export async function clearUnapprovedDates(
   for (const readId of unapprovedDates(entry, ctx.approvedDated)) {
     try {
       await ctx.deps.clearReadDates(readId);
+      for (const read of entry?.reads ?? []) {
+        if (positiveId(read.id) === readId) {
+          read.startedAt = null;
+          read.finishedAt = null;
+        }
+      }
     } catch {
       leftovers.push(readId);
     }
@@ -200,12 +236,6 @@ export async function clearUnapprovedDates(
   return true;
 }
 
-/**
- * A write whose response was lost may still have dated a read. That date
- * is ours by construction, so it is recorded for the next run to clear
- * first; without a readback it stays unattributable and the retry refuses
- * to touch it.
- */
 export async function attributeLostWriteDates(
   ctx: ApplyItemContext,
   entryId: number | null,
@@ -222,23 +252,18 @@ export async function attributeLostWriteDates(
 }
 
 async function onWriteError(ctx: ApplyItemContext, error: unknown): Promise<void> {
+  ctx.noteRetryDelay(error);
   if (isAuthLoss(error)) {
     ctx.stop(AUTH_NEEDS_ATTENTION);
     return;
   }
   try {
     await ctx.ensureCurrent();
-  } catch {
-    ctx.stop(ACCOUNT_CHANGED);
+  } catch (error) {
+    ctx.stop(stopReason(error));
   }
 }
 
-/**
- * The entry half of one approval (exoshelf-8sfi.4): create the missing
- * entry and confirm it by readback, or accept the existing one. Returns
- * true when the remaining changes are already accounted for and must not
- * run.
- */
 export async function applyEntryChange(ctx: ApplyItemContext): Promise<boolean> {
   const approved = ctx.item.statusProposal;
   if (!ctx.entryChange || approved === null) return false;
@@ -253,7 +278,10 @@ async function createMissingEntry(ctx: ApplyItemContext, statusId: number): Prom
   const positionKnockOn = (reason: string) => {
     if (ctx.positionChange) ctx.results.set("position", "skipped", reason);
   };
-  if (destinationRemoval(ctx.parsedCached, ctx.destinationAccountId) !== false) {
+  if (
+    !ctx.explicitApproval &&
+    destinationRemoval(ctx.parsedCached, ctx.destinationAccountId) !== false
+  ) {
     ctx.results.set("entry", "skipped", REMOVED_ON_PURPOSE);
     positionKnockOn(POSITION_NEEDS_ENTRY);
     return true;
@@ -306,7 +334,6 @@ async function confirmExistingEntry(
     return true;
   }
   ctx.resolvedEntryId = positiveId(preEntry.id);
-  // Dates ExoShelf cannot attribute to its own write are real history.
   if (unapprovedDates(preEntry, ctx.approvedDated).length > 0) {
     ctx.results.set("entry", "skipped", DATED_SINCE);
   } else {
@@ -315,11 +342,6 @@ async function confirmExistingEntry(
   return false;
 }
 
-/**
- * The position half of one approval (exoshelf-8sfi.5): fill the one blank
- * position an undated read may carry. Never picks among sessions and never
- * writes a date.
- */
 export async function applyPositionChange(ctx: ApplyItemContext): Promise<void> {
   const approved = ctx.item.positionProposal;
   if (!ctx.positionChange || approved === null) return;
@@ -351,7 +373,6 @@ export async function applyPositionChange(ctx: ApplyItemContext): Promise<void> 
   await fillPosition(ctx, expectedId, approved.page, write.readId, finish);
 }
 
-/** The entry a position write must land on, unchanged since the comparison. */
 function positionTarget(
   workingEntry: HardcoverRebuildDestinationEntry | null,
   expectedId: number | null,
@@ -368,7 +389,6 @@ function positionTarget(
   return { entry: workingEntry, expectedId };
 }
 
-/** The read a plan writes to, or why the plan no longer matches the approval. */
 function planWrite(
   plan: PositionPlan | null,
   page: number,
@@ -401,10 +421,6 @@ async function fillPosition(
   }
 }
 
-/**
- * The status half of one approval (exoshelf-8sfi.4): restore the blank
- * status through the write-then-clear policy so no reading dates survive.
- */
 export async function applyStatusChange(ctx: ApplyItemContext): Promise<void> {
   const approved = ctx.item.statusProposal;
   if (!ctx.statusChange || approved === null) return;
@@ -424,7 +440,6 @@ export async function applyStatusChange(ctx: ApplyItemContext): Promise<void> {
     return;
   }
   if (current !== null) {
-    // Dates ExoShelf cannot attribute to its own write are real history.
     if (unapprovedDates(preEntry, ctx.approvedDated).length > 0) {
       finish("skipped", DATED_SINCE);
     } else {
@@ -433,7 +448,6 @@ export async function applyStatusChange(ctx: ApplyItemContext): Promise<void> {
     return;
   }
   if (unapprovedDates(preEntry, ctx.approvedDated).length > 0) {
-    // Someone dated reads meanwhile; their history stays untouched.
     finish("skipped", DATED_SINCE);
     return;
   }
@@ -441,7 +455,6 @@ export async function applyStatusChange(ctx: ApplyItemContext): Promise<void> {
   finish(written.outcome, written.reason);
 }
 
-/** The write-then-clear tail: status write, readback confirm, then date clear. */
 async function writeStatusConfirmed(
   ctx: ApplyItemContext,
   approvedId: number,

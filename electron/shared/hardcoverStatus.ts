@@ -53,6 +53,20 @@ export interface HardcoverSyncChoice {
 }
 
 /**
+ * The recorded recovery consent (exoshelf-8sfi.6.1): the account pair a
+ * hands-off recovery run may bridge — the account this device's held work is
+ * bound to and the signed-in account receiving the recovered library. A
+ * different target account always asks again, so callers must match both ids
+ * against the live pair before treating the record as consent.
+ */
+export interface HardcoverRecoveryConsent {
+  deviceAccountId: number;
+  targetAccountId: number;
+  /** RFC 3339 grant time; a reused record keeps its first stamp. */
+  consentedAt: string;
+}
+
+/**
  * The renderer-facing Hardcover state: the per-device switch, the last
  * sign-in, and the account-ownership state (exoshelf-8sfi.1). `accountId` is
  * the device binding — the account this device's held Hardcover work belongs
@@ -83,4 +97,10 @@ export interface HardcoverStatus {
    * treating it as the signed-in account's choice.
    */
   syncChoice: HardcoverSyncChoice | null;
+  /**
+   * The recorded recovery consent, whoever pair it names (exoshelf-8sfi.6.1).
+   * Callers must match `deviceAccountId` to `accountId` and `targetAccountId`
+   * to `verifiedAccountId` before treating it as live consent.
+   */
+  recoveryConsent: HardcoverRecoveryConsent | null;
 }

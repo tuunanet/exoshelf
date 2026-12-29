@@ -15,6 +15,7 @@ import {
   setDeviceBinding,
 } from "../setup/hardcoverRebuild.js";
 import { seededBookTitles } from "../setup/fixtures.js";
+import { closeRecoveryComparison } from "../setup/hardcoverRecovery.js";
 import type { FixtureHardcoverServer } from "../../tests/support/hardcover/fixtureServer.js";
 import type { HardcoverFixtureScenario } from "../../tests/support/hardcover/fixtureState.js";
 import {
@@ -184,6 +185,7 @@ async function signInDestination(page: Page, server: FixtureHardcoverServer): Pr
   });
   seedEvidence(await libraryBooks(page));
   server.clearRequests();
+  await closeRecoveryComparison(page);
 }
 
 test.describe("Hardcover rebuild preview (exoshelf-8sfi.3)", () => {
@@ -214,7 +216,7 @@ test.describe("Hardcover rebuild preview (exoshelf-8sfi.3)", () => {
     hardcoverServer,
   }) => {
     const server = hardcoverServer!;
-    server.failNextOperation("RebuildDestination", FAILED_BOOK_ID);
+    server.failNextOperation("RebuildDestinations", FAILED_BOOK_ID);
     const localBefore = localSnapshot();
     const remoteBefore = remoteSnapshot(server);
 
@@ -342,10 +344,10 @@ test.describe("Hardcover rebuild preview (exoshelf-8sfi.3)", () => {
     hardcoverServer,
   }) => {
     const server = hardcoverServer!;
-    const releaseLookup = server.delayOperation("RebuildDestination");
+    const releaseLookup = server.delayOperation("RebuildDestinations");
     await page.getByTestId("hardcover-rebuild-open").click();
     await expect
-      .poll(() => server.graphqlBodies("RebuildDestination").length, { timeout: 30000 })
+      .poll(() => server.graphqlBodies("RebuildDestinations").length, { timeout: 30000 })
       .toBeGreaterThan(0);
 
     // The preview is a modal above settings: Radix marks the settings surface
@@ -371,6 +373,7 @@ test.describe("Hardcover rebuild preview (exoshelf-8sfi.3)", () => {
     await expect(page.getByTestId("hardcover-username")).toHaveText("Third", {
       timeout: 30000,
     });
+    await closeRecoveryComparison(page);
     await page.getByTestId("hardcover-rebuild-open").click();
     await expect(page.getByTestId("hardcover-rebuild-destination")).toHaveText(
       "Hardcover account: Third (#203)",

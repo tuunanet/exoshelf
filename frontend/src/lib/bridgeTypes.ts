@@ -7,7 +7,10 @@
 
 import type { StorageReport } from "../../../electron/shared/storageReport";
 import type { StorageRootId } from "../../../electron/shared/pathSchema";
-import type { HardcoverStatus } from "../../../electron/shared/hardcoverStatus";
+import type {
+  HardcoverRecoveryConsent,
+  HardcoverStatus,
+} from "../../../electron/shared/hardcoverStatus";
 import type {
   HardcoverAcceptRequest,
   HardcoverMatchRequest,
@@ -32,6 +35,11 @@ import type {
   HardcoverRebuildPreview,
   HardcoverRebuildPreviewRequest,
 } from "../../../electron/shared/hardcoverRebuild";
+import type {
+  HardcoverRecoveryBookRequest,
+  HardcoverRecoveryRunState,
+  HardcoverRecoverySourceRequest,
+} from "../../../electron/shared/hardcoverRecoveryRun";
 import type {
   HardcoverApplyMetadataRequest,
   HardcoverBookMetadata,
@@ -67,6 +75,16 @@ export type {
   HardcoverRebuildPreviewRequest,
 } from "../../../electron/shared/hardcoverRebuild";
 export type {
+  HardcoverRecoveryAttentionItem,
+  HardcoverRecoveryBookRequest,
+  HardcoverRecoveryItemState,
+  HardcoverRecoveryRunItem,
+  HardcoverRecoveryRunPhase,
+  HardcoverRecoveryRunState,
+  HardcoverRecoveryRunTotals,
+  HardcoverRecoverySourceRequest,
+} from "../../../electron/shared/hardcoverRecoveryRun";
+export type {
   HardcoverApplyMetadataRequest,
   HardcoverBookMetadata,
   HardcoverComparison,
@@ -75,6 +93,7 @@ export type {
 };
 
 export type {
+  HardcoverRecoveryConsent,
   HardcoverStatus,
   HardcoverSyncChoice,
   HardcoverSyncChoiceKind,
@@ -279,6 +298,19 @@ export interface ExoShelfApi {
   hardcoverRebuildApply(
     request: HardcoverRebuildApplyRequest,
   ): Promise<HardcoverRebuildApplyResult>;
+  hardcoverRecoveryConsent(): Promise<HardcoverRecoveryConsent | null>;
+  hardcoverRecoveryConsentGrant(): Promise<HardcoverStatus>;
+  hardcoverRecoveryConsentRevoke(): Promise<HardcoverStatus>;
+  hardcoverRecoveryRun(): Promise<HardcoverRecoveryRunState | null>;
+  hardcoverRecoveryApprove(
+    request: HardcoverRecoveryBookRequest,
+  ): Promise<HardcoverRecoveryRunState | null>;
+  hardcoverRecoveryRetry(
+    request?: HardcoverRecoveryBookRequest,
+  ): Promise<HardcoverRecoveryRunState | null>;
+  hardcoverRecoveryConfirmSource(
+    request: HardcoverRecoverySourceRequest,
+  ): Promise<HardcoverRecoveryRunState | null>;
   hardcoverMatchBook(request: HardcoverMatchRequest): Promise<HardcoverMatchOutcome>;
   hardcoverSearchBooks(
     request: HardcoverSearchRequest,

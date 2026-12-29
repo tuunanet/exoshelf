@@ -37,6 +37,7 @@ import {
 import { APP_UI_CSP } from "../shared/appCsp";
 import { parseExternalHttpUrl } from "../shared/linkPolicy";
 import { APP_ORIGIN, PRIVILEGED_SCHEMES } from "../shared/pathSchema";
+import { HARDCOVER_RECOVERY_RUN_EVENT } from "../shared/hardcoverRecoveryRun";
 
 const BOOT_START = performance.now();
 const bootElapsed = (label: string): void => {
@@ -304,10 +305,12 @@ function createWindow(forward: (name: string, payload: unknown) => void): Browse
 function registerIpc(
   sidecar: Sidecar,
   debugLog: (line: string) => void,
+  forward: (name: string, payload: unknown) => void,
 ): ReturnType<typeof createHardcoverWiring> {
   const runtime = createHardcoverWiring(sidecar, {
     tokenFilePath: path.join(appDataDir(), "hardcover-tokens"),
     isPackaged: app.isPackaged,
+    emitRun: (update) => forward(HARDCOVER_RECOVERY_RUN_EVENT, update),
   });
   const { surface: hardcoverSurface } = runtime;
   // Filesystem-acting IPC accepts back only paths issued through native dialogs (issue #84).
@@ -349,9 +352,11 @@ app.whenReady().then(() => {
 
   let progressSync: HardcoverProgressSync | null = null;
   let rebuildPreview: ReturnType<typeof createHardcoverWiring>["rebuild"] | null = null;
+  let recoveryEngine: ReturnType<typeof createHardcoverWiring>["recovery"] | null = null;
   const forward = (name: string, payload: unknown): void => {
     progressSync?.handleEvent(name, payload);
     rebuildPreview?.handleEvent(name);
+    recoveryEngine?.handleEvent(name);
     const windows = BrowserWindow.getAllWindows();
     debugLog(`forward ${name} windows=${windows.length}`);
     for (const window of windows) {
@@ -377,9 +382,10 @@ app.whenReady().then(() => {
   const sidecar = new Sidecar(locateSidecar(process.resourcesPath), forward);
   registerAppProtocol();
   registerProtocol(sidecar);
-  const runtime = registerIpc(sidecar, debugLog);
+  const runtime = registerIpc(sidecar, debugLog, forward);
   progressSync = runtime.progress;
   rebuildPreview = runtime.rebuild;
+  recoveryEngine = runtime.recovery;
   bootElapsed("sidecar start");
   debugLog("app starting sidecar");
   // The window opens only after the sidecar is healthy: first invokes assume its method table is live.
@@ -389,6 +395,7 @@ app.whenReady().then(() => {
       bootElapsed("sidecar healthy");
       debugLog("sidecar healthy; creating window");
       void progressSync?.start().catch(() => {});
+      recoveryEngine?.start();
       await surfaceStartupQuarantine({
         sidecar,
         dialog,

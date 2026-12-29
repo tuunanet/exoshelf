@@ -21,6 +21,8 @@ import type {
   HardcoverRebuildCancelResult,
   HardcoverRebuildPreview,
   HardcoverRebuildPreviewRequest,
+  HardcoverRecoveryConsent,
+  HardcoverRecoveryRunState,
   HardcoverSearchRequest,
   HardcoverStatus,
   HardcoverStatusRequest,
@@ -85,6 +87,77 @@ export function hardcoverRebuildApply(
 ): Promise<HardcoverRebuildApplyResult> {
   const bridge = exoshelf();
   return bridge.hardcoverRebuildApply(request);
+}
+
+/**
+ * The recorded recovery consent (exoshelf-8sfi.6.1): the account pair a
+ * hands-off recovery run may bridge. Callers match both ids against the live
+ * pair before treating it as consent; a different target account always
+ * asks again.
+ */
+export function readHardcoverRecoveryConsent(): Promise<HardcoverRecoveryConsent | null> {
+  const bridge = exoshelf();
+  return bridge.hardcoverRecoveryConsent();
+}
+
+/**
+ * Grant recovery consent for the current pair and start the hands-off run:
+ * the safe subset applies without per-book confirmation (exoshelf-8sfi.6.1).
+ */
+export function grantHardcoverRecoveryConsent(): Promise<HardcoverStatus> {
+  const bridge = exoshelf();
+  return bridge.hardcoverRecoveryConsentGrant();
+}
+
+/** Revoke recovery consent: any active run stops and nothing applies again. */
+export function revokeHardcoverRecoveryConsent(): Promise<HardcoverStatus> {
+  const bridge = exoshelf();
+  return bridge.hardcoverRecoveryConsentRevoke();
+}
+
+/**
+ * The recovery run so far (exoshelf-8sfi.6.3): phase, every change's row and
+ * the books waiting for a per-item decision. A closed dialog reattaches here.
+ */
+export function readHardcoverRecoveryRun(): Promise<HardcoverRecoveryRunState | null> {
+  const bridge = exoshelf();
+  return bridge.hardcoverRecoveryRun();
+}
+
+/** The reader's explicit approval to add one named book back ("Add anyway"). */
+export function approveHardcoverRecoveryBook(
+  hardcoverBookId: number,
+): Promise<HardcoverRecoveryRunState | null> {
+  const bridge = exoshelf();
+  return bridge.hardcoverRecoveryApprove({ hardcoverBookId });
+}
+
+/** Re-check and re-apply one named book, or every outstanding gap. */
+export function retryHardcoverRecovery(
+  hardcoverBookId?: number,
+): Promise<HardcoverRecoveryRunState | null> {
+  const bridge = exoshelf();
+  return hardcoverBookId === undefined
+    ? bridge.hardcoverRecoveryRetry()
+    : bridge.hardcoverRecoveryRetry({ hardcoverBookId });
+}
+
+/** Confirm one source account for cached statuses and re-run the run's comparison. */
+export function confirmHardcoverRecoverySource(
+  sourceAccountId: number,
+): Promise<HardcoverRecoveryRunState | null> {
+  const bridge = exoshelf();
+  return bridge.hardcoverRecoveryConfirmSource({ sourceAccountId });
+}
+
+/**
+ * Live run updates over the multiplexed event channel. Event rows carry only
+ * the changes of that update; merge them into the snapshot by `key`.
+ */
+export function onHardcoverRecoveryRun(
+  callback: (payload: HardcoverRecoveryRunState) => void,
+): () => void {
+  return onEvent("hardcover-recovery-run", callback);
 }
 
 export function hardcoverMatchBook(request: HardcoverMatchRequest): Promise<HardcoverMatchOutcome> {

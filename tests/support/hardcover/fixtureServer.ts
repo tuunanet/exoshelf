@@ -1,5 +1,10 @@
-import { FakeHardcoverServer } from "./fakeHardcoverServer";
-import { HardcoverFixtureState, operationOf, type HardcoverFixtureScenario } from "./fixtureState";
+import { FakeHardcoverServer, type GraphqlReply } from "./fakeHardcoverServer";
+import {
+  HardcoverFixtureState,
+  operationOf,
+  rebuildDestinationAliases,
+  type HardcoverFixtureScenario,
+} from "./fixtureState";
 
 export interface FixtureHardcoverServerOptions {
   scenario?: HardcoverFixtureScenario;
@@ -21,6 +26,31 @@ interface FixtureDelay {
   once: boolean;
 }
 
+/**
+ * A targeted failure on a batched lookup poisons only that book's alias,
+ * keeping per-alias failure isolation the journey asserts on.
+ */
+function poisonBatchedBook(
+  reply: GraphqlReply,
+  body: { query: string; variables?: Record<string, unknown> },
+  bookId: number,
+): GraphqlReply | null {
+  const target = rebuildDestinationAliases(body.query).find(
+    (entry) => body.variables?.[entry.variable] === bookId,
+  );
+  const data = (reply.body as { data?: { me?: Array<Record<string, unknown>> } } | undefined)?.data;
+  const me = data?.me?.[0];
+  if (target === undefined || me === undefined) return null;
+  me[target.alias] = null;
+  return {
+    status: 200,
+    body: {
+      data,
+      errors: [{ message: "fixture destination lookup failed", path: ["me", target.alias] }],
+    },
+  };
+}
+
 export class FixtureHardcoverServer extends FakeHardcoverServer {
   readonly state: HardcoverFixtureState;
   private readonly failures: FixtureFailure[];
@@ -35,22 +65,28 @@ export class FixtureHardcoverServer extends FakeHardcoverServer {
       expiresIn: options.expiresIn,
       graphqlResponder: async (body, baseUrl) => {
         const operation = operationOf(body.query);
+        const variables = body.variables ?? {};
         const index = failures.findIndex(
           (failure) =>
             failure.operation === operation &&
             (failure.bookId === undefined ||
-              failure.bookId === body.variables?.bookId ||
-              failure.bookId === body.variables?.id),
+              failure.bookId === variables.bookId ||
+              failure.bookId === variables.id ||
+              Object.values(variables).includes(failure.bookId)),
         );
         if (index >= 0) {
           const failure = failures.splice(index, 1)[0]!;
           if (failure.land) state.respond(body, baseUrl);
+          if (failure.bookId !== undefined && operation === "RebuildDestinations") {
+            const poisoned = poisonBatchedBook(state.respond(body, baseUrl), body, failure.bookId);
+            if (poisoned !== null) return poisoned;
+          }
           return { status: 503, body: "fixture destination lookup failed" };
         }
         const delayIndex = delays.findIndex(
           (delay) =>
             delay.operation === operation &&
-            (delay.bookId === undefined || delay.bookId === body.variables?.bookId),
+            (delay.bookId === undefined || Object.values(variables).includes(delay.bookId)),
         );
         if (delayIndex >= 0) {
           const delay = delays[delayIndex]!;

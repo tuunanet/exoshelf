@@ -106,6 +106,8 @@ function applyResult(overrides: Partial<HardcoverRebuildApplyResult> = {}) {
       },
     ],
     retryAvailable: false,
+    retryAfterMs: null,
+    stopped: null,
     ...overrides,
   };
 }
@@ -138,6 +140,8 @@ describe("HardcoverRebuildDialog apply", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByText("Suggested position: page 240")).toBeInTheDocument();
+    expect(screen.getByTestId("hardcover-rebuild-unchanged")).not.toHaveAttribute("open");
+    await user.click(screen.getByText("Unchanged (1)"));
     expect(screen.getByText(/ExoShelf doesn’t know the finishing date/)).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Apply" })).toHaveLength(1);
     expect(hardcoverRebuildApplyMock).not.toHaveBeenCalled();

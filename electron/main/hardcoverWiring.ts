@@ -14,6 +14,8 @@ import { createHardcoverSecretStore } from "./hardcoverSecrets";
 import { createHardcoverSurface } from "./hardcoverSurface";
 import { HardcoverRebuildPlanner } from "./hardcoverRebuild";
 import { HardcoverRebuildDestination } from "./hardcoverRebuildDestination";
+import { HardcoverRecoveryEngine } from "./hardcoverRecovery";
+import { HardcoverRebuildBatchReader } from "./hardcoverRebuildBatch";
 import {
   clearReadDates,
   createEntry,
@@ -22,20 +24,24 @@ import {
   updateEntryStatus,
 } from "./hardcoverRebuildWrites";
 import type { HardcoverRebuildEvidenceRecord } from "../shared/hardcoverRebuild";
-import { hardcoverTestEndpoints } from "./hardcoverTestSeam";
+import type { HardcoverRecoveryRunState } from "../shared/hardcoverRecoveryRun";
+import { hardcoverTestEndpoints, hardcoverTestRetryLadder } from "./hardcoverTestSeam";
 import type { Sidecar } from "./sidecar";
 
 export interface HardcoverWiringOptions {
   /** Where the token store keeps its file, under the app data directory. */
   tokenFilePath: string;
   isPackaged: boolean;
+  /** Broadcast one run-state update onto the renderer event channel. */
+  emitRun(update: HardcoverRecoveryRunState): void;
 }
 
 /**
  * Build the Hardcover stack for one process: the state store, the adapter,
- * the matcher, the progress sync and the renderer surface (exoshelf-8sfi.1).
- * The progress sync registers for identity changes after the adapter exists;
- * the adapter may fire them earlier, so the sink starts unset.
+ * the matcher, the progress sync, the rebuild planner and the recovery
+ * engine (exoshelf-8sfi.1). The progress sync registers for identity changes
+ * after the adapter exists; the adapter may fire them earlier, so the sink
+ * starts unset.
  */
 export function createHardcoverWiring(
   sidecar: Sidecar,
@@ -44,6 +50,7 @@ export function createHardcoverWiring(
   surface: ReturnType<typeof createHardcoverSurface>;
   progress: HardcoverProgressSync;
   rebuild: HardcoverRebuildPlanner;
+  recovery: HardcoverRecoveryEngine;
 } {
   const state: HardcoverStateStore = {
     read: async () => (await sidecar.call("hardcover_status")) as HardcoverStatus,
@@ -95,6 +102,9 @@ export function createHardcoverWiring(
   const destination = new HardcoverRebuildDestination({
     graphql: (query, variables) => hardcover.graphqlReadOnly(query, variables),
   });
+  const batchReader = new HardcoverRebuildBatchReader({
+    graphqlPartial: (query, variables) => hardcover.graphqlReadOnlyPartial(query, variables),
+  });
   const writeGraphql = <T>(query: string, variables?: Record<string, unknown>): Promise<T> =>
     hardcover.graphql<T>(query, variables);
   const rebuild = new HardcoverRebuildPlanner({
@@ -113,6 +123,7 @@ export function createHardcoverWiring(
       );
     },
     readDestination: (bookId) => destination.readDestination(bookId),
+    readDestinations: (bookIds) => batchReader.readDestinations(bookIds),
     createEntry: (input) => createEntry(writeGraphql, input),
     updateEntryStatus: (userBookId, statusId) =>
       updateEntryStatus(writeGraphql, userBookId, statusId),
@@ -121,12 +132,44 @@ export function createHardcoverWiring(
     fillReadPosition: (readId, page) => fillReadPosition(writeGraphql, readId, page),
     newPreviewId: randomUUID,
   });
+  const retryLadder = hardcoverTestRetryLadder(process.env, options.isPackaged);
+  const recovery = new HardcoverRecoveryEngine({
+    readStatus: async () => (await sidecar.call("hardcover_status")) as HardcoverStatus,
+    recordConsent: async () =>
+      (await sidecar.call("hardcover_set_recovery_consent")) as HardcoverStatus,
+    clearConsent: async () =>
+      (await sidecar.call("hardcover_clear_recovery_consent")) as HardcoverStatus,
+    loadDirtyReads: async (accountId) =>
+      (await sidecar.call("hardcover_get_recovery_dirty_reads", {
+        accountId,
+      })) as Record<number, number[]>,
+    saveDirtyReads: async (accountId, reads) => {
+      await sidecar.call("hardcover_set_recovery_dirty_reads", { accountId, reads });
+    },
+    preview: (options) =>
+      rebuild.preview(
+        options?.confirmedSourceAccountId === undefined
+          ? {}
+          : { confirmedSourceAccountId: options.confirmedSourceAccountId },
+        options?.onlyBooks === undefined ? undefined : { onlyBooks: options.onlyBooks },
+      ),
+    apply: (previewId, applyOptions) => rebuild.apply(previewId, applyOptions),
+    setTimer: (callback, delayMs) => setTimeout(callback, delayMs),
+    clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+    emit: options.emitRun,
+    ...(retryLadder === undefined ? {} : { retryLadder }),
+  });
   identityChangedSink = () => {
     progress.handleIdentityChanged();
     rebuild.invalidate();
   };
-  const surface = createHardcoverSurface(hardcover, matcher, rebuild, sidecar, (url, init) =>
-    net.fetch(url, init),
+  const surface = createHardcoverSurface(
+    hardcover,
+    matcher,
+    rebuild,
+    recovery,
+    sidecar,
+    (url, init) => net.fetch(url, init),
   );
-  return { surface, progress, rebuild };
+  return { surface, progress, rebuild, recovery };
 }

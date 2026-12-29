@@ -335,6 +335,21 @@ metadata overrides. It does not write the book file, and nothing flows back to
 Hardcover.
 _Avoid_: sync metadata, import metadata
 
+**Recovery event**:
+A detected two-account situation: the device holds work bound to a previous
+Hardcover account and a different verified account is signed in. It is keyed by
+that account pair, so one consent covers the event and is reused on repeat
+switches until revoked or a different target account signs in.
+_Avoid_: account merge, migration (unqualified)
+
+**Hands-off apply**:
+Applying the safe subset of a recovery event's comparison (missing entries,
+blank statuses, date-free positions) without per-book confirmation once the
+reader consents. It retries failed changes in-session and resumes outstanding
+gaps after a restart; sign-out, an account change, switch-off or revoke stops
+it.
+_Avoid_: auto-sync, background push
+
 ## Search
 
 **Command palette**:
