@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vite-plus/test";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, waitFor } from "@testing-library/react";
 
 import { AppStateProvider } from "@/state/AppStateProvider";
 import { useAppState } from "@/state/appState";
@@ -33,6 +33,12 @@ function runState(overrides: Partial<HardcoverRecoveryRunState> = {}): Hardcover
     stopped: null,
     ...overrides,
   };
+}
+
+async function settle(): Promise<void> {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
 }
 
 function Probe({ onRun }: { onRun: (run: HardcoverRecoveryContextValue) => void }) {
@@ -271,8 +277,42 @@ describe("HardcoverRecoveryProvider", () => {
     expect(updates).toEqual([granted]);
   });
 
-  it("fires the auto-trigger once per pair and lands on settings", async () => {
-    harness(
+  it("fires the auto-trigger once per pair on an in-session switch and lands on settings", async () => {
+    const { rerender } = harness(
+      makeHardcoverStatus({
+        enabled: true,
+        signedIn: true,
+        verifiedAccountId: 202,
+        accountId: 101,
+      }),
+      (value) => {
+        run = value;
+      },
+      (state) => {
+        appState = state;
+      },
+    );
+    await waitFor(() => expect(run).not.toBeNull());
+    const switched = makeHardcoverStatus({
+      enabled: true,
+      signedIn: true,
+      verifiedAccountId: 202,
+      accountId: 101,
+      writeHold: "different_account",
+    });
+    rerender(switched);
+    await waitFor(() => expect(run?.autoRequested).toBe(true));
+    expect(appState?.open).toBe(true);
+    expect(appState?.section).toBe("accounts");
+    act(() => run!.clearAutoRequest());
+    expect(run?.autoRequested).toBe(false);
+    rerender(switched);
+    await settle();
+    expect(run?.autoRequested).toBe(false);
+  });
+
+  it("does not fire on an initial mount already in different_account without consent", async () => {
+    const { rerender } = harness(
       makeHardcoverStatus({
         enabled: true,
         signedIn: true,
@@ -287,15 +327,38 @@ describe("HardcoverRecoveryProvider", () => {
         appState = state;
       },
     );
-    await waitFor(() => expect(run?.autoRequested).toBe(true));
-    expect(appState?.open).toBe(true);
-    expect(appState?.section).toBe("accounts");
-    act(() => run!.clearAutoRequest());
+    await waitFor(() => expect(run).not.toBeNull());
+    await settle();
     expect(run?.autoRequested).toBe(false);
+    expect(appState?.open).toBe(false);
+    rerender(
+      makeHardcoverStatus({
+        enabled: true,
+        signedIn: true,
+        verifiedAccountId: 202,
+        accountId: 101,
+        writeHold: "different_account",
+      }),
+    );
+    await settle();
+    expect(run?.autoRequested).toBe(false);
+    expect(appState?.open).toBe(false);
   });
 
   it("fires again when the stored consent names a different target account", async () => {
-    harness(
+    const { rerender } = harness(
+      makeHardcoverStatus({
+        enabled: true,
+        signedIn: true,
+        verifiedAccountId: 202,
+        accountId: 101,
+      }),
+      (value) => {
+        run = value;
+      },
+    );
+    await waitFor(() => expect(run).not.toBeNull());
+    rerender(
       makeHardcoverStatus({
         enabled: true,
         signedIn: true,
@@ -304,15 +367,27 @@ describe("HardcoverRecoveryProvider", () => {
         writeHold: "different_account",
         recoveryConsent: { deviceAccountId: 101, targetAccountId: 101, consentedAt: "now" },
       }),
-      (value) => {
-        run = value;
-      },
     );
     await waitFor(() => expect(run?.autoRequested).toBe(true));
   });
 
   it("never fires when the consent pair is already live", async () => {
-    harness(
+    const { rerender } = harness(
+      makeHardcoverStatus({
+        enabled: true,
+        signedIn: true,
+        verifiedAccountId: 202,
+        accountId: 101,
+      }),
+      (value) => {
+        run = value;
+      },
+      (state) => {
+        appState = state;
+      },
+    );
+    await waitFor(() => expect(run).not.toBeNull());
+    rerender(
       makeHardcoverStatus({
         enabled: true,
         signedIn: true,
@@ -321,6 +396,46 @@ describe("HardcoverRecoveryProvider", () => {
         writeHold: "different_account",
         recoveryConsent: { deviceAccountId: 101, targetAccountId: 202, consentedAt: "now" },
       }),
+    );
+    await settle();
+    expect(run?.autoRequested).toBe(false);
+    expect(appState?.open).toBe(false);
+  });
+
+  it("fires for a new pair while still in different_account and dedupes a return", async () => {
+    const sameDevice = makeHardcoverStatus({
+      enabled: true,
+      signedIn: true,
+      verifiedAccountId: 202,
+      accountId: 101,
+    });
+    const { rerender } = harness(sameDevice, (value) => {
+      run = value;
+    });
+    await waitFor(() => expect(run).not.toBeNull());
+    rerender({ ...sameDevice, writeHold: "different_account" });
+    await waitFor(() => expect(run?.autoRequested).toBe(true));
+    act(() => run!.clearAutoRequest());
+    rerender({
+      ...sameDevice,
+      verifiedAccountId: 203,
+      writeHold: "different_account",
+    });
+    await waitFor(() => expect(run?.autoRequested).toBe(true));
+    act(() => run!.clearAutoRequest());
+    rerender({ ...sameDevice, writeHold: "different_account" });
+    await settle();
+    expect(run?.autoRequested).toBe(false);
+  });
+
+  it("skips the auto-trigger while a recovery run is live and after it finishes", async () => {
+    const { rerender } = harness(
+      makeHardcoverStatus({
+        enabled: true,
+        signedIn: true,
+        verifiedAccountId: 202,
+        accountId: 101,
+      }),
       (value) => {
         run = value;
       },
@@ -328,39 +443,10 @@ describe("HardcoverRecoveryProvider", () => {
         appState = state;
       },
     );
-    await waitFor(() => expect(screen.getByText("probe")).toBeInTheDocument());
-    expect(run?.autoRequested).toBe(false);
-    expect(appState?.open).toBe(false);
-  });
-
-  it("re-arms after the situation ends and does not fire while a run is active", async () => {
-    const base = makeHardcoverStatus({
-      enabled: true,
-      signedIn: true,
-      verifiedAccountId: 202,
-      accountId: 101,
-      writeHold: "different_account",
-    });
-    const { rerender } = harness(base, (value) => {
-      run = value;
-    });
-    await waitFor(() => expect(run?.autoRequested).toBe(true));
+    await waitFor(() => expect(run).not.toBeNull());
+    act(() => emitBridgeEvent("hardcover-recovery-run", runState({ seq: 2, phase: "applying" })));
+    await waitFor(() => expect(run?.running).toBe(true));
     rerender(
-      makeHardcoverStatus({
-        enabled: true,
-        signedIn: true,
-        verifiedAccountId: 202,
-        accountId: 101,
-      }),
-    );
-    await waitFor(() => expect(run?.autoRequested).toBe(false));
-    rerender(base);
-    await waitFor(() => expect(run?.autoRequested).toBe(true));
-  });
-
-  it("skips the auto-trigger while a recovery run is live", async () => {
-    hardcoverRecoveryRunMock.mockResolvedValue(runState({ seq: 4, phase: "applying" }));
-    harness(
       makeHardcoverStatus({
         enabled: true,
         signedIn: true,
@@ -368,15 +454,14 @@ describe("HardcoverRecoveryProvider", () => {
         accountId: 101,
         writeHold: "different_account",
       }),
-      (value) => {
-        run = value;
-      },
-      (state) => {
-        appState = state;
-      },
     );
-    await waitFor(() => expect(run?.running).toBe(true));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
+    expect(run?.autoRequested).toBe(false);
+    expect(appState?.open).toBe(false);
+    act(() => emitBridgeEvent("hardcover-recovery-run", runState({ seq: 3, phase: "done" })));
+    await waitFor(() => expect(run?.running).toBe(false));
+    await settle();
+    expect(run?.autoRequested).toBe(false);
     expect(appState?.open).toBe(false);
   });
 });

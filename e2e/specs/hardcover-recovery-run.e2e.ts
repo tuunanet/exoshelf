@@ -1,6 +1,7 @@
-import { expect, test, type Page } from "../fixtures/electron-app.js";
+import { expect, launchElectronApp, test, type Page } from "../fixtures/electron-app.js";
 import {
   installFakeHardcoverBrowser,
+  openHardcoverSettings,
   prepareHardcoverTest,
   signInHardcover,
   signOutHardcover,
@@ -23,10 +24,12 @@ import {
   twoAccountApplyScenario,
 } from "../setup/hardcoverRebuildApply.js";
 import {
+  closeRecoveryComparison,
   localSnapshotWithoutRecovery,
   readRecoveryConsent,
   seedRemovalMarker,
 } from "../setup/hardcoverRecovery.js";
+import { waitForLibraryView } from "./helpers.js";
 import { duneFixture } from "../../tests/support/hardcover/fixtureScenarios.js";
 
 process.env.EXOSHELF_HARDCOVER_RECOVERY_RETRY_MS = "2000";
@@ -330,5 +333,48 @@ test.describe("Hardcover recovery run UX (exoshelf-8sfi.6.3)", () => {
     await page.getByTestId("hardcover-recovery-revoke").click();
     await expect(page.getByTestId("hardcover-recovery-consent")).toHaveCount(0);
     expect(await readRecoveryConsent(page)).toBeNull();
+  });
+
+  test("restarting into the two-account situation does not open Settings or the comparison", async ({
+    page,
+    electronApp,
+    hardcoverServer,
+  }) => {
+    const server = hardcoverServer!;
+    expect(await readRecoveryConsent(page)).toBeNull();
+    await signOutHardcover(page);
+    server.switchAccount(202);
+    await page.getByTestId("hardcover-enabled").check();
+    await page.getByTestId("hardcover-sign-in").click();
+    await expect(page.getByTestId("hardcover-username")).toHaveText("Elsewhere", {
+      timeout: 30000,
+    });
+    await closeRecoveryComparison(page);
+    expect(await readRecoveryConsent(page)).toBeNull();
+
+    await electronApp.close();
+    const relaunched = await launchElectronApp({ EXOSHELF_HARDCOVER_BASE_URL: server.baseUrl });
+    try {
+      const restarted = await relaunched.firstWindow();
+      await restarted.emulateMedia({ colorScheme: "light" });
+      await expect(restarted.getByTestId("app-shell")).toBeVisible({ timeout: 30000 });
+      await waitForLibraryView(restarted);
+      await installFakeHardcoverBrowser(relaunched);
+      await restarted.waitForTimeout(2000);
+      await expect(restarted.getByTestId("library-view")).toBeVisible();
+      await expect(restarted.getByTestId("hardcover-rebuild-dialog")).toHaveCount(0);
+      await expect(restarted.getByTestId("settings-window")).toHaveCount(0);
+
+      await openHardcoverSettings(restarted);
+      await expect(restarted.getByTestId("hardcover-sync-choice")).toBeVisible();
+      await restarted.getByTestId("hardcover-rebuild-open").click();
+      await expect(restarted.getByTestId("hardcover-rebuild-dialog")).toBeVisible({
+        timeout: 30000,
+      });
+      await closeRecoveryComparison(restarted);
+      expect(await readRecoveryConsent(restarted)).toBeNull();
+    } finally {
+      await relaunched.close();
+    }
   });
 });

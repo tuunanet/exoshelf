@@ -140,10 +140,15 @@ export default defineConfig({
       name: "hardcover-recovery",
       ...project([
         "hardcover-recovery.e2e.ts",
-        "hardcover-recovery-run.e2e.ts",
         "hardcover-recovery-scale.e2e.ts",
         "z-hardcover-recovery-resume.e2e.ts",
       ]),
+    },
+    // The run UX spec ends with a cold-restart journey that closes the shared
+    // app, so it gets its own project after hardcover-recovery.
+    {
+      name: "hardcover-recovery-run",
+      ...project(["hardcover-recovery-run.e2e.ts"]),
     },
     { name: "hardcover-future-sync", ...project(["z-hardcover-future-sync.e2e.ts"]) },
     { name: "shell", ...project(["desktop-shell.e2e.ts"]) },

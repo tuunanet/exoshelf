@@ -48,20 +48,32 @@ function item(key: string, state: HardcoverRecoveryRunState["items"][number]["st
 }
 
 function harness(status: HardcoverStatus) {
-  const context: HardcoverContextValue = {
-    status,
-    setStatus: () => undefined,
-    refresh: async () => undefined,
+  let saved = status;
+
+  function Wrapper({ next }: { next?: HardcoverStatus }) {
+    if (next) saved = next;
+    const context: HardcoverContextValue = {
+      status: saved,
+      setStatus: () => undefined,
+      refresh: async () => undefined,
+    };
+    return (
+      <AppStateProvider>
+        <HardcoverContext.Provider value={context}>
+          <HardcoverRecoveryProvider>
+            <HardcoverRebuildDialog status={saved} />
+          </HardcoverRecoveryProvider>
+        </HardcoverContext.Provider>
+      </AppStateProvider>
+    );
+  }
+
+  const view = render(<Wrapper />);
+  return {
+    rerender(next: HardcoverStatus) {
+      view.rerender(<Wrapper next={next} />);
+    },
   };
-  return render(
-    <AppStateProvider>
-      <HardcoverContext.Provider value={context}>
-        <HardcoverRecoveryProvider>
-          <HardcoverRebuildDialog status={status} />
-        </HardcoverRecoveryProvider>
-      </HardcoverContext.Provider>
-    </AppStateProvider>,
-  );
 }
 
 describe("HardcoverRebuildDialog run view", () => {
@@ -304,7 +316,18 @@ describe("HardcoverRebuildDialog run view", () => {
         recoveryConsent: { deviceAccountId: 101, targetAccountId: 202, consentedAt: "now" },
       }),
     );
-    harness(
+    const { rerender } = harness(
+      makeHardcoverStatus({
+        enabled: true,
+        signedIn: true,
+        verifiedAccountId: 202,
+        accountId: 101,
+      }),
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    rerender(
       makeHardcoverStatus({
         enabled: true,
         signedIn: true,
@@ -313,7 +336,6 @@ describe("HardcoverRebuildDialog run view", () => {
         writeHold: "different_account",
       }),
     );
-    await waitFor(() => expect(hardcoverRebuildPreviewMock).toHaveBeenCalled());
     expect(await screen.findByTestId("hardcover-rebuild-dialog")).toBeInTheDocument();
     const ask = await screen.findByTestId("hardcover-recovery-consent-ask");
     expect(ask).toHaveTextContent("Recover this library to the new account?");
