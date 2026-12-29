@@ -277,8 +277,9 @@ describe("fixture-backed Hardcover server", () => {
     expect(entry?.reads[0]).toMatchObject({ id: 7001, startedAt: "2026-01-01" });
   });
 
-  it("creates entries and read echoes without inventing dates", async () => {
+  it("creates entries with the status's dated read and undated read echoes", async () => {
     const current = await harness();
+    const today = new Date().toISOString().slice(0, 10);
 
     const inserted = await current.adapter.graphql<{
       insert_user_book: { id: number };
@@ -286,7 +287,13 @@ describe("fixture-backed Hardcover server", () => {
       object: { book_id: minimalBookFixture.id, status_id: 2, edition_id: 1001 },
     });
     const userBookId = inserted.insert_user_book.id;
-    expect(current.server.state.userBookFor(minimalBookFixture.id)?.reads).toEqual([]);
+    expect(current.server.state.userBookFor(minimalBookFixture.id)?.reads).toEqual([
+      expect.objectContaining({
+        editionId: 1001,
+        startedAt: today,
+        finishedAt: null,
+      }),
+    ]);
 
     const echo = await current.adapter.graphql<{
       insert_user_book_read: { user_book_read: Record<string, unknown> };
