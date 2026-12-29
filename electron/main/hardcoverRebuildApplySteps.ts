@@ -189,6 +189,12 @@ export async function clearUnapprovedDates(
   for (const readId of unapprovedDates(entry, ctx.approvedDated)) {
     try {
       await ctx.deps.clearReadDates(readId);
+      for (const read of entry?.reads ?? []) {
+        if (positiveId(read.id) === readId) {
+          read.startedAt = null;
+          read.finishedAt = null;
+        }
+      }
     } catch {
       leftovers.push(readId);
     }
