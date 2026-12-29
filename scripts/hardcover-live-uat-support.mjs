@@ -81,45 +81,8 @@ export function validateBuild() {
     throw new Error(`build artifacts missing (${missing.join(", ")}); run: just build-debug`);
 }
 
-export async function graphql(token, query, variables) {
-  for (let attempt = 1; ; attempt += 1) {
-    const response = await fetch(API, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-      body: JSON.stringify({ query, variables: variables ?? {} }),
-    });
-    const text = await response.text();
-    if (response.status === 429 || response.status >= 500) {
-      if (attempt >= 8)
-        throw new Error(
-          `Hardcover API ${response.status} after ${attempt} attempts: ${text.slice(0, 200)}`,
-        );
-      const retryAfter = Number(response.headers.get("retry-after"));
-      const waitMs =
-        Number.isFinite(retryAfter) && retryAfter > 0
-          ? retryAfter * 1000
-          : Math.min(attempt * 1000, 5000);
-      console.log(`[live-uat] Hardcover API ${response.status}; retry ${attempt} in ${waitMs}ms`);
-      await sleep(waitMs + 150);
-      continue;
-    }
-    if (!response.ok) throw new Error(`Hardcover API ${response.status}: ${text.slice(0, 300)}`);
-    let payload;
-    try {
-      payload = JSON.parse(text);
-    } catch {
-      throw new Error(`Hardcover API returned non-JSON: ${text.slice(0, 200)}`);
-    }
-    if (Array.isArray(payload.errors) && payload.errors.length > 0) {
-      throw new Error(
-        `Hardcover API error: ${payload.errors.map((entry) => entry.message).join("; ")}`,
-      );
-    }
-    if (payload.data === undefined || payload.data === null)
-      throw new Error("Hardcover API returned no data");
-    return payload.data;
-  }
-}
+export { graphql, apiStats } from "./live-uat-graphql.mjs";
+import { graphql } from "./live-uat-graphql.mjs";
 
 const pickMe = (data) => (Array.isArray(data?.me) ? data.me[0] : data?.me);
 
@@ -230,21 +193,12 @@ export function makeProfile() {
     cacheDir: path.join(scratch, "cache"),
     artifactsDir: path.join(repoRoot, "artifacts", "live-uat", runId),
   };
-  for (const dir of [
-    profile.scratch,
-    profile.libraryDir,
-    profile.configDir,
-    profile.dataDir,
-    profile.cacheDir,
-    profile.artifactsDir,
-  ]) {
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  for (const key of ["scratch", "libraryDir", "configDir", "dataDir", "cacheDir", "artifactsDir"]) {
+    fs.mkdirSync(profile[key], { recursive: true, mode: 0o700 });
   }
   for (const name of ["minimal.epub", "minimal.pdf"]) {
-    fs.copyFileSync(
-      path.join(repoRoot, "tests", "fixtures", "books", name),
-      path.join(profile.libraryDir, name),
-    );
+    const dest = path.join(profile.libraryDir, name);
+    fs.copyFileSync(path.join(repoRoot, "tests", "fixtures", "books", name), dest);
   }
   return profile;
 }
@@ -265,7 +219,7 @@ function appEnv(profile) {
 
 export async function waitUntil(
   check,
-  { timeout = 30000, interval = 250, label = "condition" } = {},
+  { timeout = 30000, interval = 1000, label = "condition" } = {},
 ) {
   const deadline = Date.now() + timeout;
   let lastError;
@@ -296,9 +250,17 @@ export async function launchApp(profile, tokenBlob, state) {
     timeout: 60000,
   });
   state.app = app;
+  fs.mkdirSync(profile.artifactsDir, { recursive: true });
   const mainLog = path.join(profile.artifactsDir, "electron-main.log");
-  app.process().stdout?.on("data", (chunk) => fs.appendFileSync(mainLog, chunk));
-  app.process().stderr?.on("data", (chunk) => fs.appendFileSync(mainLog, chunk));
+  const appendLog = (chunk) => {
+    try {
+      fs.appendFileSync(mainLog, chunk);
+    } catch {
+      // Artifact logging must never crash the runner.
+    }
+  };
+  app.process().stdout?.on("data", appendLog);
+  app.process().stderr?.on("data", appendLog);
   const page = await app.firstWindow({ timeout: 60000 });
   state.page = page;
   await page.getByTestId("app-shell").waitFor({ state: "visible", timeout: 60000 });
@@ -358,14 +320,10 @@ export const syncMetaValue = (databasePath, key) =>
     (db) => db.prepare("SELECT value FROM sync_meta WHERE key = ?").get(key)?.value ?? null,
   );
 
+const CONSENT_SQL =
+  "SELECT key, value FROM sync_meta WHERE key GLOB 'hardcover_recovery_*' ORDER BY key";
 export const recoveryConsentKeys = (databasePath) =>
-  withDb(databasePath, (db) =>
-    db
-      .prepare(
-        "SELECT key, value FROM sync_meta WHERE key LIKE 'hardcover_recovery_%' ORDER BY key",
-      )
-      .all(),
-  );
+  withDb(databasePath, (db) => db.prepare(CONSENT_SQL).all());
 
 export function seedEvidence(databasePath, booksByTitle, picked) {
   const entry = (title, book, percent, db) => {
@@ -444,8 +402,9 @@ export async function openHardcoverSettings(page) {
 export async function enableHardcover(page) {
   const toggle = page.getByTestId("hardcover-enabled");
   await toggle.waitFor({ state: "visible", timeout: 30000 });
-  if (!(await toggle.isChecked())) await toggle.click();
-  await waitUntil(() => toggle.isChecked(), { label: "Hardcover enabled" });
+  const enabled = async () => (await toggle.getAttribute("aria-checked")) === "true";
+  if (!(await enabled())) await toggle.click();
+  await waitUntil(enabled, { label: "Hardcover enabled" });
 }
 
 export async function signedInAs(page, username) {
@@ -469,11 +428,11 @@ export async function revealControl(page, testId) {
 }
 
 export const statusMatches = (row, label, slug) => {
-  const status = String(row?.user_book_status?.status ?? "")
-    .trim()
-    .toLowerCase();
-  const rowSlug = String(row?.user_book_status?.slug ?? "")
-    .trim()
-    .toLowerCase();
-  return rowSlug === slug || status === label;
+  const lower = (v) =>
+    String(v ?? "")
+      .trim()
+      .toLowerCase();
+  return (
+    lower(row?.user_book_status?.slug) === slug || lower(row?.user_book_status?.status) === label
+  );
 };
