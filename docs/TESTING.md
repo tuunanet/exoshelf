@@ -196,6 +196,15 @@ Additional invocations exist beyond the default set:
   resolution path; packaging is documented in [RELEASE.md](RELEASE.md)). A
   build that works from the source tree but loses its sidecar/resources in
   production form fails here.
+- **Hardcover live UAT** (`just hardcover-live-uat`) — opt-in, never CI:
+  `scripts/hardcover-live-uat.mjs` drives the built app against the real
+  Hardcover API with two real accounts (personal access keys in
+  `~/.config/exoshelf-uat/tokens.json`, revoked after the run). It runs the
+  two-account switch journey (auto comparison, one-consent ask, hands-off
+  apply, remote read-back, sync-consent check, repeat-switch reuse, revoke,
+  re-ask) and wipes every book from both Hardcover libraries before and in
+  the final cleanup. Screenshots and the summary land in
+  `artifacts/live-uat/<run-id>/`.
 
 Scroll interactions drive the reader's scroll container (`reader-content`)
 with offsets derived from live slot geometry — never hard-coded pixels.

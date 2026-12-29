@@ -593,6 +593,12 @@ test-e2e-hardcover-rebuild: build-debug
 test-e2e-hardcover-recovery: build-debug
     {{_headless}} {{_e2e_timeout}} env E2E_PHASE=hardcover E2E_SEED_LIBRARY=1 pnpm --filter e2e test:hardcover-recovery
 
+# Opt-in real-account live UAT for Hardcover recovery (never CI). Tokens:
+# {"a":"...","b":"..."} of two personal access keys in
+# ~/.config/exoshelf-uat/tokens.json (override HARDCOVER_UAT_TOKENS).
+hardcover-live-uat: build-debug
+    node scripts/hardcover-live-uat.mjs
+
 # Desktop-shell suite: native window lifecycle, branding, and the
 # repeated-launch policy. A
 # 1920x1080 virtual screen gives the default 1280x820 window real centering
