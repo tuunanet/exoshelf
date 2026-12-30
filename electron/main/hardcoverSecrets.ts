@@ -59,7 +59,8 @@ export function createHardcoverSecretStore(options: {
   const { safeStorage, filePath } = options;
   const fs = options.fs ?? NODE_FS;
   let memory: HardcoverCredentials | null = null;
-  let loaded = false;
+  let loadPromise: Promise<HardcoverCredentials | null> | null = null;
+  let revision = 0;
 
   const encryptionAvailable = async (): Promise<boolean> => {
     try {
@@ -77,33 +78,39 @@ export function createHardcoverSecretStore(options: {
   };
 
   return {
-    async load(): Promise<HardcoverCredentials | null> {
-      if (loaded) return memory;
-      loaded = true;
-      if (!(await encryptionAvailable())) return null;
-      try {
-        const encrypted = await fs.readFile(filePath);
-        const { result, shouldReEncrypt } = await safeStorage.decryptStringAsync(encrypted);
-        memory = parseCredentials(JSON.parse(result));
-        if (shouldReEncrypt && memory !== null) {
-          // The key rotated: persist the pair under the new one. The old file
-          // still decrypts, so a failed rewrite is worth swallowing.
-          try {
-            await writeAtomically(await safeStorage.encryptStringAsync(result));
-          } catch {
-            // Keep the credentials; the next load retries the rewrite.
+    load(): Promise<HardcoverCredentials | null> {
+      if (loadPromise !== null) return loadPromise;
+      const startedAt = revision;
+      loadPromise = (async () => {
+        if (!(await encryptionAvailable())) return null;
+        try {
+          const encrypted = await fs.readFile(filePath);
+          const { result, shouldReEncrypt } = await safeStorage.decryptStringAsync(encrypted);
+          const loaded = parseCredentials(JSON.parse(result));
+          if (revision === startedAt) memory = loaded;
+          const current = revision === startedAt ? loaded : memory;
+          if (shouldReEncrypt && current !== null) {
+            // The key rotated: persist the pair under the new one. The old file
+            // still decrypts, so a failed rewrite is worth swallowing.
+            try {
+              await writeAtomically(await safeStorage.encryptStringAsync(result));
+            } catch {
+              // Keep the credentials; the next load retries the rewrite.
+            }
           }
+          return current;
+        } catch {
+          if (revision === startedAt) memory = null;
+          return null;
         }
-        return memory;
-      } catch {
-        memory = null;
-        return null;
-      }
+      })();
+      return loadPromise;
     },
 
     async save(credentials: HardcoverCredentials): Promise<void> {
+      revision += 1;
       memory = credentials;
-      loaded = true;
+      loadPromise = Promise.resolve(credentials);
       if (!(await encryptionAvailable())) return;
       // Rejection policy: a failed encryption fails the save loudly instead of
       // degrading to memory-only, so the caller can report it.
@@ -112,8 +119,9 @@ export function createHardcoverSecretStore(options: {
     },
 
     async clear(): Promise<void> {
+      revision += 1;
       memory = null;
-      loaded = true;
+      loadPromise = Promise.resolve(null);
       if (!(await encryptionAvailable())) return;
       try {
         await fs.unlink(filePath);
