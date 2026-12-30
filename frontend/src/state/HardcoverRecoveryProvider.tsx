@@ -82,6 +82,7 @@ export function HardcoverRecoveryProvider({ children }: { children: ReactNode })
         setAutoRequested(false);
         return;
       }
+      if (status.enabled && status.signedIn && status.verifiedAccountId === null) return;
       const pairKey = `${status.accountId ?? "unbound"}->${status.verifiedAccountId}`;
       const situation =
         status.enabled &&
