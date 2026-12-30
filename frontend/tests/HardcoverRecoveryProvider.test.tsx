@@ -345,6 +345,38 @@ describe("HardcoverRecoveryProvider", () => {
     expect(appState?.open).toBe(false);
   });
 
+  it("does not treat startup verification settling as an in-session switch", async () => {
+    const { rerender } = harness(
+      makeHardcoverStatus({
+        enabled: true,
+        signedIn: true,
+        accountId: 189215,
+        verifiedAccountId: null,
+        writeHold: "unverified",
+      }),
+      (value) => {
+        run = value;
+      },
+      (state) => {
+        appState = state;
+      },
+    );
+    await waitFor(() => expect(run).not.toBeNull());
+    await settle();
+    rerender(
+      makeHardcoverStatus({
+        enabled: true,
+        signedIn: true,
+        accountId: 189215,
+        verifiedAccountId: 226038,
+        writeHold: "different_account",
+      }),
+    );
+    await settle();
+    expect(run?.autoRequested).toBe(false);
+    expect(appState?.open).toBe(false);
+  });
+
   it("fires again when the stored consent names a different target account", async () => {
     const { rerender } = harness(
       makeHardcoverStatus({

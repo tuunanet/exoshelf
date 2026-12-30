@@ -10,14 +10,18 @@ import {
 import { SidebarCollections } from "@/components/layout/SidebarCollections";
 import { GroupLabel, ItemButton, ItemLabel } from "@/components/layout/SidebarItems";
 import { GlobalSearch } from "@/components/search/GlobalSearch";
+import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import appIcon from "@/assets/app-icon.png";
 import {
   sameSection,
+  useAppDispatch,
   type CollectionSelectMode,
   type LibrarySection,
   type SmartSectionId,
 } from "@/state/appState";
 import { useSyncAttention } from "@/state/syncAttentionState";
+import { hardcoverSyncMode, useHardcover } from "@/state/hardcoverState";
 
 interface SidebarProps {
   active: LibrarySection;
@@ -49,6 +53,8 @@ export function Sidebar({
   onOpenSettings,
 }: SidebarProps) {
   const { attention: syncNeedsAttention } = useSyncAttention();
+  const dispatch = useAppDispatch();
+  const needsSyncChoice = hardcoverSyncMode(useHardcover()?.status) === "undecided";
 
   return (
     <aside
@@ -98,8 +104,9 @@ export function Sidebar({
         />
       </nav>
 
-      <div className="mt-4 border-t pt-3">
+      <div className="mt-4 flex flex-wrap items-center border-t pt-3">
         <ItemButton
+          wrapperProps={{ className: "flex-1" }}
           active={false}
           testId="sidebar-settings"
           ariaHaspopup="dialog"
@@ -117,6 +124,24 @@ export function Sidebar({
             </>
           ) : null}
         </ItemButton>
+        {needsSyncChoice && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                size="xs"
+                variant="ghost"
+                aria-haspopup="dialog"
+                onClick={() => dispatch({ type: "open-settings", section: "accounts" })}
+              >
+                <span className="size-2 rounded-full bg-amber-500" aria-hidden="true" />
+                Hardcover paused
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              Hardcover syncing is paused. Choose how to sync your reading progress.
+            </TooltipContent>
+          </Tooltip>
+        )}
       </div>
     </aside>
   );

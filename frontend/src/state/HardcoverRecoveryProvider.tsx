@@ -24,6 +24,23 @@ function isRunning(run: HardcoverRecoveryRunState | null): boolean {
   return isRecoveryRunActive(run);
 }
 
+function isSettling(status: HardcoverStatus): boolean {
+  return status.enabled && status.signedIn && status.verifiedAccountId === null;
+}
+
+function inSituation(status: HardcoverStatus): boolean {
+  return (
+    status.enabled &&
+    status.signedIn &&
+    status.verifiedAccountId !== null &&
+    status.writeHold === "different_account"
+  );
+}
+
+function pairKeyOf(status: HardcoverStatus): string {
+  return `${status.accountId ?? "unbound"}->${status.verifiedAccountId}`;
+}
+
 export function HardcoverRecoveryProvider({ children }: { children: ReactNode }) {
   const hardcover = useHardcover();
   const dispatch = useAppDispatch();
@@ -78,16 +95,13 @@ export function HardcoverRecoveryProvider({ children }: { children: ReactNode })
       await Promise.resolve();
       if (cancelled) return;
       const status = hardcover?.status;
-      if (status === undefined || status === null) {
+      if (!status) {
         setAutoRequested(false);
         return;
       }
-      const pairKey = `${status.accountId ?? "unbound"}->${status.verifiedAccountId}`;
-      const situation =
-        status.enabled &&
-        status.signedIn &&
-        status.verifiedAccountId !== null &&
-        status.writeHold === "different_account";
+      if (isSettling(status)) return;
+      const pairKey = pairKeyOf(status);
+      const situation = inSituation(status);
       const previous = baseline.current;
       if (previous === null) {
         baseline.current = { situation, pairKey };

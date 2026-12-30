@@ -105,6 +105,33 @@ describe("Hardcover secret store", () => {
     expect(await afterRewrite.load()).toEqual(CREDENTIALS);
   });
 
+  it("shares one in-flight load between concurrent callers", async () => {
+    const filePath = path.join(dir, "hardcover-tokens");
+    const keyStore = fakeSafeStorage({ available: true });
+    await createHardcoverSecretStore({ safeStorage: keyStore, filePath }).save(CREDENTIALS);
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let reads = 0;
+    const reader = createHardcoverSecretStore({
+      safeStorage: {
+        ...keyStore,
+        decryptStringAsync: async (encrypted) => {
+          reads += 1;
+          await gate;
+          return keyStore.decryptStringAsync(encrypted);
+        },
+      },
+      filePath,
+    });
+    const first = reader.load();
+    const second = reader.load();
+    release();
+    expect(await Promise.all([first, second])).toEqual([CREDENTIALS, CREDENTIALS]);
+    expect(reads).toBe(1);
+  });
+
   it("rejects the save when encryption fails after signing in", async () => {
     const filePath = path.join(dir, "hardcover-tokens");
     const failing: SafeStorageLike = {

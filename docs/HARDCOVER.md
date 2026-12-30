@@ -272,9 +272,10 @@ per-alias failures, and on a 429 fails one chunk and continues (no pacing policy
 
 ## The sync decision (future-only or paused, exoshelf-8sfi.2)
 
-When a different verified account is signed in than the one this device's held
-work is bound to (`writeHold: "different_account"`), Settings > Hardcover asks
-the reader to decide; nothing is decided silently:
+If the verified account differs from the one that owns this device's held work
+(`writeHold: "different_account"`), syncing stays paused until the reader chooses.
+Select **Hardcover paused** beside Settings to choose. The reminder disappears
+after either choice. Book details show the current sync setting in the Hardcover help.
 
 - **Sync future reading only** records a `future_only` decision for the verified
   account with an RFC 3339 consent cutoff. Only page turns/finishes queued after
@@ -300,9 +301,9 @@ renderer/main both match its `accountId` to the verified identity before trustin
 
 ## Hardcover comparison (exoshelf-8sfi.3/.4)
 
-In Settings > Hardcover, open **Advanced** and choose **Compare with Hardcover**.
-Opens automatically only on an account switch made while the app is running;
-launching or restarting already in that state stays on the library with Compare/Recover in Settings.
+Switching accounts while ExoShelf is running can open the comparison automatically.
+Choose **Not now** to return to Settings. Restarting opens the library.
+Find Compare and Recover in Settings > Connected accounts > Hardcover, under **Advanced** before the first switch.
 
 Electron main reads `me.id` through `RebuildIdentity`, loads a main-only sidecar
 evidence projection, and keeps plans in main. Preview reads never refresh

@@ -18,6 +18,7 @@ import {
 } from "@/lib/bridge";
 import type { HardcoverStatusValue } from "@/lib/bridge";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import { hardcoverSyncMode, useHardcover } from "@/state/hardcoverState";
 import type { Book } from "@/types/domain";
 import type {
   HardcoverEditionFacts,
@@ -47,7 +48,13 @@ export interface HardcoverSectionProps {
   onFinish: () => void | Promise<void>;
 }
 
-const SYNC_COPY = "Reading progress syncs to Hardcover from this device.";
+const SYNC_COPY = {
+  normal: "Reading progress syncs to Hardcover from this device.",
+  undecided: "Syncing is paused until you choose your sync preferences.",
+  paused: "Automatic syncing is off by your choice.",
+  future_only: "New reading progress syncs to this account.",
+  held: "Automatic syncing is paused. Check Hardcover in Connected accounts.",
+};
 
 /** The five statuses the reader can set deliberately, in Hardcover's words. */
 const STATUS_OPTIONS: Array<{ value: HardcoverStatusValue; label: string }> = [
@@ -100,6 +107,7 @@ export function HardcoverSection({ book, state, onChangeMatch, onFinish }: Hardc
   const [pendingStatus, setPendingStatus] = useState<HardcoverStatusValue | null>(null);
   const [statusPending, setStatusPending] = useState(false);
   const online = useOnlineStatus();
+  const syncMode = hardcoverSyncMode(useHardcover()?.status);
   const bookUid = book.bookUid ?? null;
   const cachedRating = state.userBook?.rating ?? null;
   const removedOnSite = state.userBook?.removedOnSite === true;
@@ -228,7 +236,7 @@ export function HardcoverSection({ book, state, onChangeMatch, onFinish }: Hardc
         title="Hardcover"
         help={{
           id: "hardcover-sync-help",
-          text: SYNC_COPY,
+          text: SYNC_COPY[syncMode],
           testId: "hardcover-section-sync",
           buttonTestId: "hardcover-section-sync-toggle",
         }}

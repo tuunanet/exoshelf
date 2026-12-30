@@ -339,12 +339,17 @@ describe("HardcoverRebuildDialog run view", () => {
     expect(await screen.findByTestId("hardcover-rebuild-dialog")).toBeInTheDocument();
     const ask = await screen.findByTestId("hardcover-recovery-consent-ask");
     expect(ask).toHaveTextContent("Recover this library to the new account?");
+    expect(ask).toHaveTextContent(
+      "Recovering your library won’t change your automatic sync settings.",
+    );
+    expect(screen.getByTestId("hardcover-rebuild-close")).toHaveTextContent("Not now");
     expect(screen.queryByTestId("hardcover-rebuild-apply")).not.toBeInTheDocument();
 
     await user.click(screen.getByTestId("hardcover-recovery-consent-grant"));
     expect(hardcoverRecoveryConsentGrantMock).toHaveBeenCalled();
     await waitFor(() => expect(screen.getByTestId("hardcover-recovery-view")).toBeInTheDocument());
     expect(screen.getByTestId("hardcover-recovery-phase")).toHaveTextContent("Comparing");
+    expect(screen.getByTestId("hardcover-rebuild-close")).toHaveTextContent("Close");
   });
 
   it("keeps manual Compare on the manual approval flow without the consent ask", async () => {

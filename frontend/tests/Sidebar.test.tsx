@@ -3,10 +3,13 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { Sidebar } from "@/components/layout/Sidebar";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppStateProvider } from "@/state/AppStateProvider";
+import { HardcoverContext } from "@/state/hardcoverState";
+import { SyncAttentionContext } from "@/state/syncAttentionState";
 import { LibraryDataProvider } from "@/state/LibraryDataProvider";
 import { initialAppState } from "@/state/appState";
-import { makeBook, makeCollection } from "./factories";
+import { makeBook, makeCollection, makeHardcoverStatus } from "./factories";
 import { invokeMock, mockInvoke } from "./mocks/bridge";
 import {
   COLLECTION_PREFERENCES_STORAGE_KEY,
@@ -18,6 +21,67 @@ import {
 } from "./sidebarHelpers";
 
 describe("Sidebar", () => {
+  it("only flags an undecided Hardcover account and keeps folder sync attention independent", async () => {
+    mockInvoke({
+      list_books: [],
+      list_collections: [],
+      get_library_stats: { bookCount: 0, collectionCount: 0 },
+    });
+    const switched = makeHardcoverStatus({
+      enabled: true,
+      signedIn: true,
+      accountId: 101,
+      verifiedAccountId: 202,
+      writeHold: "different_account",
+    });
+    const sidebar = (status: typeof switched) => (
+      <TooltipProvider>
+        <AppStateProvider>
+          <LibraryDataProvider>
+            <SyncAttentionContext.Provider
+              value={{ attention: true, toastVisible: false, dismissToast: vi.fn() }}
+            >
+              <HardcoverContext.Provider value={{ status, setStatus: vi.fn(), refresh: vi.fn() }}>
+                <Sidebar
+                  active={initialAppState.section}
+                  onSectionChange={vi.fn()}
+                  onCollectionSelect={vi.fn()}
+                  onCollectionDeleted={vi.fn()}
+                  onOpenSettings={vi.fn()}
+                />
+              </HardcoverContext.Provider>
+            </SyncAttentionContext.Provider>
+          </LibraryDataProvider>
+        </AppStateProvider>
+      </TooltipProvider>
+    );
+    const choice = {
+      accountId: 202,
+      choice: "future_only",
+      consentedAt: "2026-01-01T00:00:00Z",
+    } as const;
+    const { rerender } = render(
+      sidebar({ ...switched, syncChoice: { ...choice, accountId: 101 } }),
+    );
+    const reminder = screen.getByRole("button", { name: "Hardcover paused" });
+    expect(screen.getByTestId("settings-attention-dot")).toBeVisible();
+    await userEvent.hover(reminder);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "Choose how to sync your reading progress.",
+    );
+    for (const status of [
+      { ...switched, syncChoice: choice },
+      { ...switched, syncChoice: { ...choice, choice: "paused" as const } },
+      { ...switched, enabled: false },
+      { ...switched, signedIn: false },
+      { ...switched, verifiedAccountId: null },
+    ]) {
+      rerender(sidebar(status));
+      expect(screen.queryByRole("button", { name: "Hardcover paused" })).toBeNull();
+      expect(screen.getByTestId("settings-attention-dot")).toBeVisible();
+    }
+  });
+
   it("renders the navigation groups and items", () => {
     renderSidebar(vi.fn());
 

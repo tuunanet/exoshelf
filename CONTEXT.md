@@ -335,6 +335,13 @@ metadata overrides. It does not write the book file, and nothing flows back to
 Hardcover.
 _Avoid_: sync metadata, import metadata
 
+**Sync decision**:
+After switching Hardcover accounts, the reader can keep automatic syncing
+paused or sync only new reading progress and finishes to the new account.
+Until the reader chooses, automatic syncing stays paused. Granting recovery
+consent leaves this decision unchanged.
+_Avoid_: recovery consent, Hardcover status
+
 **Recovery event**:
 A detected two-account situation: the device holds work bound to a previous
 Hardcover account and a different verified account is signed in. It is keyed by

@@ -12,7 +12,7 @@ import {
 } from "@/lib/bridge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { useHardcover } from "@/state/hardcoverState";
+import { hardcoverSyncMode, useHardcover } from "@/state/hardcoverState";
 import { consentMatchesPair, useHardcoverRecovery } from "@/state/hardcoverRecoveryState";
 import { HardcoverRebuildDialog } from "@/components/settings/HardcoverRebuildDialog";
 
@@ -193,14 +193,9 @@ export function HardcoverSettings() {
   const connectionError = error ?? status?.error ?? null;
   const hold = status?.writeHold ?? "none";
   const holdCopy = hold === "none" || hold === "different_account" ? null : HOLD_COPY[hold];
-  const record = status?.syncChoice ?? null;
-  const choiceOwnsAccount =
-    hold === "different_account" &&
-    record !== null &&
-    status !== null &&
-    record.accountId === status.verifiedAccountId;
-  const futureOnly = choiceOwnsAccount && record?.choice === "future_only";
-  const pausedByChoice = choiceOwnsAccount && record?.choice === "paused";
+  const syncMode = hardcoverSyncMode(status);
+  const futureOnly = syncMode === "future_only";
+  const pausedByChoice = syncMode === "paused";
   const destinationId = `#${status?.verifiedAccountId ?? "?"}`;
   const destination = status?.username
     ? `${status.username} (${destinationId})`

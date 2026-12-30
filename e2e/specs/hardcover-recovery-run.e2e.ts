@@ -1,7 +1,6 @@
 import { expect, launchElectronApp, test, type Page } from "../fixtures/electron-app.js";
 import {
   installFakeHardcoverBrowser,
-  openHardcoverSettings,
   prepareHardcoverTest,
   signInHardcover,
   signOutHardcover,
@@ -78,6 +77,7 @@ test.describe("Hardcover recovery run UX (exoshelf-8sfi.6.3)", () => {
     await expect(page.getByTestId("hardcover-recovery-consent-ask")).toContainText(
       "Recover this library to the new account?",
     );
+    await expect(page.getByTestId("hardcover-rebuild-close")).toHaveText("Not now");
     expect(await readRecoveryConsent(page)).toBeNull();
 
     await page.getByTestId("hardcover-rebuild-close").click();
@@ -365,8 +365,15 @@ test.describe("Hardcover recovery run UX (exoshelf-8sfi.6.3)", () => {
       await expect(restarted.getByTestId("hardcover-rebuild-dialog")).toHaveCount(0);
       await expect(restarted.getByTestId("settings-window")).toHaveCount(0);
 
-      await openHardcoverSettings(restarted);
+      const reminder = restarted.getByRole("button", { name: "Hardcover paused" });
+      await reminder.click();
       await expect(restarted.getByTestId("hardcover-sync-choice")).toBeVisible();
+      await restarted.getByTestId("hardcover-sync-pause").click();
+      await expect(restarted.getByTestId("hardcover-sync-pause")).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      await expect(restarted.getByTestId("sidebar").getByText("Hardcover paused")).toHaveCount(0);
       await restarted.getByTestId("hardcover-rebuild-open").click();
       await expect(restarted.getByTestId("hardcover-rebuild-dialog")).toBeVisible({
         timeout: 30000,
