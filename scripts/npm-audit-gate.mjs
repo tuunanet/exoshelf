@@ -13,6 +13,16 @@ const BLOCK_AT = "high";
 // Match by npm advisory id (bulk advisory format) or package name. Only
 // entries in this list keep the gate green; everything else at or above
 // BLOCK_AT fails. Add an entry only when no viable upgrade exists.
+const VITE_PLUS_TRIAGE_REASON =
+  "The patched releases are younger than the 30-day release-age floor (S-5): " +
+  "vite-plus 1.11.1 shipped 2026-12-18 and 1.12.0 shipped 2026-12-24, while the tree is " +
+  "on 1.5.1. Moving to 1.12.0 also pulls the welded toolchain train (vite-plus-core " +
+  "8.4.5000, vitest 5.1.2, oxlint 1.99.0, oxfmt 0.84.0), which is a separate dependency " +
+  "change. Dev-only build/test tooling, not packaged: every advisory requires running " +
+  "vite-plus against untrusted repository metadata, .npmrc, package-manager selection or " +
+  "shell-completion input, while this repository's configuration is first-party. Move to " +
+  "vite-plus 1.12.0 once it matures (2027-01-23).";
+
 const TRIAGE = [
   // { id: "GHSA-example-0000", module: "package-name", reason: "...", revisit: "2027-01-01" },
   {
@@ -78,6 +88,36 @@ const TRIAGE = [
       "never sees untrusted input. Nothing is packaged. Revisit when app-builder-lib adopts " +
       "plist 5.",
     revisit: "2027-03-31",
+  },
+  {
+    id: "GHSA-w3fr-4c3g-xhw3",
+    module: "vite-plus",
+    reason: VITE_PLUS_TRIAGE_REASON,
+    revisit: "2027-01-23",
+  },
+  {
+    id: "GHSA-9hp4-wvx6-pwcw",
+    module: "vite-plus",
+    reason: VITE_PLUS_TRIAGE_REASON,
+    revisit: "2027-01-23",
+  },
+  {
+    id: "GHSA-h9gv-f842-2hfx",
+    module: "vite-plus",
+    reason: VITE_PLUS_TRIAGE_REASON,
+    revisit: "2027-01-23",
+  },
+  {
+    id: "GHSA-ff83-cvp9-h5h3",
+    module: "vite-plus",
+    reason: VITE_PLUS_TRIAGE_REASON,
+    revisit: "2027-01-23",
+  },
+  {
+    id: "GHSA-wjh6-3hx9-jchm",
+    module: "vite-plus",
+    reason: VITE_PLUS_TRIAGE_REASON,
+    revisit: "2027-01-23",
   },
 ];
 
